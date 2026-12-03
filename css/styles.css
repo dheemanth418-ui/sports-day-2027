@@ -1,4 +1,4 @@
-/* Sports Day 2027 — MCA Consulting theme (teal + gold, Urbanist) */
+/* Sports Day 2027 — firm theme (teal + gold, Urbanist) */
 :root {
   --teal: #025B6A;
   --teal-deep: #004D59;
@@ -262,6 +262,21 @@ textarea.input { min-height: 180px; font-family: ui-monospace, Consolas, monospa
 .pcard .top b { display: block; font-size: 17px; }
 .pcard .top span { color: var(--muted); font-size: 13px; }
 .pcard .bottom { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
+
+/* ── Rules ────────────────────────────────────────── */
+.rules-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.rules-grid .panel + .panel { margin-top: 0; }
+.panel h2 .chip { font-size: 11px; margin-left: 8px; vertical-align: middle; color: var(--good); }
+.rules { margin: 0; padding-left: 0; list-style: none; counter-reset: r; }
+.rules li { counter-increment: r; position: relative; padding: 10px 0 10px 40px; border-bottom: 1px solid var(--line); }
+.rules li:last-child { border-bottom: 0; }
+.rules li::before {
+  content: counter(r); position: absolute; left: 0; top: 9px;
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(194, 149, 55, 0.16); color: var(--gold-hi); font-weight: 900; font-size: 13px;
+}
+.count.card { background: var(--surface); }
+@media (max-width: 900px) { .rules-grid { grid-template-columns: 1fr; } }
 
 /* ── Admin ────────────────────────────────────────── */
 .login { max-width: 420px; margin: 40px auto; padding: 30px; display: flex; flex-direction: column; gap: 16px; }

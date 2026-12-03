@@ -1,6 +1,6 @@
 import { createStore } from './store.js';
 import {
-  GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid,
+  GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid, systemRules,
 } from './auction.js';
 
 // ── Utilities ───────────────────────────────────────
@@ -216,6 +216,41 @@ function playersView() {
     ${cards ? `<div class="player-grid">${cards}</div>` : `<div class="card empty">${S.players.length ? 'No players match these filters.' : 'The player list will be published soon.'}</div>`}`;
 }
 
+// ── Rules view ──────────────────────────────────────
+function rulesView() {
+  const st = S.settings;
+  const facts = [
+    ['Purse per team', `${fmt(st.purse)} pts`],
+    ['Default base price', `${fmt(st.basePrice)} pts`],
+    ['Minimum raise', `${fmt(st.increment)} pts`],
+    ['Max squad size', `${st.maxSquad} players`],
+    ['Price cap per player', st.maxBidCap ? `${fmt(st.maxBidCap)} pts` : 'No cap'],
+  ];
+  return `
+    <div class="page-head">
+      <div><div class="kicker">${esc(st.eventName)}</div><h1>Auction rules</h1></div>
+      <span class="muted">Teams: ${S.teams.map((t) => esc(t.name)).join(' · ')}</span>
+    </div>
+    <div class="counts" style="margin-bottom:22px">
+      ${facts.map(([l, v]) => `<div class="count card" style="box-shadow:none"><b>${v}</b><span>${l}</span></div>`).join('')}
+    </div>
+    <div class="rules-grid">
+      <section class="panel card">
+        <h2>⚖️ Bidding rules <span class="chip" title="The software enforces these automatically">Enforced by the system</span></h2>
+        <ol class="rules">${systemRules(S).map((r) => `<li>${esc(r)}</li>`).join('')}</ol>
+      </section>
+      <section class="panel card">
+        <h2>📋 House rules</h2>
+        ${S.rules?.length ? `<ol class="rules">${S.rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ol>` : '<p class="muted">No house rules published yet.</p>'}
+      </section>
+    </div>
+    <section class="panel card" style="margin-top:18px">
+      <h2>🏟️ Teams &amp; captains</h2>
+      <div class="chips">${S.teams.map((t) => `<span class="team-badge" style="${teamVars(t)}">${esc(t.name)} · ${t.captain ? esc(t.captain) : 'Captain TBA'}</span>`).join('')}</div>
+      <p class="muted" style="margin:12px 0 0">Games: ${GAMES.map((g) => `${GAME_ICON[g]} ${g}`).join(' · ')}. Overall Champions points system will be announced separately.</p>
+    </section>`;
+}
+
 // ── Admin: login ───────────────────────────────────
 function loginView() {
   if (store.needsSetup()) {
@@ -244,7 +279,7 @@ function loginView() {
 // ── Admin: console ─────────────────────────────────
 function adminView() {
   if (!store.isAdmin()) return loginView();
-  const tabs = [['auction', '🔨 Auction'], ['players', '👥 Players'], ['teams', '🏆 Teams & rules'], ['data', '💾 Data']];
+  const tabs = [['auction', '🔨 Auction'], ['players', '👥 Players'], ['teams', '⚖️ Teams & rules'], ['data', '💾 Data']];
   const body = { auction: adminAuction, players: adminPlayers, teams: adminTeams, data: adminData }[ui.adminTab]();
   return `
     <div class="page-head">
@@ -392,8 +427,13 @@ function adminTeams() {
         <label class="field">Default base price<input class="input" type="number" min="0" name="basePrice" value="${st.basePrice}" required></label>
         <label class="field">Bid increment<input class="input" type="number" min="1" name="increment" value="${st.increment}" required></label>
         <label class="field">Max squad size<input class="input" type="number" min="1" name="maxSquad" value="${st.maxSquad}" required></label>
+        <label class="field">Price cap per player (0 = no cap)<input class="input" type="number" min="0" name="maxBidCap" value="${st.maxBidCap || 0}"></label>
       </div>
-      <p class="muted" style="font-size:14px">A team's <b>max bid</b> keeps enough purse to fill its remaining squad slots at the default base price.</p>
+      <p class="muted" style="font-size:14px">A team's <b>max bid</b> keeps enough purse to fill its remaining squad slots at the default base price. All of these are enforced automatically and shown on the public <a href="#/rules">Rules</a> page.</p>
+      <h2 style="margin-top:10px">House rules</h2>
+      <label class="field">One rule per line. These appear on the public Rules page.
+        <textarea class="input" name="rules" style="min-height:220px;font-family:inherit;font-size:14px">${esc((S.rules || []).join('\n'))}</textarea>
+      </label>
       <h2 style="margin-top:10px">Teams</h2>
       <div class="grid-2">
         ${S.teams.map((t) => `
@@ -647,7 +687,7 @@ function render() {
   const focusId = document.activeElement?.id;
   const sel = document.activeElement?.selectionStart;
 
-  const fn = { live: liveView, teams: teamsView, players: playersView, admin: adminView }[r] || liveView;
+  const fn = { live: liveView, teams: teamsView, players: playersView, rules: rulesView, admin: adminView }[r] || liveView;
   view.innerHTML = fn();
 
   Object.entries(kept).forEach(([id, v]) => {

@@ -8,6 +8,39 @@ export const GAME_ICON = { Chess: '♞', Carrom: '◎', Badminton: '🏸', Crick
 export const uid = () =>
   Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
 
+// House rules shown on the Rules page. The admin can edit these any time.
+export const DEFAULT_RULES = [
+  'Team captains are pre-assigned to their team and are not part of the auction.',
+  'Every registered participant goes into the player pool. Players cannot choose their team.',
+  'Only the team captain (or one nominated bidder per team) may bid.',
+  'A bid is final once it is called out and recorded. It cannot be withdrawn.',
+  'The auctioneer calls "Going once, going twice, SOLD". The highest bid at that moment wins.',
+  'If no team bids at base price, the player is marked UNSOLD.',
+  'Unsold players may be brought back in a later round at their base price.',
+  'Points left in a purse after the auction have no other use and do not carry over.',
+  'Players bought by a team must represent that team in every game they registered for.',
+  "In any dispute, the Sports Committee's decision is final.",
+];
+
+// Rules the software enforces automatically, worded from the current settings.
+export function systemRules(s) {
+  const st = s.settings;
+  const reserve = Math.max(0, st.maxSquad - 1) * st.basePrice;
+  return [
+    `Each team has a purse of ${st.purse} points for the whole auction.`,
+    `Bidding for a player starts at the player's base price (default ${st.basePrice} points; star players may have a higher base price).`,
+    `Each raise must be at least ${st.increment} points above the current bid.`,
+    'A team cannot raise its own bid. Another team must bid in between.',
+    `A squad can have at most ${st.maxSquad} players. A team with a full squad cannot bid.`,
+    `A team must keep enough points to fill its remaining squad places at the base price. Its "max bid" is its purse left minus ${st.basePrice} points for every other empty place (at the start: ${st.purse} − ${reserve} = ${Math.max(0, st.purse - reserve)}).`,
+    st.maxBidCap > 0
+      ? `No single player can be bought for more than ${st.maxBidCap} points.`
+      : 'There is no upper limit on a single player\'s price, other than the team\'s max bid.',
+    'A player with no bids is marked UNSOLD and goes back into the pool for a later round.',
+    'The admin can undo a wrongly recorded bid or sale. Points are refunded to the team automatically.',
+  ];
+}
+
 export const idleAuction = () => ({
   status: 'idle', // idle | live | sold | unsold
   playerId: null,
@@ -26,7 +59,9 @@ export function defaultState() {
       basePrice: 20,
       increment: 10,
       maxSquad: 12,
+      maxBidCap: 0, // 0 = no cap on a single player's price
     },
+    rules: DEFAULT_RULES.slice(),
     teams: [
       { id: 'red', name: 'Red', captain: '', color: '#E5484D' },
       { id: 'blue', name: 'Blue', captain: '', color: '#3B82F6' },
@@ -72,6 +107,7 @@ export function checkBid(s, teamId, amount) {
   const min = a.team ? a.bid + 1 : a.bid;
   if (!Number.isFinite(amount) || amount < min) return `Bid must be at least ${min}`;
   if (amount > st.maxBid) return `Max possible bid is ${st.maxBid}`;
+  if (s.settings.maxBidCap > 0 && amount > s.settings.maxBidCap) return `Player price cap is ${s.settings.maxBidCap}`;
   return null;
 }
 
@@ -228,7 +264,12 @@ export const actions = {
       basePrice: toInt(settings.basePrice, cur.basePrice),
       increment: Math.max(1, toInt(settings.increment, cur.increment)),
       maxSquad: Math.max(1, toInt(settings.maxSquad, cur.maxSquad)),
+      maxBidCap: toInt(settings.maxBidCap, 0),
     };
+    if (next.maxBidCap && next.maxBidCap < next.basePrice)
+      throw new Error('Price cap must be higher than the base price (or 0 for no cap)');
+    if (typeof settings.rules === 'string')
+      s.rules = settings.rules.split(/\r?\n/).map((r) => r.replace(/^\s*(\d+[.)]|[-•*])\s*/, '').trim()).filter(Boolean);
     const tmp = { ...s, settings: next };
     const over = teamStats(tmp).find((t) => t.left < 0);
     if (over) throw new Error(`${over.name} has already spent ${over.spent}. Purse can't be below that.`);

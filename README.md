@@ -1,6 +1,6 @@
-# MCA Consulting · Sports Day 2027
+# Sports Day 2027 · Manohar Chowdhry & Associates
 
-Software for the Sports Day 2027 of **MCA Consulting (Manohar Chowdhry & Associates)**,
+Software for the Sports Day 2027 of **Manohar Chowdhry & Associates**,
 covering everything from the player auction to the winners' declaration.
 
 - **Teams:** Red · Blue · Purple · Yellow
@@ -22,15 +22,23 @@ covering everything from the player auction to the winners' declaration.
 - **Live Auction**: the player on the block, current bid, leading team, a SOLD stamp with confetti, team purses and the latest results. *Projector mode* gives a full-screen view for the big screen.
 - **Teams**: each team's captain, purse left, squad, and how many players it has for each game.
 - **Players**: the full player pool with search and filters (status, game, team).
+- **Rules**: every auction rule in one place. *Bidding rules* are worded from the current settings and enforced by the software. *House rules* are written by the admin.
 
 **Admin (login required):**
 - **Auction**: bring up a chosen or random player, one-click team bids (or a custom amount), undo a bid, mark Sold or Unsold, and undo a result.
   Keyboard shortcuts: `1`–`4` bid for each team, `S` sold, `U` unsold, `Z` undo bid, `R` random player.
 - **Players**: add, edit or delete players, or paste a whole list from Excel (`Name, Department, Games, Base price`, with games separated by `;`).
-- **Teams & rules**: team names, captains, purse, base price, bid increment and maximum squad size.
+- **Teams & rules**: team names, captains, purse, base price, bid increment, maximum squad size, an optional price cap per player, and the house rules (one per line).
 - **Data**: download a backup (JSON), export squads to CSV for Excel, restore a backup, restart the auction, or erase everything.
 
-Built-in rules: a team cannot bid more than its *max bid*, which keeps enough purse to fill its remaining squad slots at the base price. A team with a full squad cannot bid.
+Rules the software enforces:
+- Bidding starts at the player's base price, and each raise is at least the bid increment.
+- A team cannot raise its own bid.
+- A team cannot bid more than its *max bid*, which keeps enough purse to fill its remaining squad slots at the base price.
+- A team with a full squad cannot bid.
+- An optional price cap limits any single player's price.
+- A player with no bids is marked Unsold and can be brought back later.
+- Undoing a sale refunds the points to the team.
 
 ## Run it on your computer
 
@@ -60,7 +68,7 @@ The Firebase web config is safe to publish. Security comes from the Firestore ru
 
 ```
 index.html        page shell (header, nav, footer)
-css/styles.css    MCA teal + gold sports theme
+css/styles.css    teal + gold sports theme
 js/app.js         screens, admin console, shortcuts, confetti
 js/auction.js     auction rules and actions (bids, sold/unsold, purses)
 js/store.js       storage: local demo mode or Firebase live mode
