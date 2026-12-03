@@ -6,15 +6,19 @@
   --gold: #C29537;
   --gold-hi: #E0B55A;
 
-  --bg: #0A1A1C;
-  --surface: #10282B;
-  --surface-2: #163538;
-  --surface-3: #1D4347;
-  --line: rgba(255, 255, 255, 0.09);
-  --text: #EEF5F4;
-  --muted: #9CB6B4;
-  --good: #3DD68C;
-  --bad: #FF6B6B;
+  --gold-ink: #8E6A1C;      /* gold that reads on white */
+
+  --bg: #EDF3F2;
+  --surface: #FFFFFF;
+  --surface-2: #FAFCFC;
+  --surface-3: #E2ECEA;
+  --tint: rgba(2, 91, 106, 0.06);
+  --tint-2: rgba(2, 91, 106, 0.10);
+  --line: rgba(17, 36, 36, 0.12);
+  --text: #112424;
+  --muted: #587270;
+  --good: #1B8F52;
+  --bad: #CC3B3B;
 
   --red: #E5484D;
   --blue: #3B82F6;
@@ -22,9 +26,9 @@
   --yellow: #F5C518;
 
   --radius: 16px;
-  --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  --shadow: 0 1px 2px rgba(17, 36, 36, 0.06), 0 8px 24px rgba(17, 36, 36, 0.08);
   font-family: 'Urbanist', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 * { box-sizing: border-box; }
@@ -35,8 +39,8 @@ body {
   flex-direction: column;
   color: var(--text);
   background:
-    radial-gradient(1200px 600px at 85% -10%, rgba(2, 91, 106, 0.55), transparent 60%),
-    radial-gradient(900px 500px at -10% 110%, rgba(194, 149, 55, 0.12), transparent 60%),
+    radial-gradient(1200px 600px at 85% -10%, rgba(2, 91, 106, 0.12), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgba(194, 149, 55, 0.10), transparent 60%),
     var(--bg);
   background-attachment: fixed;
   font-size: 16px;
@@ -322,6 +326,60 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .notice b { color: var(--gold-hi); }
 .danger-zone { border-color: rgba(255, 107, 107, 0.3); }
 
+/* ── Auctioneer screen (admin, projected) ────────── */
+/* compact enough that stage + controls fit one 1366×768 projector screen */
+.auctioneer .live-grid { gap: 14px; }
+.auctioneer .stage { min-height: 0; padding: 18px 26px; gap: 12px; }
+.auctioneer .player-hero { gap: 20px; }
+.auctioneer .player-hero h1 { font-size: clamp(30px, 4vw, 48px); }
+.auctioneer .player-hero .meta { font-size: 16px; margin: 2px 0 8px; }
+.auctioneer .player-hero .base { margin-top: 6px; }
+.auctioneer .avatar.xl { width: 92px; height: 92px; font-size: 34px; border-width: 3px; }
+.auctioneer .bidbox { padding: 10px 20px; }
+.auctioneer .bid { font-size: clamp(44px, 6vw, 72px); }
+.auctioneer .stamp { top: 16px; font-size: 44px; }
+.auctioneer .purses { gap: 8px; }
+.auctioneer .purse { padding: 10px 14px; }
+.auctioneer .purse .left { font-size: 22px; }
+.auctioneer .bar { margin-top: 6px; }
+.auctioneer .stage.idle h1 { font-size: clamp(32px, 4.5vw, 52px); }
+.auctioneer .count { padding: 10px 16px; }
+.auctioneer .count b { font-size: 24px; }
+.dock { margin-top: 12px; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; border-top: 3px solid var(--gold); }
+.dock .team-bid { padding: 8px 8px; }
+.dock .team-bid .a { font-size: 22px; }
+.dock-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.dock-row .grow { flex: 1; }
+.dock-row #pick { flex: 1; min-width: 220px; max-width: 460px; }
+.dock-step {
+  display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--gold); color: var(--ink); font-weight: 900; font-size: 14px;
+}
+.dock-bid { display: grid; grid-template-columns: 28px 190px minmax(0, 1fr); gap: 12px; align-items: stretch; }
+.dock-bid .dock-step { align-self: center; }
+.pts-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; }
+#pts {
+  width: 100%; flex: 1; padding: 8px 14px; border-radius: 12px;
+  border: 2px solid var(--gold); background: var(--bg); color: var(--gold-hi);
+  font-size: 36px; font-weight: 900; font-variant-numeric: tabular-nums;
+}
+#pts:disabled { border-color: var(--line); opacity: 0.5; }
+#pts:focus { outline: 3px solid color-mix(in srgb, var(--gold) 45%, transparent); }
+.sold-btn { min-width: 260px; }
+.btn kbd { font-size: 11px; opacity: 0.75; padding: 1px 6px; border-radius: 5px; border: 1px solid currentColor; font-family: inherit; }
+.dock .kbd-help { margin-top: 0; }
+.dock-log summary { cursor: pointer; color: var(--muted); font-weight: 700; font-size: 14px; }
+.dock-log .loglist { margin-top: 8px; max-height: 260px; }
+body.projector .page-head, body.projector .tabs { display: none; }
+body.projector .auctioneer .stage { min-height: 0; }
+body.projector .view:has(.auctioneer) { padding: 14px 18px; }
+body.projector .auctioneer .recent { display: none; }
+@media (max-width: 760px) {
+  .dock-bid { grid-template-columns: 1fr; }
+  .dock-bid .dock-step { display: none; }
+  .sold-btn { min-width: 0; flex: 1; }
+}
+
 /* ── Modal & toast ───────────────────────────────── */
 .modal-back { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.6); animation: fade 0.15s; }
 .modal { width: min(560px, 100%); max-height: 90vh; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 14px; }
@@ -346,6 +404,68 @@ body.projector .stage { min-height: calc(100vh - 230px); }
 @keyframes up { from { transform: translateY(10px); opacity: 0; } }
 .pulse { width: 10px; height: 10px; border-radius: 50%; background: var(--bad); box-shadow: 0 0 0 0 rgba(255, 107, 107, 0.7); animation: pulse 1.4s infinite; }
 @keyframes pulse { 70% { box-shadow: 0 0 0 10px rgba(255, 107, 107, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 107, 107, 0); } }
+
+/* ── Light theme with dark accents ───────────────────
+   Light page and white cards; dark teal header, bid box,
+   footer and toasts; gold for highlights. */
+.card { background: var(--surface); }
+.avatar { background: linear-gradient(140deg, var(--teal), var(--ink)); }
+.topbar { background: linear-gradient(90deg, var(--ink), var(--teal-deep) 55%, var(--teal)); border-bottom: 3px solid var(--gold); }
+.brand-text strong { color: #fff; }
+.brand-text small { color: rgba(255, 255, 255, 0.72); }
+.nav a { color: rgba(255, 255, 255, 0.78); }
+.nav a:hover { color: #fff; background: rgba(255, 255, 255, 0.12); }
+.nav a.active { color: var(--ink); background: var(--gold-hi); }
+.footer { background: var(--ink); color: rgba(255, 255, 255, 0.7); border-top: 3px solid var(--gold); }
+.footer b { color: var(--gold-hi); }
+.kicker { color: var(--gold-ink); }
+.stage.idle h1 span { color: var(--gold-ink); }
+.btn { background: var(--surface-3); color: var(--text); }
+.btn:hover:not(:disabled) { background: #D3E2E0; }
+.btn.teal { background: var(--teal); color: #fff; }
+.btn.teal:hover:not(:disabled) { background: var(--teal-deep); }
+.btn.ghost { background: transparent; }
+.btn.ghost:hover:not(:disabled) { background: var(--tint); }
+.btn.danger:hover:not(:disabled) { background: rgba(204, 59, 59, 0.08); }
+.input, select.input, textarea.input { background: var(--surface); }
+.input:focus { outline-color: var(--teal); }
+.check { background: var(--surface); }
+.check:has(input:checked) { background: rgba(194, 149, 55, 0.14); border-color: var(--gold); }
+.chip { background: var(--tint); border-color: transparent; }
+.status.available { background: var(--tint-2); color: var(--muted); }
+.status.sold { background: rgba(27, 143, 82, 0.12); }
+.status.unsold { background: rgba(204, 59, 59, 0.10); }
+.count { background: var(--tint); border-color: transparent; }
+.stage::after { background: radial-gradient(circle, color-mix(in srgb, var(--lead, var(--gold)) 16%, transparent), transparent 70%); }
+
+/* the dark "scoreboard" where the bid is shown */
+.bidbox { background: linear-gradient(135deg, var(--ink), var(--teal-deep)); border: 0; color: #fff; }
+.bidbox .label, .bidbox .muted, .bid small { color: rgba(255, 255, 255, 0.7); }
+.bid { color: var(--gold-hi); }
+.bidlog li { background: var(--tint); }
+.bidlog li:first-child { background: var(--tint-2); }
+.stamp { background: rgba(255, 255, 255, 0.92); }
+
+.purse .left small, .purse .sub { color: var(--muted); }
+.bar { background: var(--tint-2); }
+.tick { background: var(--tint); }
+.team-card .head { background: linear-gradient(135deg, var(--c), color-mix(in srgb, var(--c) 70%, #000)); }
+.squad .price { color: var(--gold-ink); }
+.tbl tr:hover td { background: var(--tint); }
+.notice b { color: var(--gold-ink); }
+.rules li::before { background: rgba(194, 149, 55, 0.18); color: var(--gold-ink); }
+
+/* auctioneer controls */
+.dock { background: var(--surface); }
+.team-bid { background: color-mix(in srgb, var(--c) 12%, #fff); color: var(--text); }
+.team-bid:disabled { opacity: 0.4; }
+#pts { background: var(--surface); color: var(--teal-deep); }
+.kbd-help kbd, .team-bid kbd { background: var(--surface); }
+
+.toast { background: var(--ink); color: #fff; border-color: var(--ink); }
+.toast.error { background: #5A1E1E; border-color: var(--bad); color: #fff; }
+.toast.ok { border-color: var(--good); }
+.modal-back { background: rgba(17, 36, 36, 0.45); }
 
 /* ── Responsive ──────────────────────────────────── */
 @media (max-width: 1000px) {

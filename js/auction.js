@@ -104,7 +104,7 @@ export function checkBid(s, teamId, amount) {
   const st = teamStats(s).find((t) => t.id === teamId);
   if (!st) return 'Unknown team';
   if (st.slots <= 0) return 'Squad is full';
-  const min = a.team ? a.bid + 1 : a.bid;
+  const min = a.team ? a.bid + s.settings.increment : a.bid;
   if (!Number.isFinite(amount) || amount < min) return `Bid must be at least ${min}`;
   if (amount > st.maxBid) return `Max possible bid is ${st.maxBid}`;
   if (s.settings.maxBidCap > 0 && amount > s.settings.maxBidCap) return `Player price cap is ${s.settings.maxBidCap}`;

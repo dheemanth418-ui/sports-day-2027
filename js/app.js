@@ -1,7 +1,7 @@
-import { createStore } from './store.js?v=20261203b';
+import { createStore } from './store.js?v=20261203c';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid, systemRules,
-} from './auction.js?v=20261203b';
+} from './auction.js?v=20261203c';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -49,7 +49,7 @@ async function run(mutator, okMsg) {
 }
 
 // ── Live auction view ───────────────────────────────
-function liveView() {
+function liveView(dock = '') {
   const a = S.auction;
   const p = playerById(a.playerId);
   const stats = teamStats(S);
@@ -70,7 +70,7 @@ function liveView() {
           <div class="count"><b>${left}</b><span>Remaining</span></div>
           <div class="count"><b>${fmt(S.settings.purse)}</b><span>Purse / team</span></div>
         </div>
-        <button class="btn ghost sm" data-act="projector">⛶ Projector mode</button>
+        ${dock ? '' : '<button class="btn ghost sm" data-act="projector">⛶ Projector mode</button>'}
       </div>`;
   } else {
     const stamp = a.status === 'sold' && leader
@@ -105,7 +105,7 @@ function liveView() {
           const t = teamById(b.team);
           return `<li style="--c:${t?.color}">${esc(t?.name)} · ${fmt(b.amount)}</li>`;
         }).join('')}</ol>` : ''}
-        <button class="btn ghost sm" data-act="projector" style="align-self:flex-start">⛶ Projector mode</button>
+        ${dock ? '' : '<button class="btn ghost sm" data-act="projector" style="align-self:flex-start">⛶ Projector mode</button>'}
       </div>`;
   }
 
@@ -129,6 +129,7 @@ function liveView() {
       ${stage}
       <aside class="purses"><h2>Team purses</h2>${purses}</aside>
     </div>
+    ${dock}
     <section class="recent card">
       <h2>Latest results</h2>
       ${recent ? `<div class="ticker">${recent}</div>` : '<p class="muted" style="margin:0">Results appear here as players are sold.</p>'}
@@ -284,56 +285,29 @@ function adminView() {
   return `
     <div class="page-head">
       <div><div class="kicker">Admin console</div><h1>${esc(S.settings.eventName)} auction</h1></div>
-      <div class="row"><a class="btn sm" href="#/live" target="_blank">Open live screen ↗</a><button class="btn sm ghost" data-act="logout">Sign out</button></div>
+      <div class="row"><a class="btn sm" href="#/live" target="_blank" title="Audience-only screen, for a second display">Audience screen ↗</a><button class="btn sm ghost" data-act="logout">Sign out</button></div>
     </div>
-    ${store.mode === 'local' ? `<div class="notice"><b>Local demo mode.</b> Data is saved in this browser only. Open the Live Auction in another tab or on a projector from this computer. To let everyone follow along on their own phones, connect Firebase (see README → "Go live").${store.fallbackReason ? ` <br>Firebase error: ${esc(store.fallbackReason)}` : ''}</div>` : ''}
     <div class="tabs" role="tablist">${tabs.map(([id, l]) => `<button role="tab" data-tab="${id}" class="${ui.adminTab === id ? 'active' : ''}">${l}</button>`).join('')}</div>
     ${body}`;
 }
 
+// Keyboard keys for each team (team ids are fixed even if names change).
+const TEAM_KEY = { red: 'R', blue: 'B', purple: 'P', yellow: 'Y' };
+const KEY_TEAM = { r: 'red', b: 'blue', p: 'purple', y: 'yellow' };
+
+// The auctioneer's screen: the same big stage the audience sees, with a
+// control bar underneath. This is what goes on the projector.
 function adminAuction() {
+  return `<div class="auctioneer">${liveView(auctioneerDock())}</div>`;
+}
+
+function auctioneerDock() {
   const a = S.auction;
-  const p = playerById(a.playerId);
-  const stats = teamStats(S);
+  const live = a.status === 'live';
   const leader = a.team ? teamById(a.team) : null;
   const pool = S.players.filter((x) => x.status === 'available');
   const unsold = S.players.filter((x) => x.status === 'unsold');
-  const live = a.status === 'live';
-  const next = nextBid(S);
-
-  const picker = `
-    <div class="row">
-      <select class="input" id="pick" data-keep style="flex:1;min-width:200px" ${live ? 'disabled' : ''}>
-        <option value="">Choose a player…</option>
-        ${pool.length ? `<optgroup label="Yet to auction (${pool.length})">${pool.map((x) => `<option value="${x.id}">${esc(x.name)} · base ${x.basePrice}</option>`).join('')}</optgroup>` : ''}
-        ${unsold.length ? `<optgroup label="Unsold, bring back (${unsold.length})">${unsold.map((x) => `<option value="${x.id}">${esc(x.name)} · base ${x.basePrice}</option>`).join('')}</optgroup>` : ''}
-      </select>
-      <button class="btn teal" data-act="bring" ${live ? 'disabled' : ''}>Bring up</button>
-      <button class="btn" data-act="random" ${live || !(pool.length + unsold.length) ? 'disabled' : ''}>🎲 Random</button>
-    </div>`;
-
-  let current = '<div class="ctl-current"><span class="muted">No player on the block. Choose one above, or press <b>Random</b>.</span></div>';
-  if (p && a.status !== 'idle') {
-    current = `
-      <div class="ctl-current">
-        <span class="avatar" style="width:60px;height:60px;font-size:22px">${esc(initials(p.name))}</span>
-        <div class="grow"><h3>${esc(p.name)}</h3><span class="muted">${esc(p.dept || '')} · ${(p.games || []).join(', ') || 'no games'} · base ${p.basePrice}</span></div>
-        <div style="text-align:right">
-          <div class="big">${fmt(a.bid)}</div>
-          <div>${leader ? `${teamBadge(leader)} ${a.status === 'sold' ? 'bought' : 'leading'}` : `<span class="muted">${a.status === 'unsold' ? 'Unsold' : 'No bids yet'}</span>`}</div>
-        </div>
-      </div>`;
-  }
-
-  const bidButtons = stats.map((t, i) => {
-    const err = live ? checkBid(S, t.id, next) : 'No live player';
-    return `
-      <button class="team-bid" style="${teamVars(t)}" data-act="bid" data-team="${t.id}" ${err ? 'disabled' : ''} title="${esc(err || `Bid ${next} for ${t.name}`)}">
-        <span class="t">${esc(t.name)} <kbd>${i + 1}</kbd></span>
-        <span class="a">${live ? fmt(next) : '—'}</span>
-        <span class="r">${live && err ? esc(err) : `max ${fmt(t.maxBid)}`}</span>
-      </button>`;
-  }).join('');
+  const option = (x) => `<option value="${x.id}">${esc(x.name)} · base ${x.basePrice}</option>`;
 
   const log = S.log.slice(0, 40).map((l) => {
     const pl = playerById(l.playerId);
@@ -344,46 +318,75 @@ function adminAuction() {
   }).join('');
 
   return `
-    <div class="admin-grid">
-      <div>
-        <section class="panel card">
-          <h2>1 · Bring a player to the block</h2>
-          ${picker}
-          ${current}
-        </section>
-        <section class="panel card">
-          <h2>2 · Record bids</h2>
-          <div class="bid-buttons">${bidButtons}</div>
-          <div class="row" style="margin-top:12px">
-            <input class="input" id="custom-amt" data-keep type="number" min="0" step="${S.settings.increment}" placeholder="Custom amount" style="width:150px" ${live ? '' : 'disabled'}>
-            <select class="input" id="custom-team" data-keep style="width:150px" ${live ? '' : 'disabled'}>
-              ${S.teams.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}
-            </select>
-            <button class="btn" data-act="custom-bid" ${live ? '' : 'disabled'}>Place bid</button>
-            <button class="btn ghost" data-act="undo-bid" ${live && a.bids.length ? '' : 'disabled'}>↶ Undo last bid</button>
-          </div>
-        </section>
-        <section class="panel card">
-          <h2>3 · Close the lot</h2>
-          <div class="result-buttons">
-            <button class="btn gold lg" data-act="sold" ${live && a.team ? '' : 'disabled'}>🔨 SOLD${leader && live ? ` to ${esc(leader.name)} for ${fmt(a.bid)}` : ''}</button>
-            <button class="btn danger lg" data-act="unsold" ${live ? '' : 'disabled'}>Unsold</button>
-          </div>
-          <div class="row" style="margin-top:10px"><button class="btn sm ghost" data-act="clear" ${a.status === 'idle' ? 'disabled' : ''}>Clear the stage</button></div>
-          <div class="kbd-help">Shortcuts: <kbd>1</kbd>–<kbd>4</kbd> bid for Red/Blue/Purple/Yellow · <kbd>S</kbd> sold · <kbd>U</kbd> unsold · <kbd>Z</kbd> undo bid · <kbd>R</kbd> random player</div>
-        </section>
+    <section class="dock card" aria-label="Auctioneer controls">
+      <div class="dock-row">
+        <span class="dock-step">1</span>
+        <select class="input" id="pick" data-keep ${live ? 'disabled' : ''}>
+          <option value="">${pool.length + unsold.length ? 'Choose the next player…' : 'All players are sold'}</option>
+          ${pool.length ? `<optgroup label="Yet to auction (${pool.length})">${pool.map(option).join('')}</optgroup>` : ''}
+          ${unsold.length ? `<optgroup label="Unsold, bring back (${unsold.length})">${unsold.map(option).join('')}</optgroup>` : ''}
+        </select>
+        <button class="btn teal" data-act="bring" ${live ? 'disabled' : ''}>Bring up</button>
+        <button class="btn" data-act="random" ${live || !(pool.length + unsold.length) ? 'disabled' : ''}>🎲 Random <kbd>N</kbd></button>
+        <span class="grow"></span>
+        <button class="btn ghost sm" data-act="projector">⛶ Projector</button>
       </div>
-      <aside>
-        <section class="panel card">
-          <h2>Purses</h2>
-          ${stats.map((t) => `<div class="mini-purse">${teamBadge(t)}<span>${fmt(t.left)} left · ${t.squad.length}/${S.settings.maxSquad}</span></div>`).join('')}
-        </section>
-        <section class="panel card">
-          <h2>Results log</h2>
-          ${log ? `<ul class="loglist">${log}</ul>` : '<p class="muted" style="margin:0">Nothing sold yet.</p>'}
-        </section>
-      </aside>
-    </div>`;
+      <div class="dock-bid">
+        <span class="dock-step">2</span>
+        <label class="pts-field">Points
+          <input id="pts" data-keep type="number" inputmode="numeric" min="0" step="${S.settings.increment}"
+            placeholder="${live ? nextBid(S) : '—'}" ${live ? '' : 'disabled'} autocomplete="off">
+        </label>
+        <div class="bid-buttons">
+          ${S.teams.map((t) => `
+            <button class="team-bid" style="${teamVars(t)}" data-act="bid" data-team="${t.id}" disabled>
+              <span class="t">${esc(t.name)} <kbd>${TEAM_KEY[t.id] || ''}</kbd></span>
+              <span class="a">—</span>
+              <span class="r"></span>
+            </button>`).join('')}
+        </div>
+      </div>
+      <div class="dock-row">
+        <span class="dock-step">3</span>
+        <button class="btn gold lg sold-btn" data-act="sold" ${live && a.team ? '' : 'disabled'}>🔨 SOLD${leader && live ? ` to ${esc(leader.name)} · ${fmt(a.bid)}` : ''} <kbd>S</kbd></button>
+        <button class="btn danger lg" data-act="unsold" ${live ? '' : 'disabled'}>Unsold <kbd>U</kbd></button>
+        <button class="btn ghost" data-act="undo-bid" ${live && a.bids.length ? '' : 'disabled'}>↶ Undo bid <kbd>Z</kbd></button>
+        <button class="btn ghost sm" data-act="clear" ${a.status === 'idle' ? 'disabled' : ''}>Clear stage</button>
+      </div>
+      <div class="kbd-help">Type the points (or leave blank for the next ${S.settings.increment}-point raise), then click the team or press
+        <kbd>R</kbd> Red · <kbd>B</kbd> Blue · <kbd>P</kbd> Purple · <kbd>Y</kbd> Yellow.</div>
+      <details class="dock-log">
+        <summary>Results log &amp; undo (${S.log.length})</summary>
+        ${log ? `<ul class="loglist">${log}</ul>` : '<p class="muted" style="margin:8px 0 0">Nothing sold yet.</p>'}
+      </details>
+    </section>`;
+}
+
+// Refresh the team buttons for the amount typed in the Points box.
+function updateBidPreview() {
+  const input = document.getElementById('pts');
+  if (!input) return;
+  const live = S.auction.status === 'live';
+  const typed = parseInt(input.value, 10);
+  const amount = Number.isFinite(typed) ? typed : nextBid(S);
+  const stats = teamStats(S);
+  document.querySelectorAll('.dock .team-bid').forEach((btn) => {
+    const t = stats.find((x) => x.id === btn.dataset.team);
+    const err = live ? checkBid(S, t.id, amount) : 'No player on the block';
+    btn.disabled = !!err;
+    btn.title = err || `${t.name} bids ${amount}`;
+    btn.querySelector('.a').textContent = live ? fmt(amount) : '—';
+    btn.querySelector('.r').textContent = live && err ? err : `max ${fmt(t.maxBid)}`;
+  });
+}
+
+async function placeBid(teamId) {
+  const input = document.getElementById('pts');
+  const typed = parseInt(input?.value, 10);
+  const ok = await run((s) => actions.bid(s, teamId, Number.isFinite(typed) ? typed : undefined));
+  const el = document.getElementById('pts');
+  if (ok && el) { el.value = ''; updateBidPreview(); }
+  el?.focus();
 }
 
 function adminPlayers() {
@@ -556,12 +559,7 @@ const handlers = {
     run((s) => actions.bring(s, id));
   },
   random: () => run((s) => actions.random(s)),
-  bid: (el) => run((s) => actions.bid(s, el.dataset.team)),
-  'custom-bid': () => {
-    const amt = parseInt(document.getElementById('custom-amt').value, 10);
-    const team = document.getElementById('custom-team').value;
-    run((s) => actions.bid(s, team, amt)).then((ok) => { if (ok) document.getElementById('custom-amt').value = ''; });
-  },
+  bid: (el) => placeBid(el.dataset.team),
   'undo-bid': () => run((s) => actions.undoBid(s)),
   sold: () => run((s) => actions.sold(s)),
   unsold: () => run((s) => actions.unsold(s)),
@@ -598,6 +596,7 @@ view.addEventListener('click', (e) => {
 view.addEventListener('input', (e) => {
   const map = { 'f-search': 'search', 'admin-search': 'adminSearch' };
   if (map[e.target.id]) { ui[map[e.target.id]] = e.target.value; render(); }
+  if (e.target.id === 'pts') updateBidPreview();
 });
 view.addEventListener('change', async (e) => {
   const map = { 'f-status': 'status', 'f-game': 'game', 'f-team': 'team' };
@@ -638,17 +637,28 @@ view.addEventListener('submit', async (e) => {
   }
 });
 
-// Keyboard shortcuts for the auctioneer
+// Keyboard shortcuts for the auctioneer.
+// Digits go into the Points box; R/B/P/Y place the bid for that team.
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { modalRoot.innerHTML = ''; if (document.body.classList.contains('projector')) handlers.projector(); return; }
   if (route() !== 'admin' || ui.adminTab !== 'auction' || !store?.isAdmin() || modalRoot.innerHTML) return;
-  if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const active = document.activeElement;
+  const inPts = active?.id === 'pts';
+  if (!inPts && /INPUT|SELECT|TEXTAREA/.test(active?.tagName)) return;
   const k = e.key.toLowerCase();
-  if (/^[1-4]$/.test(k)) { const t = S.teams[+k - 1]; if (t) run((s) => actions.bid(s, t.id)); }
-  else if (k === 's') run((s) => actions.sold(s));
-  else if (k === 'u') run((s) => actions.unsold(s));
-  else if (k === 'z') run((s) => actions.undoBid(s));
-  else if (k === 'r') run((s) => actions.random(s));
+  const pts = document.getElementById('pts');
+
+  if (/^\d$/.test(k) && !inPts) {
+    if (pts && !pts.disabled) { e.preventDefault(); pts.focus(); pts.value += k; updateBidPreview(); }
+    return;
+  }
+  const team = KEY_TEAM[k];
+  const shortcut = { s: () => actions.sold, u: () => actions.unsold, z: () => actions.undoBid, n: () => actions.random }[k];
+  if (!team && !shortcut) return;
+  e.preventDefault();
+  if (team) placeBid(team);
+  else run((s) => shortcut()(s)).then(() => { if (k === 'n' || k === 'z') document.getElementById('pts')?.focus(); });
 });
 
 // ── Confetti ───────────────────────────────────────
@@ -699,6 +709,8 @@ function render() {
     if (el) { el.focus(); if (sel != null && el.setSelectionRange) try { el.setSelectionRange(sel, sel); } catch { /* number inputs */ } }
   }
 
+  updateBidPreview();
+
   // bid bump animation
   const bidKey = `${S.auction.playerId}:${S.auction.bids.length}`;
   if (bidKey !== lastBidKey && S.auction.bids.length) document.getElementById('bid-amount')?.classList.add('bump');
@@ -720,7 +732,7 @@ function onState(state) {
 function setConn() {
   const el = document.getElementById('conn');
   if (store.mode === 'live') { el.className = 'conn live'; el.textContent = 'LIVE'; }
-  else { el.className = 'conn local'; el.textContent = 'LOCAL DEMO'; el.title = 'Data is saved in this browser only'; }
+  else el.hidden = true; // single-computer auctioneer mode: nothing to show
 }
 
 (async function start() {
