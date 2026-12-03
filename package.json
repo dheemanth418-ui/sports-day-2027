@@ -2,6 +2,13 @@
   "name": "sports-day-2027",
   "private": true,
   "type": "module",
-  "scripts": { "start": "node serve.mjs" },
-  "engines": { "node": ">=18" }
+  "scripts": {
+    "start": "node serve.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "pg": "8.13.1"
+  }
 }
