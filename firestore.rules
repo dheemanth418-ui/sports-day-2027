@@ -1,0 +1,13 @@
+rules_version = '2';
+// Paste these rules in Firebase console → Firestore Database → Rules.
+// Everyone can WATCH the auction; only the admin e-mail(s) can CHANGE it.
+// Keep the e-mail list in sync with ADMIN_EMAILS in js/config.js.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /sportsday/{docId} {
+      allow read: if true;
+      allow write: if request.auth != null
+        && request.auth.token.email in ['sportsday.admin@mca.co.in'];
+    }
+  }
+}
