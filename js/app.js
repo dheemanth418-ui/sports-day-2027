@@ -1,7 +1,7 @@
-import { createStore } from './store.js';
+import { createStore } from './store.js?v=20261203b';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid, systemRules,
-} from './auction.js';
+} from './auction.js?v=20261203b';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
