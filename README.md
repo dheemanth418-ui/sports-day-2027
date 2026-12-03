@@ -35,6 +35,18 @@ Every change is saved on the server immediately (Vercel → Postgres), so refres
 
 Optional: if the laptop and projector are set up as two separate screens, **Audience screen ↗** opens a controls-free view to drag onto the projector.
 
+## Sound effects
+
+Every moment has its own sound, designed in code with the Web Audio API (no files, works offline):
+
+- ✨ **Player brought up:** spotlight whoosh and shimmer
+- 🔔 **Bid:** auction bell, a different pitch for each team
+- 🔨 **SOLD:** three gavel strikes (bang, bang, BANG!), a brass fanfare and crowd applause, with confetti on the last strike
+- 😔 **Unsold:** a soft "bwomp"
+- ↶ **Undo** and ⛔ **bid refused:** short cues for the auctioneer
+
+Use the 🔊 button in the header to mute. Volume and previews are under **Admin → Data → Sound**. To use your own recordings, see [sounds/README.md](sounds/README.md).
+
 ## Other pages
 
 - **Live Auction**: the audience view (player, bid, leading team, SOLD stamp, purses, latest results).
@@ -79,6 +91,7 @@ index.html        page shell (header, nav, footer)
 css/styles.css    light theme with teal + gold accents
 js/app.js         screens, auctioneer controls, shortcuts, confetti
 js/auction.js     auction rules and actions (bids, sold/unsold, purses)
+js/sfx.js         sound effects (designed with Web Audio)
 js/store.js       saves to the server, browser backup, sync status
 lib/core.js       save API: Postgres / Redis / file storage, admin password
 api/*.js          Vercel serverless functions (state, login, setup)

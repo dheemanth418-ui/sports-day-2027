@@ -1,7 +1,8 @@
-import { createStore } from './store.js?v=20261203e';
+import { createStore } from './store.js?v=20261203g';
+import { sfx } from './sfx.js?v=20261203g';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid, systemRules,
-} from './auction.js?v=20261203e';
+} from './auction.js?v=20261203g';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -44,6 +45,7 @@ async function run(mutator, okMsg) {
     return result ?? true;
   } catch (e) {
     toast(e.message || String(e), 'error');
+    if (route() === 'admin') sfx.play('error');
     return false;
   }
 }
@@ -451,7 +453,22 @@ function adminTeams() {
 }
 
 function adminData() {
+  const previews = [
+    ['spotlight', '✨ Player brought up'], ['bid', '🔔 Bid'], ['sold', '🔨 SOLD (gavel + fanfare + applause)'],
+    ['unsold', '😔 Unsold'], ['undo', '↶ Undo'], ['error', '⛔ Bid refused'],
+  ];
   return `
+    <section class="panel card">
+      <h2>🔊 Sound</h2>
+      <div class="row" style="margin-bottom:12px">
+        <label class="check"><input type="checkbox" id="snd-on" ${sfx.on ? 'checked' : ''}> Sound effects on</label>
+        <label class="field" style="flex-direction:row;align-items:center;gap:10px">Volume
+          <input type="range" id="snd-vol" min="0" max="100" value="${Math.round(sfx.volume * 100)}" style="width:180px">
+        </label>
+      </div>
+      <p class="muted" style="margin-top:0">Each team's bid has its own bell pitch. Click to preview:</p>
+      <div class="row">${previews.map(([n, l]) => `<button class="btn sm" data-act="preview-sound" data-sound="${n}">${l}</button>`).join('')}</div>
+    </section>
     <section class="panel card">
       <h2>Backup</h2>
       <p class="muted">Download a backup before the auction starts and after it ends.</p>
@@ -578,6 +595,7 @@ const handlers = {
       () => run((s) => actions.deletePlayer(s, el.dataset.id), 'Player deleted'));
   },
   import: () => importModal(),
+  'preview-sound': (el) => sfx.preview(el.dataset.sound, 1),
   sample: () => run((s) => actions.importPlayers(s, SAMPLE_PLAYERS), (r) => `${r.added.length} sample players added`),
   export: () => download(`sports-day-2027-backup-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`, JSON.stringify(S, null, 2), 'application/json'),
   'export-csv': () => download('sports-day-2027-squads.csv', '﻿' + squadsCsv(), 'text/csv'),
@@ -598,10 +616,12 @@ view.addEventListener('input', (e) => {
   const map = { 'f-search': 'search', 'admin-search': 'adminSearch' };
   if (map[e.target.id]) { ui[map[e.target.id]] = e.target.value; render(); }
   if (e.target.id === 'pts') updateBidPreview();
+  if (e.target.id === 'snd-vol') sfx.setVolume(e.target.value / 100);
 });
 view.addEventListener('change', async (e) => {
   const map = { 'f-status': 'status', 'f-game': 'game', 'f-team': 'team' };
   if (map[e.target.id]) { ui[map[e.target.id]] = e.target.value; render(); }
+  if (e.target.id === 'snd-on') sfx.setOn(e.target.checked);
   if (e.target.id === 'restore-file' && e.target.files[0]) {
     try {
       const data = JSON.parse(await e.target.files[0].text());
@@ -718,14 +738,34 @@ function render() {
   lastBidKey = bidKey;
 }
 
+let prevAuction = null;
+
+// Play the right sound for whatever just happened on the auction floor.
+function soundFor(before, a) {
+  if (!before) return; // first load: stay quiet
+  const newResult = a.resultId && a.resultId !== before.resultId;
+  if (newResult && a.status === 'sold') return sfx.play('sold');
+  if (newResult && a.status === 'unsold') return sfx.play('unsold');
+  if (a.status === 'live' && a.playerId !== before.playerId) return sfx.play('spotlight');
+  if (a.status === 'live' && a.playerId === before.playerId) {
+    if (a.bids.length > before.bids.length) {
+      const team = a.bids[a.bids.length - 1]?.team;
+      return sfx.play('bid', Math.max(0, S.teams.findIndex((t) => t.id === team)));
+    }
+    if (a.bids.length < before.bids.length) return sfx.play('undo');
+  }
+}
+
 function onState(state) {
   const prev = lastResult;
   S = state;
   render();
   const a = S.auction;
+  soundFor(prevAuction, a);
+  prevAuction = structuredClone(a);
   if (prev !== undefined && a.resultId && a.resultId !== prev && a.status === 'sold') {
     const t = teamById(a.team);
-    confetti([t?.color || '#C29537', '#C29537', '#ffffff', '#025B6A']);
+    setTimeout(() => confetti([t?.color || '#C29537', '#C29537', '#ffffff', '#025B6A']), 700); // on the final gavel strike
   }
   lastResult = a.resultId;
 }
@@ -751,6 +791,17 @@ function setConn() {
 (async function start() {
   store = await createStore();
   setConn();
+  const soundBtn = document.getElementById('sound');
+  const showSound = () => {
+    soundBtn.textContent = sfx.on ? '🔊' : '🔇';
+    soundBtn.title = sfx.on ? 'Sound effects on (click to mute)' : 'Sound effects off (click to turn on)';
+    soundBtn.setAttribute('aria-pressed', String(sfx.on));
+    const box = document.getElementById('snd-on');
+    if (box) box.checked = sfx.on;
+  };
+  soundBtn.addEventListener('click', () => sfx.setOn(!sfx.on));
+  sfx.onChange(showSound);
+  showSound();
   store.onAuth(render);
   store.subscribe(onState);
   window.addEventListener('hashchange', () => { render(); view.focus({ preventScroll: true }); scrollTo(0, 0); });

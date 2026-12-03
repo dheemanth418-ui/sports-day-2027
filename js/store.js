@@ -3,8 +3,8 @@
 // LocalStore  → this browser only (tabs on the same computer stay in sync)
 // FirebaseStore → Firestore real-time document, shared with every viewer
 
-import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261203e';
-import { defaultState } from './auction.js?v=20261203e';
+import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261203g';
+import { defaultState } from './auction.js?v=20261203g';
 
 const KEY = 'sd2027_state';
 const PW_KEY = 'sd2027_admin_hash';
@@ -197,7 +197,7 @@ class ServerStore extends Emitter {
   }
 
   needsSetup() { return !!this.needs; }
-  isAdmin() { return !!this.token; }
+  isAdmin() { return !!this.token && !this.needs; } // an old token means nothing before a password exists
   async setup(pw) {
     const r = await api('setup', { method: 'POST', body: JSON.stringify({ password: pw }) });
     if (!r.ok) throw new Error(r.json.error || 'Could not create the password');
