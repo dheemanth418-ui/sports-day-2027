@@ -3,8 +3,8 @@
 // LocalStore  → this browser only (tabs on the same computer stay in sync)
 // FirebaseStore → Firestore real-time document, shared with every viewer
 
-import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261203c';
-import { defaultState } from './auction.js?v=20261203c';
+import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261203e';
+import { defaultState } from './auction.js?v=20261203e';
 
 const KEY = 'sd2027_state';
 const PW_KEY = 'sd2027_admin_hash';
@@ -80,6 +80,147 @@ class LocalStore extends Emitter {
   async logout() { safe(() => sessionStorage.removeItem(SESSION_KEY)); this.emitAuth(); }
 }
 
+// Saves every change on the server (Vercel + Redis, or serve.mjs + ./data).
+// A refresh, a closed browser or a different laptop always gets the latest
+// data back. The browser keeps a backup copy, and other screens poll for updates.
+const TOKEN_KEY = 'sd2027_token';
+const POLL_MS = 2500;
+
+async function api(path, options = {}) {
+  // Never wait forever: a hung request must fail visibly, not look saved.
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), options.timeout || 8000);
+  options.signal?.addEventListener('abort', () => ctrl.abort());
+  const res = await fetch(`api/${path}`, {
+    cache: 'no-store',
+    ...options,
+    signal: ctrl.signal,
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+  }).finally(() => clearTimeout(timer));
+  let json = {};
+  try { json = await res.json(); } catch { /* empty body */ }
+  return { ok: res.ok, status: res.status, json };
+}
+
+class ServerStore extends Emitter {
+  mode = 'server';
+  syncSubs = new Set();
+  queue = Promise.resolve();
+  busy = false;
+
+  async init() {
+    const r = await api('state', { timeout: 6000 });
+    if (!r.ok) throw new Error(r.json.error || `Server returned ${r.status}`);
+    this.storage = r.json.storage;
+    this.needs = r.json.needsSetup;
+    this.token = safe(() => localStorage.getItem(TOKEN_KEY));
+    this.state = normalize(r.json.state);
+    this.backup();
+    this.sync = 'saved';
+    setInterval(() => this.poll(), POLL_MS);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.poll(); });
+  }
+
+  backup() { safe(() => localStorage.setItem(KEY, JSON.stringify(this.state))); }
+  onSync(fn) { this.syncSubs.add(fn); fn(this.sync); }
+  setSync(s) { this.sync = s; this.syncSubs.forEach((f) => f(s)); }
+
+  async poll() {
+    if (this.busy) return;
+    try {
+      const r = await api('state');
+      if (!r.ok || this.busy) return;
+      this.needs = r.json.needsSetup;
+      const remote = r.json.state;
+      if (remote && (remote.updatedAt || 0) !== (this.state.updatedAt || 0)) {
+        this.state = normalize(remote);
+        this.backup();
+        this.emit();
+      }
+      if (this.sync === 'offline') this.setSync('saved');
+    } catch {
+      this.setSync('offline');
+    }
+  }
+
+  update(mutator) {
+    const job = this.queue.then(() => this.save(mutator));
+    this.queue = job.catch(() => {});
+    return job;
+  }
+
+  async save(mutator) {
+    this.busy = true;
+    try {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const base = this.state;
+        const draft = structuredClone(base);
+        const result = mutator(draft); // throws for rule violations: nothing is saved
+        draft.updatedAt = Math.max(Date.now(), (base.updatedAt || 0) + 1);
+
+        // Show it straight away, then confirm with the server.
+        this.state = draft;
+        this.emit();
+        this.setSync('saving');
+        let r;
+        try {
+          r = await api('state', {
+            method: 'PUT',
+            headers: { 'x-admin-token': this.token || '' },
+            body: JSON.stringify({ state: draft, base: base.updatedAt || 0 }),
+          });
+        } catch {
+          r = { ok: false, status: 0, json: {} };
+        }
+        if (r.ok) { this.backup(); this.setSync('saved'); return result; }
+
+        if (r.status === 409 && r.json.state) { // newer data on the server: redo on top of it
+          this.state = normalize(r.json.state);
+          continue;
+        }
+        this.state = base; // not saved: undo on screen so nothing looks saved that isn't
+        this.emit();
+        if (r.status === 401) {
+          this.token = null;
+          safe(() => localStorage.removeItem(TOKEN_KEY));
+          this.emitAuth();
+        }
+        this.setSync(r.status === 0 ? 'offline' : 'error');
+        throw new Error(r.status === 0
+          ? 'Not saved: no internet connection. Check the connection and try again.'
+          : r.json.error || 'Not saved. Please try again.');
+      }
+      throw new Error('Not saved: the data kept changing. Please try again.');
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  needsSetup() { return !!this.needs; }
+  isAdmin() { return !!this.token; }
+  async setup(pw) {
+    const r = await api('setup', { method: 'POST', body: JSON.stringify({ password: pw }) });
+    if (!r.ok) throw new Error(r.json.error || 'Could not create the password');
+    this.needs = false;
+    this.setToken(r.json.token);
+  }
+  async login(_email, pw) {
+    const r = await api('login', { method: 'POST', body: JSON.stringify({ password: pw }) });
+    if (!r.ok) throw new Error(r.json.error || 'Could not sign in');
+    this.setToken(r.json.token);
+  }
+  setToken(t) {
+    this.token = t;
+    safe(() => localStorage.setItem(TOKEN_KEY, t));
+    this.emitAuth();
+  }
+  async logout() {
+    this.token = null;
+    safe(() => localStorage.removeItem(TOKEN_KEY));
+    this.emitAuth();
+  }
+}
+
 class FirebaseStore extends Emitter {
   mode = 'live';
   async init() {
@@ -145,5 +286,19 @@ export async function createStore() {
       return s;
     }
   }
-  return new LocalStore();
+  // Prefer the server (Vercel or serve.mjs). Fall back to this browser only
+  // when there is no server, e.g. the GitHub Pages copy or a file opened directly.
+  let reason = 'This copy of the site has no server, so data is saved only in this browser. Run the auction on the Vercel site.';
+  if (location.protocol.startsWith('http')) {
+    try {
+      const s = new ServerStore();
+      await s.init();
+      return s;
+    } catch (e) {
+      if (!/404/.test(e.message)) reason = `Server storage is not available (${e.message}). Data is saved only in this browser for now.`;
+    }
+  }
+  const s = new LocalStore();
+  s.fallbackReason = reason;
+  return s;
 }

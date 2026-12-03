@@ -1,7 +1,7 @@
-import { createStore } from './store.js?v=20261203c';
+import { createStore } from './store.js?v=20261203e';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid, systemRules,
-} from './auction.js?v=20261203c';
+} from './auction.js?v=20261203e';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -287,6 +287,7 @@ function adminView() {
       <div><div class="kicker">Admin console</div><h1>${esc(S.settings.eventName)} auction</h1></div>
       <div class="row"><a class="btn sm" href="#/live" target="_blank" title="Audience-only screen, for a second display">Audience screen ↗</a><button class="btn sm ghost" data-act="logout">Sign out</button></div>
     </div>
+    ${store.fallbackReason ? `<div class="notice"><b>Warning:</b> ${esc(store.fallbackReason)}</div>` : ''}
     <div class="tabs" role="tablist">${tabs.map(([id, l]) => `<button role="tab" data-tab="${id}" class="${ui.adminTab === id ? 'active' : ''}">${l}</button>`).join('')}</div>
     ${body}`;
 }
@@ -731,8 +732,20 @@ function onState(state) {
 
 function setConn() {
   const el = document.getElementById('conn');
-  if (store.mode === 'live') { el.className = 'conn live'; el.textContent = 'LIVE'; }
-  else el.hidden = true; // single-computer auctioneer mode: nothing to show
+  if (store.mode === 'live') { el.className = 'conn live'; el.textContent = 'LIVE'; return; }
+  if (store.mode !== 'server') { el.hidden = true; return; }
+  const label = {
+    saved: ['saved', '✓ Saved', 'Every change is saved on the server'],
+    saving: ['saving', 'Saving…', 'Saving to the server'],
+    offline: ['bad', '⚠ Offline', 'No connection to the server: changes cannot be saved'],
+    error: ['bad', '⚠ Not saved', 'The last change was not saved'],
+  };
+  store.onSync((s) => {
+    const [cls, text, title] = label[s] || label.saved;
+    el.className = `conn ${cls}`;
+    el.textContent = text;
+    el.title = title;
+  });
 }
 
 (async function start() {

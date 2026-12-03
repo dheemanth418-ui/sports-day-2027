@@ -416,6 +416,10 @@ body.projector .stage { min-height: calc(100vh - 230px); }
 .nav a { color: rgba(255, 255, 255, 0.78); }
 .nav a:hover { color: #fff; background: rgba(255, 255, 255, 0.12); }
 .nav a.active { color: var(--ink); background: var(--gold-hi); }
+.conn { border-color: rgba(255, 255, 255, 0.22); }
+.conn.saved { color: #7BE3AE; }
+.conn.saving { color: var(--gold-hi); }
+.conn.bad { color: #FFB0B0; border-color: #FF8A8A; animation: blink 1.2s infinite; }
 .footer { background: var(--ink); color: rgba(255, 255, 255, 0.7); border-top: 3px solid var(--gold); }
 .footer b { color: var(--gold-hi); }
 .kicker { color: var(--gold-ink); }
