@@ -7,7 +7,7 @@ covering everything from the player auction to the winners' declaration.
 - **Games:** Chess · Carrom · Badminton · Cricket
 - **Overall Champions:** points system to be added in a later phase
 
-Site: **https://sports-day-2027.vercel.app** (run the auction here). Every push to `main` redeploys it automatically.
+Site: hosted on Vercel. The address is in the Vercel project under **Settings → Domains**. It isn't listed here because this repository is public. Every push to `main` redeploys it automatically.
 
 ## Roadmap
 
@@ -77,7 +77,6 @@ and open http://localhost:5527.
 
 - **Vercel:** the site plus the `api/` functions. The data is stored in the Prisma Postgres database connected under Vercel → Storage (tables `sd2027_kv` and `sd2027_history`). Upstash Redis also works if connected instead.
 - **Admin password:** created on first visit to Admin, stored scrypt-hashed in the database. Setting an `ADMIN_PASSWORD` environment variable in Vercel overrides it (use this to reset a forgotten password).
-- **GitHub Pages copy** (dheemanth418-ui.github.io/sports-day-2027): has no server, so it saves in the browser only and shows a warning. Don't run the auction there.
 - **Offline:** `node serve.mjs` saves to the `data/` folder.
 
 ## Later phases
