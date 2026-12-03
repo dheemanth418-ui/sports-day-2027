@@ -7,7 +7,7 @@ covering everything from the player auction to the winners' declaration.
 - **Games:** Chess · Carrom · Badminton · Cricket
 - **Overall Champions:** points system to be added in a later phase
 
-Site: https://dheemanth418-ui.github.io/sports-day-2027/
+Site: **https://sports-day-2027.vercel.app** (run the auction here). Every push to `main` redeploys it automatically.
 
 ## Roadmap
 
@@ -31,7 +31,7 @@ One computer, one **admin login: the auctioneer**. The auctioneer's screen is pr
    - **3:** press **SOLD** (`S`) or **Unsold** (`U`). `Z` undoes the last bid. *Results log & undo* reverses a sale and refunds the points.
 5. Download a backup under **Admin → Data** before and after the auction.
 
-Everything is saved in the auctioneer's browser on that computer. Use the same computer and browser throughout, and don't clear browsing data until you have downloaded a backup.
+Every change is saved on the server immediately (Vercel → Postgres), so refreshing, closing the browser or switching laptops loses nothing. The header shows **✓ Saved**, **Saving…** or **⚠ Offline / Not saved**. A change that could not be saved is undone on screen with a message, so the screen never shows anything that isn't saved. The server also keeps the last 200 versions.
 
 Optional: if the laptop and projector are set up as two separate screens, **Audience screen ↗** opens a controls-free view to drag onto the projector.
 
@@ -61,6 +61,13 @@ node serve.mjs
 
 and open http://localhost:5527.
 
+## Where the data lives
+
+- **Vercel:** the site plus the `api/` functions. The data is stored in the Prisma Postgres database connected under Vercel → Storage (tables `sd2027_kv` and `sd2027_history`). Upstash Redis also works if connected instead.
+- **Admin password:** created on first visit to Admin, stored scrypt-hashed in the database. Setting an `ADMIN_PASSWORD` environment variable in Vercel overrides it (use this to reset a forgotten password).
+- **GitHub Pages copy** (dheemanth418-ui.github.io/sports-day-2027): has no server, so it saves in the browser only and shows a warning. Don't run the auction there.
+- **Offline:** `node serve.mjs` saves to the `data/` folder.
+
 ## Later phases
 
 Fixtures, match results, the points table and Overall Champions will be added later. The code can also sync to a free Firebase database (`js/config.js`, `firestore.rules`) so people can follow along on their phones. It is off for now.
@@ -72,8 +79,10 @@ index.html        page shell (header, nav, footer)
 css/styles.css    light theme with teal + gold accents
 js/app.js         screens, auctioneer controls, shortcuts, confetti
 js/auction.js     auction rules and actions (bids, sold/unsold, purses)
-js/store.js       storage (this browser; optional Firebase later)
+js/store.js       saves to the server, browser backup, sync status
+lib/core.js       save API: Postgres / Redis / file storage, admin password
+api/*.js          Vercel serverless functions (state, login, setup)
 js/config.js      optional Firebase config (off)
 firestore.rules   optional Firestore security rules
-serve.mjs         local web server for offline use
+serve.mjs         offline server (saves to ./data)
 ```
