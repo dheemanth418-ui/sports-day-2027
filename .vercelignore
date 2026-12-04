@@ -1,3 +1,4 @@
 data/
 .claude/
 node_modules/
+tests/

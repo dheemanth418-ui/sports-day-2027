@@ -14,7 +14,7 @@ Site: hosted on Vercel. The address is in the Vercel project under **Settings �
 | Phase | Scope | Status |
 |------|-------|--------|
 | 1 | Player auction: player pool, bidding, team purses and squads | ✅ Built |
-| 2 | Fixtures and match results per game | Planned |
+| 2 | Fixtures and match results per game | ✅ Built |
 | 3 | Points table and Overall Champions | Planned (points system to be confirmed) |
 | 4 | Winners' declaration and certificates | Planned |
 
@@ -47,9 +47,37 @@ Every moment has its own sound, designed in code with the Web Audio API (no file
 
 Use the 🔊 button in the header to mute. Volume and previews are under **Admin → Data → Sound**. To use your own recordings, see [sounds/README.md](sounds/README.md).
 
-## Other pages
+## Site layout
 
-- **Live Auction**: the audience view (player, bid, leading team, SOLD stamp, purses, latest results).
+The site has three sections, each with its own tabs:
+
+- **🔨 Auction**: Live auction · Teams · Players · Rules
+- **📅 Fixtures**: All games · Chess · Carrom · Badminton · Cricket (live matches at the top, then upcoming by date, then played)
+- **🏆 Results**: Overview (each game's champions, medal table, latest results) · one tab per game (podium, league table, knockout matches)
+
+The **Admin** console mirrors this: 🔨 Auction (Auctioneer · Players · Teams & rules), 📅 Fixtures & results (one tab per game) and 💾 Data & sound.
+
+## Fixtures & results (Phase 2)
+
+1. **Admin → 📅 Fixtures & results**, pick a game and choose a format:
+   - **League + Final**: every team plays every other team once (6 matches), the top two play the Final.
+   - **Knockout**: two semi-finals, a 3rd-place match and the Final.
+   - **League only**: 6 matches, top of the table wins.
+   - **Custom**: add every match yourself.
+   Optionally give a date, first match time, minutes per match and venue: times are filled in automatically. Every match can be edited later.
+2. On the day, press **▶ Start** on a match. It shows as **Live** on the Fixtures page, with a referee's whistle.
+3. Press **Enter result**: each team's score (free text, e.g. `86/4 (8 ov)` or `21-17, 21-15`), the winner and an optional note.
+   League matches can be a draw/tie; semi-finals and finals need a winner.
+4. The next round fills itself in: the Final takes the top two of the league table, or the semi-final winners (losers go to the 3rd-place match).
+5. When a game is decided, its champions appear on the Results page with a fanfare and confetti, and the medal table updates.
+
+League tables: win 2 pts, draw 1 (changeable under Fixtures & results). Teams level on points are split by wins, then head-to-head.
+If the top teams are still level, the Sports Committee decides; the admin can set the Final teams by editing the Final, or add a play-off as a Final.
+A result that later matches depend on cannot be changed until those matches are cleared, so the draw never gets out of step.
+
+## Auction pages
+
+- **Live auction**: the audience view (player, bid, leading team, SOLD stamp, purses, latest results).
 - **Teams**: each team's captain, purse left, squad, and players per game.
 - **Players**: the player pool with search and filters.
 - **Rules**: bidding rules (worded from the settings and enforced by the software) and house rules.
@@ -81,7 +109,7 @@ and open http://localhost:5527.
 
 ## Later phases
 
-Fixtures, match results, the points table and Overall Champions will be added later. The code can also sync to a free Firebase database (`js/config.js`, `firestore.rules`) so people can follow along on their phones. It is off for now.
+The Overall Champions points table and the winners' declaration will be added later. The code can also sync to a free Firebase database (`js/config.js`, `firestore.rules`) so people can follow along on their phones. It is off for now.
 
 ## Files
 
@@ -90,6 +118,7 @@ index.html        page shell (header, nav, footer)
 css/styles.css    light theme with teal + gold accents
 js/app.js         screens, auctioneer controls, shortcuts, confetti
 js/auction.js     auction rules and actions (bids, sold/unsold, purses)
+js/fixtures.js    fixtures, results, league tables and game winners
 js/sfx.js         sound effects (designed with Web Audio)
 js/store.js       saves to the server, browser backup, sync status
 lib/core.js       save API: Postgres / Redis / file storage, admin password
@@ -97,4 +126,5 @@ api/*.js          Vercel serverless functions (state, login, setup)
 js/config.js      optional Firebase config (off)
 firestore.rules   optional Firestore security rules
 serve.mjs         offline server (saves to ./data)
+tests/            logic tests: node tests/fixtures.test.mjs
 ```

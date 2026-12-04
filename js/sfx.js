@@ -171,12 +171,21 @@ function applause(at, seconds = 4, size = 1) {
 }
 
 // Short brass fanfare: arpeggio up to a held major chord.
-function fanfare(at) {
-  if (playRecording('fanfare', at)) return;
+function fanfare(at, k = 1) {
+  if (k === 1 && playRecording('fanfare', at)) return;
   const brass = (f, t, len, peak) => [-7, 7].forEach((d) =>
-    tone('sawtooth', f, t, { peak, attack: 0.03, decay: len, detune: d, wet: 0.35, filter: { type: 'lowpass', freq: 2400, q: 0.8 } }));
+    tone('sawtooth', f * k, t, { peak, attack: 0.03, decay: len, detune: d, wet: 0.35, filter: { type: 'lowpass', freq: 2400, q: 0.8 } }));
   [523.25, 659.25, 783.99].forEach((f, i) => brass(f, at + i * 0.11, 0.22, 0.07));
   [523.25, 659.25, 783.99, 1046.5].forEach((f) => brass(f, at + 0.36, 1.1, 0.06));
+}
+
+// Referee's pea whistle: a fast trill between two close pitches plus breath.
+function whistle(at, len) {
+  const step = 0.026;
+  for (let t = 0, i = 0; t < len; t += step, i++) {
+    tone('sine', i % 2 ? 2780 : 2620, at + t, { peak: 0.34, attack: 0.004, decay: 0.032, wet: 0.25 });
+  }
+  burst(at, { freq: 2700, q: 5, peak: 0.14, attack: 0.01, decay: len, wet: 0.2 });
 }
 
 const sounds = {
@@ -220,6 +229,23 @@ const sounds = {
   // A bid the rules refused: low double buzz.
   error(at) {
     [0, 0.14].forEach((d) => tone('square', 110, at + d, { peak: 0.1, attack: 0.005, decay: 0.09, wet: 0, filter: { type: 'lowpass', freq: 700 } }));
+  },
+
+  // A match goes live: two blasts of the referee's whistle.
+  kickoff(at) { whistle(at, 0.16); whistle(at + 0.28, 0.6); },
+
+  // A result is saved: fanfare and a round of applause.
+  result(at) {
+    fanfare(at);
+    applause(at + 0.3, 3, 0.9);
+  },
+
+  // A game's champions are decided: cymbal, double fanfare, big applause.
+  champion(at) {
+    burst(at, { type: 'highpass', freq: 5000, peak: 0.32, attack: 0.003, decay: 1.6, wet: 0.5 });
+    fanfare(at);
+    fanfare(at + 0.9, 1.3348);
+    applause(at + 0.5, 6, 1.4);
   },
 
   // Sound switched on.

@@ -4,17 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sports Day 2027 · Manohar Chowdhry &amp; Associates</title>
-  <meta name="description" content="Manohar Chowdhry &amp; Associates Sports Day 2027: live player auction for Team Red, Blue, Purple and Yellow.">
+  <meta name="description" content="Manohar Chowdhry &amp; Associates Sports Day 2027: player auction, fixtures and results for Team Red, Blue, Purple and Yellow.">
   <meta name="theme-color" content="#004D59">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%23025B6A'/><path d='M20 14h24v8a12 12 0 0 1-24 0zM14 16h6v6a6 6 0 0 1-6-6zM50 16h-6v6a6 6 0 0 0 6-6zM29 34h6v8h-6zM22 44h20v6H22z' fill='%23C29537'/></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261203g">
+  <link rel="stylesheet" href="css/styles.css?v=20261204a">
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="#/live" aria-label="Sports Day 2027 home">
+    <a class="brand" href="#/auction" aria-label="Sports Day 2027 home">
       <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" width="26" height="26"><path d="M20 12h24v10a12 12 0 0 1-24 0zM12 15h8v6a7 7 0 0 1-8-6zM52 15h-8v6a7 7 0 0 0 8-6zM29 34h6v9h-6zM21 45h22v7H21z" fill="currentColor"/></svg></span>
       <span class="brand-text">
         <strong>Sports Day 2027</strong>
@@ -22,10 +22,9 @@
       </span>
     </a>
     <nav class="nav" aria-label="Main">
-      <a href="#/live" data-route="live">Live Auction</a>
-      <a href="#/teams" data-route="teams">Teams</a>
-      <a href="#/players" data-route="players">Players</a>
-      <a href="#/rules" data-route="rules">Rules</a>
+      <a href="#/auction" data-route="auction">🔨 Auction</a>
+      <a href="#/fixtures" data-route="fixtures">📅 Fixtures</a>
+      <a href="#/results" data-route="results">🏆 Results</a>
       <a href="#/admin" data-route="admin" class="nav-admin">Admin</a>
     </nav>
     <button id="sound" class="sound-btn" type="button" aria-label="Sound effects">🔊</button>
@@ -33,19 +32,19 @@
   </header>
 
   <main id="view" class="view" tabindex="-1">
-    <div class="loading"><span class="spinner"></span> Loading the auction floor…</div>
+    <div class="loading"><span class="spinner"></span> Loading Sports Day…</div>
   </main>
 
   <footer class="footer">
     <span><b>Sports Day 2027</b> · Red · Blue · Purple · Yellow</span>
     <span>Chess · Carrom · Badminton · Cricket</span>
-    <span>Phase 1: Player Auction</span>
+    <span>Auction · Fixtures · Results</span>
   </footer>
 
   <div id="modal-root"></div>
   <div id="toast-root" aria-live="polite"></div>
   <canvas id="confetti" aria-hidden="true"></canvas>
 
-  <script type="module" src="js/app.js?v=20261203g"></script>
+  <script type="module" src="js/app.js?v=20261204a"></script>
 </body>
 </html>

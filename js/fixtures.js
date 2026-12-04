@@ -1,0 +1,348 @@
+// Fixtures & results: creating the draw for each game, entering results and
+// working out league tables and game winners. Actions mutate a draft copy of
+// the state and throw an Error with a friendly message when not allowed.
+//
+// A match's two sides ("a" and "b") are either a team id, or a source that is
+// filled in once it is known:  W:<matchId> winner of a match,
+// L:<matchId> loser of a match,  R:<n> team ranked n in the league table.
+
+import { GAMES, uid } from './auction.js?v=20261204a';
+
+export const FORMATS = {
+  league_final: { label: 'League + Final', help: 'Every team plays every other team once (6 matches). The top two in the table play the Final.' },
+  knockout: { label: 'Knockout', help: 'Two semi-finals, then a 3rd-place match and the Final (4 matches).' },
+  league: { label: 'League only', help: 'Every team plays every other team once (6 matches). Top of the table wins.' },
+  custom: { label: 'Custom', help: 'Start with no matches and add each one yourself.' },
+};
+export const STAGES = { league: 'League', semi: 'Semi-final', third: '3rd place', final: 'Final' };
+export const SCORE_HINT = { Chess: 'e.g. 2½', Carrom: 'e.g. 25', Badminton: 'e.g. 21-17, 21-15', Cricket: 'e.g. 86/4 (8 ov)' };
+export const MATCH_MINUTES = { Chess: 30, Carrom: 30, Badminton: 30, Cricket: 60 };
+
+export const slug = (g) => String(g).toLowerCase();
+export const gameFromSlug = (v) => GAMES.find((g) => slug(g) === String(v || '').toLowerCase()) || null;
+
+export const matchesFor = (s, game) => (s.matches || []).filter((m) => !game || m.game === game);
+const findMatch = (s, id) => (s.matches || []).find((m) => m.id === id);
+
+// Chronological: date, time, game, then match number. Undated matches go last.
+export function byTime(a, b) {
+  return (a.date || '9999').localeCompare(b.date || '9999')
+    || (a.time || '99').localeCompare(b.time || '99')
+    || GAMES.indexOf(a.game) - GAMES.indexOf(b.game)
+    || (a.no || 0) - (b.no || 0);
+}
+
+// ── Who is playing ──────────────────────────────────
+export function sideTeam(s, m, side, depth = 0) {
+  if (m[side]) return m[side];
+  const src = m[`${side}From`];
+  if (!src || depth > 8) return null;
+  const [kind, ref] = src.split(':');
+  if (kind === 'R') {
+    if (m.stage === 'league' || !leagueComplete(s, m.game)) return null;
+    return standings(s, m.game)[Number(ref) - 1]?.id || null;
+  }
+  const from = findMatch(s, ref);
+  if (!from || from.status !== 'done' || !['a', 'b'].includes(from.winner)) return null;
+  const pick = kind === 'W' ? from.winner : from.winner === 'a' ? 'b' : 'a';
+  return sideTeam(s, from, pick, depth + 1);
+}
+
+export function sourceLabel(s, src) {
+  if (!src) return 'To be decided';
+  const [kind, ref] = src.split(':');
+  if (kind === 'R') return `League #${ref}`;
+  const from = findMatch(s, ref);
+  return `${kind === 'W' ? 'Winner' : 'Loser'} of ${from ? from.label : 'a deleted match'}`;
+}
+
+// ── League table ───────────────────────────────────
+export const leagueMatches = (s, game) => matchesFor(s, game).filter((m) => m.stage === 'league');
+export function leagueComplete(s, game) {
+  const l = leagueMatches(s, game);
+  return l.length > 0 && l.every((m) => m.status === 'done');
+}
+
+export function standings(s, game) {
+  const league = leagueMatches(s, game);
+  const pts = s.leaguePoints || { win: 2, draw: 1 };
+  const rows = new Map();
+  const row = (id) => {
+    if (!rows.has(id)) rows.set(id, { id, p: 0, w: 0, d: 0, l: 0, pts: 0 });
+    return rows.get(id);
+  };
+  league.forEach((m) => [m.a, m.b].forEach((t) => t && row(t)));
+  league.filter((m) => m.status === 'done' && m.a && m.b).forEach((m) => {
+    const A = row(m.a), B = row(m.b);
+    A.p++; B.p++;
+    if (m.winner === 'draw') { A.d++; B.d++; A.pts += pts.draw; B.pts += pts.draw; return; }
+    const [W, L] = m.winner === 'a' ? [A, B] : [B, A];
+    W.w++; L.l++; W.pts += pts.win;
+  });
+  // head-to-head between two level teams: negative when x beat y
+  const h2h = (x, y) => {
+    const m = league.find((k) => k.status === 'done' && ((k.a === x && k.b === y) || (k.a === y && k.b === x)));
+    if (!m || !['a', 'b'].includes(m.winner)) return 0;
+    return m[m.winner] === x ? -1 : 1;
+  };
+  const order = s.teams.map((t) => t.id);
+  const list = [...rows.values()].sort((x, y) => y.pts - x.pts || y.w - x.w || h2h(x.id, y.id) || order.indexOf(x.id) - order.indexOf(y.id));
+  list.forEach((r, i) => {
+    const level = (o) => o && o.pts === r.pts && o.w === r.w && o.p > 0 && h2h(r.id, o.id) === 0;
+    r.tied = level(list[i - 1]) || level(list[i + 1]);
+  });
+  return list;
+}
+
+// ── Game winners ────────────────────────────────────
+export function gameOutcome(s, game) {
+  const ms = matchesFor(s, game);
+  const played = ms.filter((m) => m.status === 'done').length;
+  const final = ms.find((m) => m.stage === 'final');
+  const third = ms.find((m) => m.stage === 'third');
+  const decided = (m) => m && m.status === 'done' && ['a', 'b'].includes(m.winner);
+  const loser = (m) => sideTeam(s, m, m.winner === 'a' ? 'b' : 'a');
+  let gold = null, silver = null, bronze = null;
+  if (final) {
+    if (decided(final)) { gold = sideTeam(s, final, final.winner); silver = loser(final); }
+  } else if (leagueComplete(s, game)) {
+    // Level at the top: no champion until a play-off (add a Final) settles it.
+    const table = standings(s, game);
+    if (!table[0]?.tied) [gold, silver, bronze] = table.map((r) => r.id);
+  }
+  if (third) {
+    if (decided(third)) bronze = sideTeam(s, third, third.winner);
+  } else if (final && leagueComplete(s, game)) {
+    // League + Final: the best team in the table that did not reach the Final
+    const finalists = [sideTeam(s, final, 'a'), sideTeam(s, final, 'b')];
+    bronze = standings(s, game).find((r) => !finalists.includes(r.id))?.id || null;
+  }
+  return { gold, silver, bronze: gold ? bronze : null, played, total: ms.length };
+}
+
+export function medalTable(s) {
+  const rows = s.teams.map((t) => ({ id: t.id, gold: 0, silver: 0, bronze: 0, titles: [] }));
+  const get = (id) => rows.find((r) => r.id === id);
+  GAMES.forEach((g) => {
+    const o = gameOutcome(s, g);
+    if (o.gold) { get(o.gold).gold++; get(o.gold).titles.push(g); }
+    if (o.silver) get(o.silver).silver++;
+    if (o.bronze) get(o.bronze).bronze++;
+  });
+  return rows.sort((x, y) => y.gold - x.gold || y.silver - x.silver || y.bronze - x.bronze);
+}
+
+// ── Helpers ─────────────────────────────────────────
+const clean = (v) => String(v ?? '').trim();
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME = /^\d{2}:\d{2}$/;
+const getMatch = (s, id) => {
+  const m = findMatch(s, id);
+  if (!m) throw new Error('Match not found');
+  return m;
+};
+
+function newMatch(game, no, label, stage, a = null, b = null, aFrom = null, bFrom = null) {
+  return {
+    id: uid(), game, no, label, stage, a, b, aFrom, bFrom,
+    date: '', time: '', venue: '',
+    status: 'scheduled', // scheduled | live | done
+    scoreA: '', scoreB: '', winner: null, note: '', resultId: null,
+  };
+}
+
+// Round robin by the circle method: each round every team plays once.
+function roundRobin(ids) {
+  const list = ids.length % 2 ? [...ids, null] : [...ids];
+  const n = list.length;
+  const out = [];
+  for (let r = 0; r < n - 1; r++) {
+    for (let i = 0; i < n / 2; i++) {
+      const x = list[i], y = list[n - 1 - i];
+      if (x && y) out.push(r % 2 ? [y, x] : [x, y]);
+    }
+    list.splice(1, 0, list.pop());
+  }
+  return out;
+}
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+const toMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const fromMin = (n) => `${String(Math.floor(n / 60) % 24).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+
+// Matches that take their teams from this one.
+function dependents(s, m) {
+  return (s.matches || []).filter((k) => k.game === m.game && k.id !== m.id && ['aFrom', 'bFrom'].some((f) => {
+    const src = k[f] || '';
+    return src === `W:${m.id}` || src === `L:${m.id}` || (m.stage === 'league' && src.startsWith('R:'));
+  }));
+}
+function guardDependents(s, m) {
+  const busy = dependents(s, m).find((k) => k.status !== 'scheduled');
+  if (busy) {
+    throw new Error(`${busy.label} has already ${busy.status === 'live' ? 'started' : 'been played'} with the teams from this result. Clear ${busy.label} first.`);
+  }
+}
+const sideValue = (m, side) => (m[`${side}From`] ? `f:${m[`${side}From`]}` : m[side] ? `t:${m[side]}` : '');
+
+// ── Actions ─────────────────────────────────────────
+export const fixtureActions = {
+  generate(s, game, format, opts = {}) {
+    if (!GAMES.includes(game)) throw new Error('Choose a game');
+    if (!FORMATS[format]) throw new Error('Choose a format');
+    if (matchesFor(s, game).some((m) => m.status !== 'scheduled'))
+      throw new Error(`${game} already has matches started or played. Delete them first.`);
+    const ids = s.teams.map((t) => t.id);
+    if (opts.shuffle) shuffle(ids);
+    const list = [];
+    const add = (...args) => { const m = newMatch(game, list.length + 1, ...args); list.push(m); return m; };
+
+    if (format === 'league' || format === 'league_final') {
+      roundRobin(ids).forEach(([a, b], i) => add(`Match ${i + 1}`, 'league', a, b));
+      if (format === 'league_final') add('Final', 'final', null, null, 'R:1', 'R:2');
+    } else if (format === 'knockout') {
+      if (ids.length !== 4) throw new Error('Knockout needs exactly 4 teams');
+      const sf1 = add('Semi-final 1', 'semi', ids[0], ids[3]);
+      const sf2 = add('Semi-final 2', 'semi', ids[1], ids[2]);
+      add('3rd place', 'third', null, null, `L:${sf1.id}`, `L:${sf2.id}`);
+      add('Final', 'final', null, null, `W:${sf1.id}`, `W:${sf2.id}`);
+    }
+
+    // Optional schedule: same date and venue, times spaced out from the first match.
+    const date = clean(opts.date), venue = clean(opts.venue), time = clean(opts.time);
+    if (date && !DATE.test(date)) throw new Error('Date is not valid');
+    const gap = Math.max(0, parseInt(opts.gap, 10) || MATCH_MINUTES[game]);
+    let at = TIME.test(time) ? toMin(time) : null;
+    list.forEach((m) => {
+      m.date = date;
+      m.venue = venue;
+      if (at != null) { m.time = fromMin(at); at += gap; }
+    });
+
+    s.matches = [...(s.matches || []).filter((m) => m.game !== game), ...list];
+    s.formats = { ...(s.formats || {}), [game]: format };
+    return list.length;
+  },
+
+  // Create (id = null) or edit a match's teams, date, time and venue.
+  saveMatch(s, id, data) {
+    const m = id ? getMatch(s, id) : null;
+    const game = m ? m.game : data.game;
+    if (!GAMES.includes(game)) throw new Error('Choose a game');
+    const locked = m && m.status !== 'scheduled';
+    const stage = data.stage === undefined && m ? m.stage : STAGES[data.stage] ? data.stage : 'league';
+    const pick = (side) => {
+      const v = data[side] === undefined && m ? sideValue(m, side) : clean(data[side]);
+      if (v.startsWith('t:')) {
+        if (!s.teams.some((t) => t.id === v.slice(2))) throw new Error('Unknown team');
+        return { team: v.slice(2), from: null, v };
+      }
+      if (v.startsWith('f:')) return { team: null, from: v.slice(2), v };
+      return { team: null, from: null, v: '' };
+    };
+    const A = pick('a'), B = pick('b');
+    if (locked && (A.v !== sideValue(m, 'a') || B.v !== sideValue(m, 'b') || stage !== m.stage))
+      throw new Error('This match has started or has a result. Clear it before changing the teams or stage.');
+    if (A.team && A.team === B.team) throw new Error('A team cannot play itself');
+    if (A.from && A.from === B.from) throw new Error('Both sides come from the same place');
+    if (stage === 'league' && (!A.team || !B.team)) throw new Error('League matches need both teams chosen');
+    if (m && [A.from, B.from].some((f) => f && f.endsWith(`:${m.id}`))) throw new Error('A match cannot take a team from itself');
+    const date = clean(data.date), time = clean(data.time);
+    if (date && !DATE.test(date)) throw new Error('Date is not valid');
+    if (time && !TIME.test(time)) throw new Error('Time is not valid');
+
+    const target = m || newMatch(game, 1 + Math.max(0, ...matchesFor(s, game).map((k) => k.no || 0)), '', stage);
+    Object.assign(target, {
+      label: clean(data.label) || target.label || `Match ${target.no}`,
+      stage, date, time, venue: clean(data.venue),
+    });
+    if (!locked) Object.assign(target, { a: A.team, b: B.team, aFrom: A.from, bFrom: B.from });
+    if (!m) {
+      s.matches = [...(s.matches || []), target];
+      if (!s.formats?.[game]) s.formats = { ...(s.formats || {}), [game]: 'custom' };
+    }
+    return target;
+  },
+
+  start(s, id) {
+    const m = getMatch(s, id);
+    if (m.status === 'live') throw new Error(`${m.label} is already live`);
+    if (m.status === 'done') throw new Error(`${m.label} already has a result`);
+    const a = sideTeam(s, m, 'a'), b = sideTeam(s, m, 'b');
+    if (!a || !b) throw new Error('Both teams must be known before the match starts');
+    // fix the teams now, so later edits elsewhere can't swap them
+    Object.assign(m, { a, b, status: 'live', startedAt: Date.now() });
+  },
+
+  unstart(s, id) {
+    const m = getMatch(s, id);
+    if (m.status !== 'live') throw new Error(`${m.label} is not live`);
+    m.status = 'scheduled';
+    if (m.aFrom) m.a = null;
+    if (m.bFrom) m.b = null;
+  },
+
+  result(s, id, { scoreA, scoreB, winner, note } = {}) {
+    const m = getMatch(s, id);
+    const a = sideTeam(s, m, 'a'), b = sideTeam(s, m, 'b');
+    if (!a || !b) throw new Error('Both teams must be known before entering a result');
+    if (!['a', 'b', 'draw'].includes(winner)) throw new Error('Choose the winner');
+    if (winner === 'draw' && m.stage !== 'league')
+      throw new Error(`The ${m.label} needs a winner. Play a tie-break (super over, extra board…) and add a note.`);
+    const fresh = m.status !== 'done' || m.winner !== winner;
+    if (m.status === 'done' && m.winner !== winner) guardDependents(s, m);
+    Object.assign(m, {
+      a, b, scoreA: clean(scoreA), scoreB: clean(scoreB), winner, note: clean(note),
+      status: 'done', doneAt: Date.now(),
+    });
+    if (fresh) m.resultId = uid();
+    return m;
+  },
+
+  clearResult(s, id) {
+    const m = getMatch(s, id);
+    if (m.status !== 'done') throw new Error(`${m.label} has no result`);
+    guardDependents(s, m);
+    Object.assign(m, { status: 'scheduled', scoreA: '', scoreB: '', winner: null, note: '', resultId: null });
+    if (m.aFrom) m.a = null;
+    if (m.bFrom) m.b = null;
+  },
+
+  deleteMatch(s, id) {
+    const m = getMatch(s, id);
+    guardDependents(s, m);
+    s.matches.forEach((k) => {
+      if ((k.aFrom || '').endsWith(`:${m.id}`)) k.aFrom = null;
+      if ((k.bFrom || '').endsWith(`:${m.id}`)) k.bFrom = null;
+    });
+    s.matches = s.matches.filter((k) => k.id !== id);
+  },
+
+  clearGame(s, game) {
+    s.matches = (s.matches || []).filter((m) => m.game !== game);
+    const formats = { ...(s.formats || {}) };
+    delete formats[game];
+    s.formats = formats;
+  },
+
+  clearAll(s) {
+    s.matches = [];
+    s.formats = {};
+  },
+
+  setLeaguePoints(s, win, draw) {
+    const w = parseInt(win, 10), d = parseInt(draw, 10);
+    if (!(w >= 0 && d >= 0)) throw new Error('Points must be 0 or more');
+    if (d > w) throw new Error('A draw cannot be worth more than a win');
+    const busy = (s.matches || []).find((m) => m.status !== 'scheduled' && [m.aFrom, m.bFrom].some((f) => (f || '').startsWith('R:')));
+    if (busy) throw new Error(`The ${busy.game} ${busy.label} already used the league table. Clear it first.`);
+    s.leaguePoints = { win: w, draw: d };
+  },
+};

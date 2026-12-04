@@ -1,8 +1,12 @@
-import { createStore } from './store.js?v=20261203g';
-import { sfx } from './sfx.js?v=20261203g';
+import { createStore } from './store.js?v=20261204a';
+import { sfx } from './sfx.js?v=20261204a';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid, systemRules,
-} from './auction.js?v=20261203g';
+} from './auction.js?v=20261204a';
+import {
+  FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
+  leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
+} from './fixtures.js?v=20261204a';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -24,11 +28,32 @@ let store;
 let S; // current state
 let lastResult; // last sold/unsold result id seen (for confetti)
 let lastBidKey = '';
-const ui = { search: '', status: 'all', game: 'all', team: 'all', adminTab: 'auction', adminSearch: '' };
+const ui = {
+  search: '', status: 'all', game: 'all', team: 'all', adminSearch: '',
+  adminSection: 'auction', // auction | fixtures | data
+  adminTab: 'auction', // inside Auction: auction | players | teams
+  fxGame: GAMES[0], // inside Fixtures
+};
 
 const teamById = (id) => S.teams.find((t) => t.id === id);
 const playerById = (id) => S.players.find((p) => p.id === id);
-const route = () => (location.hash.replace(/^#\/?/, '') || 'live').split(/[/?]/)[0];
+const matchById = (id) => (S.matches || []).find((m) => m.id === id);
+
+// Routes: #/<section>/<sub>, e.g. #/auction/teams, #/fixtures/cricket.
+// The old one-level links (#/live, #/teams…) still work.
+const LEGACY = { live: 'auction/live', teams: 'auction/teams', players: 'auction/players', rules: 'auction/rules' };
+function where() {
+  let h = location.hash.replace(/^#\/?/, '').split('?')[0];
+  h = LEGACY[h] || h;
+  const [section = 'auction', sub = ''] = h.split('/');
+  return ['auction', 'fixtures', 'results', 'admin'].includes(section) ? { section, sub } : { section: 'auction', sub: '' };
+}
+const route = () => where().section;
+
+function subnav(base, items, active) {
+  return `<nav class="subnav" aria-label="Section">${items.map(([id, label]) =>
+    `<a href="#/${base}/${id}" class="${id === active ? 'active' : ''}">${label}</a>`).join('')}</nav>`;
+}
 
 function toast(msg, kind = 'ok') {
   const el = document.createElement('div');
@@ -254,6 +279,181 @@ function rulesView() {
     </section>`;
 }
 
+// ── Auction section: Live · Teams · Players · Rules ──
+const AUCTION_TABS = [['live', '🔨 Live auction'], ['teams', '🛡️ Teams'], ['players', '👥 Players'], ['rules', '📋 Rules']];
+function auctionView(sub) {
+  const tab = AUCTION_TABS.some(([id]) => id === sub) ? sub : 'live';
+  const body = { live: () => liveView(), teams: teamsView, players: playersView, rules: rulesView }[tab]();
+  return subnav('auction', AUCTION_TABS, tab) + body;
+}
+
+// ── Fixtures & results: shared pieces ───────────────
+const fmtDate = (d) => (d
+  ? new Date(`${d}T00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+  : 'Date to be announced');
+const fmtTime = (t) => {
+  if (!t) return '';
+  const [h, m] = t.split(':').map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+};
+const GAME_TABS = (first) => [first, ...GAMES.map((g) => [slug(g), `${GAME_ICON[g]} ${g}`])];
+const matchTitle = (m) => `${m.stage === 'league' ? 'League · ' : ''}${m.label}`;
+
+function sideHtml(m, side) {
+  const id = sideTeam(S, m, side);
+  const t = id && teamById(id);
+  const done = m.status === 'done';
+  const won = done && m.winner === side;
+  const lost = done && ['a', 'b'].includes(m.winner) && !won;
+  const score = side === 'a' ? m.scoreA : m.scoreB;
+  return `<div class="side ${won ? 'won' : ''} ${lost ? 'lost' : ''} ${t ? '' : 'open'}" style="${t ? teamVars(t) : ''}">
+      ${t ? `<span class="swatch"></span><b>${esc(t.name)}</b>` : `<span class="tbd">${esc(sourceLabel(S, m[`${side}From`]))}</span>`}
+      ${won ? '<span class="won-mark" title="Winner">🏆</span>' : ''}
+      ${done && score ? `<span class="score">${esc(score)}</span>` : ''}
+    </div>`;
+}
+
+function resultLine(m) {
+  if (m.status !== 'done') return '';
+  const w = teamById(sideTeam(S, m, m.winner));
+  const head = m.winner === 'draw' ? 'Match drawn / tied' : `${esc(w?.name)} won`;
+  return `<div class="mresult">${head}${m.note ? ` · <span>${esc(m.note)}</span>` : ''}</div>`;
+}
+
+function matchCard(m, admin = false) {
+  const status = m.status === 'live' ? '<span class="mstatus live"><span class="pulse"></span> Live</span>'
+    : m.status === 'done' ? '<span class="mstatus done">✓ Result</span>'
+      : '<span class="mstatus">Upcoming</span>';
+  return `
+    <article class="match card ${m.status} ${m.stage}">
+      <div class="mmeta">
+        <span class="mgame">${GAME_ICON[m.game]} ${esc(m.game)}</span>
+        <span class="mlabel">${esc(matchTitle(m))}</span>
+        <span>${m.date ? esc(fmtDate(m.date)) : ''}${m.time ? ` · ${fmtTime(m.time)}` : ''}</span>
+        ${m.venue ? `<span>📍 ${esc(m.venue)}</span>` : ''}
+      </div>
+      <div class="mteams">${sideHtml(m, 'a')}<span class="vs">vs</span>${sideHtml(m, 'b')}</div>
+      ${status}
+      ${resultLine(m)}
+      ${admin ? adminMatchButtons(m) : ''}
+    </article>`;
+}
+
+function groupByDate(list) {
+  const groups = new Map();
+  list.forEach((m) => { const k = m.date || ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(m); });
+  return [...groups.entries()].map(([d, ms]) => `<h3 class="day-head">${esc(fmtDate(d))}</h3><div class="match-list">${ms.map((m) => matchCard(m)).join('')}</div>`).join('');
+}
+
+function standingsTable(game, compact = false) {
+  const rows = standings(S, game);
+  if (!rows.length) return '';
+  const hasFinal = matchesFor(S, game).some((m) => m.stage === 'final' && (m.aFrom || '').startsWith('R:'));
+  const done = leagueComplete(S, game);
+  const pts = S.leaguePoints || { win: 2, draw: 1 };
+  return `
+    <div class="table-wrap"><table class="tbl standings">
+      <thead><tr><th>#</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>Pts</th></tr></thead>
+      <tbody>${rows.map((r, i) => {
+        const t = teamById(r.id);
+        return `<tr class="${hasFinal && i < 2 ? 'qualify' : ''}">
+          <td>${i + 1}</td><td>${teamBadge(t)}${r.tied && done ? ' <span class="muted" title="Level on points and wins">=</span>' : ''}</td>
+          <td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td><b>${r.pts}</b></td></tr>`;
+      }).join('')}</tbody>
+    </table></div>
+    ${compact ? '' : `<p class="muted small">Win ${pts.win} pts · Draw/tie ${pts.draw} · Loss 0. Teams level on points are split by wins, then by their head-to-head result.${hasFinal ? ' The top two (highlighted) play the Final.' : ''}</p>`}
+    ${done && rows.some((r) => r.tied) && !compact ? `<p class="notice small"><b>=</b> These teams finished level. ${hasFinal ? 'The Sports Committee decides who goes through; the admin can set the Final teams by editing the Final.' : 'If the top two are level, a play-off decides the champion: the admin adds it as a Final.'}</p>` : ''}`;
+}
+
+function podium(o) {
+  const step = (id, medal, label) => {
+    const t = id && teamById(id);
+    return `<div class="medal ${t ? '' : 'open'}" style="${t ? teamVars(t) : ''}"><span class="m">${medal}</span><b>${t ? esc(t.name) : 'To be decided'}</b><span>${label}</span></div>`;
+  };
+  return `<div class="podium">${step(o.silver, '🥈', 'Runners-up')}${step(o.gold, '🥇', 'Champions')}${step(o.bronze, '🥉', 'Third place')}</div>`;
+}
+
+// ── Fixtures page ───────────────────────────────────
+function fixturesView(sub) {
+  const game = gameFromSlug(sub);
+  const list = matchesFor(S, game).slice().sort(byTime);
+  const live = list.filter((m) => m.status === 'live');
+  const upcoming = list.filter((m) => m.status === 'scheduled');
+  const played = list.filter((m) => m.status === 'done').sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+  return `
+    ${subnav('fixtures', GAME_TABS(['all', 'All games']), game ? slug(game) : 'all')}
+    <div class="page-head">
+      <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>${game ? `${GAME_ICON[game]} ${game} fixtures` : 'Fixtures'}</h1></div>
+      <div class="row"><span class="muted">${list.length} match${list.length === 1 ? '' : 'es'} · ${played.length} played</span>
+        <button class="btn ghost sm" data-act="projector">⛶ Projector mode</button></div>
+    </div>
+    ${list.length ? '' : `<div class="card empty">${game ? `The ${game} fixtures` : 'Fixtures'} will be published soon.</div>`}
+    ${live.length ? `<section class="live-now"><h2 class="section-title"><span class="pulse"></span> Live now</h2><div class="match-list">${live.map((m) => matchCard(m)).join('')}</div></section>` : ''}
+    ${upcoming.length ? `<section><h2 class="section-title">Upcoming</h2>${groupByDate(upcoming)}</section>` : ''}
+    ${played.length ? `<section><h2 class="section-title">Played <a class="btn sm ghost" href="#/results/${game ? slug(game) : 'overview'}">Results &amp; tables →</a></h2><div class="match-list">${played.map((m) => matchCard(m)).join('')}</div></section>` : ''}`;
+}
+
+// ── Results page ────────────────────────────────────
+function resultsView(sub) {
+  const game = gameFromSlug(sub);
+  const nav = subnav('results', GAME_TABS(['overview', '🏆 Overview']), game ? slug(game) : 'overview');
+  return nav + (game ? gameResults(game) : resultsOverview());
+}
+
+function resultsOverview() {
+  const medals = medalTable(S);
+  const anyMedal = medals.some((r) => r.gold + r.silver + r.bronze);
+  const cards = GAMES.map((g) => {
+    const o = gameOutcome(S, g);
+    const champ = o.gold && teamById(o.gold);
+    const pct = o.total ? Math.round((o.played / o.total) * 100) : 0;
+    return `
+      <a class="game-card card ${champ ? 'won' : ''}" href="#/results/${slug(g)}" style="${champ ? teamVars(champ) : ''}">
+        <div class="gc-top"><span class="gc-icon">${GAME_ICON[g]}</span><b>${g}</b></div>
+        ${champ ? `<div class="gc-champ">🥇 Team ${esc(champ.name)}</div><div class="muted small">Champions</div>`
+          : o.total ? `<div class="gc-progress"><i style="width:${pct}%"></i></div><div class="muted small">${o.played} of ${o.total} matches played</div>`
+            : '<div class="muted small">Fixtures coming soon</div>'}
+      </a>`;
+  }).join('');
+  const recent = matchesFor(S).filter((m) => m.status === 'done').sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 6);
+  return `
+    <div class="page-head">
+      <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>Results</h1></div>
+      <button class="btn ghost sm" data-act="projector">⛶ Projector mode</button>
+    </div>
+    <div class="game-grid">${cards}</div>
+    <section class="panel card" style="margin-top:18px">
+      <h2>🏅 Medal table</h2>
+      ${anyMedal ? `<div class="table-wrap"><table class="tbl standings">
+        <thead><tr><th>Team</th><th>🥇</th><th>🥈</th><th>🥉</th><th>Titles</th></tr></thead>
+        <tbody>${medals.map((r) => `<tr><td>${teamBadge(teamById(r.id))}</td><td><b>${r.gold}</b></td><td>${r.silver}</td><td>${r.bronze}</td>
+          <td class="muted">${r.titles.map((g) => `${GAME_ICON[g]} ${g}`).join(' · ') || '—'}</td></tr>`).join('')}</tbody>
+      </table></div>` : '<p class="muted" style="margin:0">Medals appear here as each game finishes.</p>'}
+      <p class="muted small">The Overall Champions points table will be added once the points system is announced.</p>
+    </section>
+    <section style="margin-top:18px">
+      <h2 class="section-title">Latest results</h2>
+      ${recent.length ? `<div class="match-list">${recent.map((m) => matchCard(m)).join('')}</div>` : '<div class="card empty">No results yet.</div>'}
+    </section>`;
+}
+
+function gameResults(game) {
+  const ms = matchesFor(S, game);
+  const o = gameOutcome(S, game);
+  const knockouts = ms.filter((m) => m.stage !== 'league').sort((a, b) => ['semi', 'third', 'final'].indexOf(a.stage) - ['semi', 'third', 'final'].indexOf(b.stage) || a.no - b.no);
+  const leagueDone = leagueMatches(S, game).filter((m) => m.status === 'done').sort((a, b) => a.no - b.no);
+  return `
+    <div class="page-head">
+      <div><div class="kicker">${esc(S.settings.eventName)} · ${FORMATS[S.formats?.[game]]?.label || 'Results'}</div><h1>${GAME_ICON[game]} ${game} results</h1></div>
+      <div class="row"><span class="muted">${o.played} of ${o.total} played</span><button class="btn ghost sm" data-act="projector">⛶ Projector mode</button></div>
+    </div>
+    ${ms.length ? '' : `<div class="card empty">The ${game} fixtures will be published soon.</div>`}
+    ${ms.length ? podium(o) : ''}
+    ${leagueMatches(S, game).length ? `<section class="panel card" style="margin-top:18px"><h2>League table</h2>${standingsTable(game)}</section>` : ''}
+    ${knockouts.length ? `<section style="margin-top:18px"><h2 class="section-title">${leagueMatches(S, game).length ? 'Final' : 'Knockout'}</h2><div class="match-list">${knockouts.map((m) => matchCard(m)).join('')}</div></section>` : ''}
+    ${leagueDone.length ? `<section style="margin-top:18px"><h2 class="section-title">League results</h2><div class="match-list">${leagueDone.map((m) => matchCard(m)).join('')}</div></section>` : ''}`;
+}
+
 // ── Admin: login ───────────────────────────────────
 function loginView() {
   if (store.needsSetup()) {
@@ -261,7 +461,7 @@ function loginView() {
       <form class="login card" data-form="setup">
         <div class="kicker">First-time setup</div>
         <h1>Create the admin password</h1>
-        <p class="muted" style="margin:0">Only the admin can run the auction. Everyone else can watch the Live Auction, Teams and Players pages.</p>
+        <p class="muted" style="margin:0">Only the admin can run the auction and enter results. Everyone else can watch the Auction, Fixtures and Results pages.</p>
         <label class="field">New password<input class="input" type="password" name="pw" minlength="6" required autocomplete="new-password"></label>
         <label class="field">Confirm password<input class="input" type="password" name="pw2" minlength="6" required autocomplete="new-password"></label>
         <button class="btn gold lg">Create &amp; continue</button>
@@ -271,27 +471,106 @@ function loginView() {
   return `
     <form class="login card" data-form="login">
       <div class="kicker">Admin only</div>
-      <h1>Sign in to run the auction</h1>
+      <h1>Admin sign in</h1>
       ${live ? '<label class="field">E-mail<input class="input" type="email" name="email" required autocomplete="username"></label>' : ''}
       <label class="field">Password<input class="input" type="password" name="pw" required autocomplete="current-password"></label>
       <button class="btn gold lg">Sign in</button>
-      <a href="#/live" class="muted" style="text-align:center">← Back to Live Auction</a>
+      <a href="#/auction" class="muted" style="text-align:center">← Back to the site</a>
     </form>`;
 }
 
 // ── Admin: console ─────────────────────────────────
 function adminView() {
   if (!store.isAdmin()) return loginView();
-  const tabs = [['auction', '🔨 Auction'], ['players', '👥 Players'], ['teams', '⚖️ Teams & rules'], ['data', '💾 Data']];
-  const body = { auction: adminAuction, players: adminPlayers, teams: adminTeams, data: adminData }[ui.adminTab]();
+  const sections = [['auction', '🔨 Auction'], ['fixtures', '📅 Fixtures & results'], ['data', '💾 Data & sound']];
+  let body;
+  if (ui.adminSection === 'fixtures') body = adminFixtures();
+  else if (ui.adminSection === 'data') body = adminData();
+  else {
+    const tabs = [['auction', '🎙️ Auctioneer'], ['players', '👥 Players'], ['teams', '⚖️ Teams & rules']];
+    body = `<div class="tabs sub" role="tablist">${tabs.map(([id, l]) => `<button role="tab" data-ui="adminTab:${id}" class="${ui.adminTab === id ? 'active' : ''}">${l}</button>`).join('')}</div>
+      ${{ auction: adminAuction, players: adminPlayers, teams: adminTeams }[ui.adminTab]()}`;
+  }
+  const screen = { auction: '#/auction/live', fixtures: `#/fixtures/${slug(ui.fxGame)}`, data: '#/results' }[ui.adminSection];
   return `
     <div class="page-head">
-      <div><div class="kicker">Admin console</div><h1>${esc(S.settings.eventName)} auction</h1></div>
-      <div class="row"><a class="btn sm" href="#/live" target="_blank" title="Audience-only screen, for a second display">Audience screen ↗</a><button class="btn sm ghost" data-act="logout">Sign out</button></div>
+      <div><div class="kicker">Admin console</div><h1>${esc(S.settings.eventName)}</h1></div>
+      <div class="row"><a class="btn sm" href="${screen}" target="_blank" title="Audience-only screen, for a second display">Audience screen ↗</a><button class="btn sm ghost" data-act="logout">Sign out</button></div>
     </div>
     ${store.fallbackReason ? `<div class="notice"><b>Warning:</b> ${esc(store.fallbackReason)}</div>` : ''}
-    <div class="tabs" role="tablist">${tabs.map(([id, l]) => `<button role="tab" data-tab="${id}" class="${ui.adminTab === id ? 'active' : ''}">${l}</button>`).join('')}</div>
+    <div class="tabs main" role="tablist">${sections.map(([id, l]) => `<button role="tab" data-ui="adminSection:${id}" class="${ui.adminSection === id ? 'active' : ''}">${l}</button>`).join('')}</div>
     ${body}`;
+}
+
+// ── Admin: fixtures & results ──────────────────────
+function adminFixtures() {
+  const game = ui.fxGame;
+  const list = matchesFor(S, game).slice().sort(byTime);
+  const tabs = GAMES.map((g) => {
+    const n = matchesFor(S, g);
+    const live = n.some((m) => m.status === 'live');
+    return `<button role="tab" data-ui="fxGame:${g}" class="${g === game ? 'active' : ''}">${GAME_ICON[g]} ${g}${n.length ? ` <span class="n">${n.filter((m) => m.status === 'done').length}/${n.length}</span>` : ''}${live ? ' <span class="pulse"></span>' : ''}</button>`;
+  }).join('');
+  const pts = S.leaguePoints || { win: 2, draw: 1 };
+  let body;
+  if (!list.length) {
+    body = `
+      <form class="panel card" data-form="fx-generate">
+        <h2>Create the ${GAME_ICON[game]} ${game} fixtures</h2>
+        <div class="format-pick">${Object.entries(FORMATS).map(([id, f], i) => `
+          <label><input type="radio" name="format" value="${id}" ${i === 0 ? 'checked' : ''}><span><b>${f.label}</b>${f.help}</span></label>`).join('')}
+        </div>
+        <label class="check" style="margin-top:14px"><input type="checkbox" name="shuffle" checked> 🎲 Random draw (shuffle which teams meet)</label>
+        <h3 class="mini-head">Schedule (optional: you can change each match later)</h3>
+        <div class="grid-4">
+          <label class="field">Date<input class="input" type="date" name="date"></label>
+          <label class="field">First match at<input class="input" type="time" name="time"></label>
+          <label class="field">Minutes per match<input class="input" type="number" min="0" name="gap" value="${MATCH_MINUTES[game]}"></label>
+          <label class="field">Venue<input class="input" name="venue" placeholder="e.g. Office terrace"></label>
+        </div>
+        <div class="row" style="margin-top:16px"><button class="btn gold">Create fixtures</button></div>
+      </form>`;
+  } else {
+    const played = list.filter((m) => m.status === 'done').length;
+    const started = list.some((m) => m.status !== 'scheduled');
+    body = `
+      <section class="panel card">
+        <div class="row" style="justify-content:space-between;margin-bottom:14px">
+          <h2 style="margin:0">${GAME_ICON[game]} ${game} · ${FORMATS[S.formats?.[game]]?.label || 'Custom'} <span class="muted small">${played} of ${list.length} played</span></h2>
+          <div class="row">
+            <button class="btn gold" data-act="fx-add">+ Add match</button>
+            ${started ? '' : '<button class="btn" data-act="fx-redo" title="Delete these fixtures and create them again">↻ Redo draw</button>'}
+            <button class="btn danger" data-act="fx-delete-game">Delete all</button>
+          </div>
+        </div>
+        <p class="muted small" style="margin-top:0">▶ <b>Start</b> shows the match as <b>Live</b> on the Fixtures screen. <b>Enter result</b> records the score and winner; the next round fills in automatically.</p>
+        <div class="match-list">${list.map((m) => matchCard(m, true)).join('')}</div>
+      </section>
+      ${leagueMatches(S, game).length ? `<section class="panel card"><h2>League table</h2>${standingsTable(game)}</section>` : ''}`;
+  }
+  return `
+    <div class="tabs sub" role="tablist">${tabs}</div>
+    ${body}
+    <form class="panel card" data-form="fx-points">
+      <h2>League points (all games)</h2>
+      <div class="row">
+        <label class="field">Win<input class="input" type="number" min="0" name="win" value="${pts.win}" style="width:110px"></label>
+        <label class="field">Draw / tie<input class="input" type="number" min="0" name="draw" value="${pts.draw}" style="width:110px"></label>
+        <button class="btn" style="align-self:flex-end">Save</button>
+      </div>
+      <p class="muted small" style="margin-bottom:0">Used only to rank teams in the league tables. The Overall Champions points system comes later.</p>
+    </form>`;
+}
+
+function adminMatchButtons(m) {
+  const ready = sideTeam(S, m, 'a') && sideTeam(S, m, 'b');
+  const b = (act, label, cls = '', dis = false) => `<button class="btn sm ${cls}" data-act="${act}" data-id="${m.id}" ${dis ? 'disabled' : ''}>${label}</button>`;
+  const btns = {
+    scheduled: [b('fx-start', '▶ Start', 'teal', !ready), b('fx-result', 'Enter result', 'gold', !ready), b('fx-edit', 'Edit'), b('fx-delete', 'Delete', 'danger')],
+    live: [b('fx-result', '🏁 Enter result', 'gold'), b('fx-unstart', 'Back to upcoming', 'ghost'), b('fx-edit', 'Edit')],
+    done: [b('fx-result', 'Edit result'), b('fx-clear', 'Clear result', 'ghost'), b('fx-edit', 'Edit')],
+  }[m.status];
+  return `<div class="madmin">${!ready && m.status === 'scheduled' ? '<span class="muted small">Waiting for the teams</span>' : ''}${btns.join('')}</div>`;
 }
 
 // Keyboard keys for each team (team ids are fixed even if names change).
@@ -456,6 +735,7 @@ function adminData() {
   const previews = [
     ['spotlight', '✨ Player brought up'], ['bid', '🔔 Bid'], ['sold', '🔨 SOLD (gavel + fanfare + applause)'],
     ['unsold', '😔 Unsold'], ['undo', '↶ Undo'], ['error', '⛔ Bid refused'],
+    ['kickoff', '📣 Match starts (whistle)'], ['result', '🏁 Result saved'], ['champion', '🏆 Game champions'],
   ];
   return `
     <section class="panel card">
@@ -475,6 +755,7 @@ function adminData() {
       <div class="row">
         <button class="btn teal" data-act="export">⬇ Download backup (JSON)</button>
         <button class="btn" data-act="export-csv">⬇ Squads (CSV for Excel)</button>
+        <button class="btn" data-act="export-fixtures">⬇ Fixtures &amp; results (CSV)</button>
         <label class="btn">⬆ Restore backup<input type="file" id="restore-file" accept="application/json,.json" hidden></label>
       </div>
     </section>
@@ -487,6 +768,7 @@ function adminData() {
       <h2>Danger zone</h2>
       <div class="row">
         <button class="btn danger" data-act="reset-auction">Restart auction (keep players)</button>
+        <button class="btn danger" data-act="clear-fixtures">Delete all fixtures &amp; results</button>
         <button class="btn danger" data-act="factory-reset">Erase everything</button>
       </div>
     </section>`;
@@ -548,6 +830,58 @@ function confirmModal(title, text, label, fn) {
     <div class="foot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn danger">${label}</button></div>`, fn);
 }
 
+// Add or edit a match: teams (or where they come from), date, time, venue.
+function matchModal(m, game) {
+  const g = m?.game || game;
+  const locked = m && m.status !== 'scheduled';
+  const others = matchesFor(S, g).filter((k) => k.id !== m?.id && k.stage !== 'league');
+  const hasLeague = leagueMatches(S, g).length > 0;
+  const current = (side) => (!m ? '' : m[`${side}From`] ? `f:${m[`${side}From`]}` : m[side] ? `t:${m[side]}` : '');
+  const options = (side) => {
+    const cur = current(side);
+    const o = (v, l) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`;
+    return o('', 'To be decided')
+      + `<optgroup label="Teams">${S.teams.map((t) => o(`t:${t.id}`, `Team ${t.name}`)).join('')}</optgroup>`
+      + (others.length ? `<optgroup label="From another match">${others.map((k) => o(`f:W:${k.id}`, `Winner of ${k.label}`) + o(`f:L:${k.id}`, `Loser of ${k.label}`)).join('')}</optgroup>` : '')
+      + (hasLeague ? `<optgroup label="From the league table">${S.teams.map((_, i) => o(`f:R:${i + 1}`, `League #${i + 1}`)).join('')}</optgroup>` : '');
+  };
+  const stage = m?.stage || (hasLeague || !matchesFor(S, g).length ? 'league' : 'final');
+  openModal(`
+    <h2>${GAME_ICON[g]} ${g}: ${m ? `edit ${esc(m.label)}` : 'add a match'}</h2>
+    <div class="grid-2">
+      <label class="field">Match name<input class="input" name="label" value="${esc(m?.label || '')}" placeholder="e.g. Match 7, Final"></label>
+      <label class="field">Stage<select class="input" name="stage" ${locked ? 'disabled' : ''}>${Object.entries(STAGES).map(([id, l]) => `<option value="${id}" ${id === stage ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="field">Side A<select class="input" name="a" ${locked ? 'disabled' : ''}>${options('a')}</select></label>
+      <label class="field">Side B<select class="input" name="b" ${locked ? 'disabled' : ''}>${options('b')}</select></label>
+      <label class="field">Date<input class="input" type="date" name="date" value="${esc(m?.date || '')}"></label>
+      <label class="field">Time<input class="input" type="time" name="time" value="${esc(m?.time || '')}"></label>
+    </div>
+    <label class="field">Venue<input class="input" name="venue" value="${esc(m?.venue || '')}" placeholder="e.g. Office terrace"></label>
+    ${locked ? '<p class="muted small" style="margin:0">Teams and stage are locked because this match has started or has a result.</p>' : ''}
+    <div class="foot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn gold">${m ? 'Save' : 'Add match'}</button></div>`,
+  (fd) => run((s) => fixtureActions.saveMatch(s, m?.id || null, { ...Object.fromEntries(fd), game: g }), m ? 'Match updated' : 'Match added'));
+}
+
+function resultModal(m) {
+  const a = teamById(sideTeam(S, m, 'a'));
+  const b = teamById(sideTeam(S, m, 'b'));
+  if (!a || !b) return toast('Both teams must be known first', 'error');
+  const hint = SCORE_HINT[m.game] || '';
+  const pick = (v, t, label) => `<label class="check" style="${t ? teamVars(t) : ''}"><input type="radio" name="winner" value="${v}" ${m.winner === v ? 'checked' : ''} required> ${label}</label>`;
+  openModal(`
+    <h2>${GAME_ICON[m.game]} ${m.game} · ${esc(m.label)}: result</h2>
+    <div class="grid-2">
+      <label class="field">Team ${esc(a.name)} score<input class="input" name="scoreA" value="${esc(m.scoreA)}" placeholder="${esc(hint)}"></label>
+      <label class="field">Team ${esc(b.name)} score<input class="input" name="scoreB" value="${esc(m.scoreB)}" placeholder="${esc(hint)}"></label>
+    </div>
+    <div class="field">Winner<div class="checks winner-pick">
+      ${pick('a', a, `🏆 ${esc(a.name)}`)}${pick('b', b, `🏆 ${esc(b.name)}`)}${m.stage === 'league' ? pick('draw', null, '🤝 Draw / tie') : ''}
+    </div></div>
+    <label class="field">Note (optional)<input class="input" name="note" value="${esc(m.note)}" placeholder="e.g. Won by 12 runs · Player of the match: Arjun"></label>
+    <div class="foot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn gold">Save result</button></div>`,
+  (fd) => run((s) => fixtureActions.result(s, m.id, Object.fromEntries(fd)), 'Result saved'));
+}
+
 // ── Downloads ──────────────────────────────────────
 function download(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -560,6 +894,16 @@ function squadsCsv() {
   const lines = [['Team', 'Player', 'Department', 'Games', 'Base price', 'Sold price', 'Status'].map(q).join(',')];
   [...S.players].sort((a, b) => (a.team || 'zz').localeCompare(b.team || 'zz')).forEach((p) =>
     lines.push([teamById(p.team)?.name || '', p.name, p.dept, (p.games || []).join('; '), p.basePrice, p.price ?? '', statusLabel[p.status]].map(q).join(',')));
+  return lines.join('\r\n');
+}
+function fixturesCsv() {
+  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const name = (m, side) => teamById(sideTeam(S, m, side))?.name || sourceLabel(S, m[`${side}From`]);
+  const lines = [['Game', 'Match', 'Stage', 'Date', 'Time', 'Venue', 'Side A', 'Side B', 'Score A', 'Score B', 'Winner', 'Status', 'Note'].map(q).join(',')];
+  matchesFor(S).slice().sort(byTime).forEach((m) => lines.push([
+    m.game, m.label, STAGES[m.stage], m.date, m.time, m.venue, name(m, 'a'), name(m, 'b'), m.scoreA, m.scoreB,
+    m.status === 'done' ? (m.winner === 'draw' ? 'Draw' : name(m, m.winner)) : '', { scheduled: 'Upcoming', live: 'Live', done: 'Played' }[m.status], m.note,
+  ].map(q).join(',')));
   return lines.join('\r\n');
 }
 
@@ -601,13 +945,42 @@ const handlers = {
   'export-csv': () => download('sports-day-2027-squads.csv', '﻿' + squadsCsv(), 'text/csv'),
   'reset-auction': () => confirmModal('Restart the auction?', 'All sales are cleared and every player goes back to the pool. Players and team settings are kept.', 'Restart auction',
     () => run((s) => actions.resetAuction(s), 'Auction restarted')),
-  'factory-reset': () => confirmModal('Erase everything?', 'Deletes all players, sales and settings. Download a backup first. This cannot be undone.', 'Erase everything',
+  'factory-reset': () => confirmModal('Erase everything?', 'Deletes all players, sales, fixtures, results and settings. Download a backup first. This cannot be undone.', 'Erase everything',
     () => run((s) => actions.factoryReset(s), 'All data erased')),
+  'export-fixtures': () => download('sports-day-2027-fixtures-results.csv', '﻿' + fixturesCsv(), 'text/csv'),
+  'clear-fixtures': () => confirmModal('Delete all fixtures & results?', 'Every match in every game is deleted. Players and the auction are kept. This cannot be undone.', 'Delete all fixtures',
+    () => run((s) => fixtureActions.clearAll(s), 'All fixtures deleted')),
+
+  // fixtures & results
+  'fx-add': () => matchModal(null, ui.fxGame),
+  'fx-edit': (el) => matchModal(matchById(el.dataset.id)),
+  'fx-start': (el) => run((s) => fixtureActions.start(s, el.dataset.id), 'Match is live'),
+  'fx-unstart': (el) => run((s) => fixtureActions.unstart(s, el.dataset.id), 'Moved back to upcoming'),
+  'fx-result': (el) => resultModal(matchById(el.dataset.id)),
+  'fx-clear': (el) => {
+    const m = matchById(el.dataset.id);
+    confirmModal('Clear this result?', `The score and winner of ${esc(m?.label)} are removed and the match goes back to upcoming.`, 'Clear result',
+      () => run((s) => fixtureActions.clearResult(s, el.dataset.id), 'Result cleared'));
+  },
+  'fx-delete': (el) => {
+    const m = matchById(el.dataset.id);
+    confirmModal('Delete this match?', `${esc(m?.game)} ${esc(m?.label)} will be removed.`, 'Delete match',
+      () => run((s) => fixtureActions.deleteMatch(s, el.dataset.id), 'Match deleted'));
+  },
+  'fx-redo': () => confirmModal(`Redo the ${ui.fxGame} draw?`, `The current ${ui.fxGame} fixtures are deleted so you can create them again.`, 'Delete & redo',
+    () => run((s) => fixtureActions.clearGame(s, ui.fxGame))),
+  'fx-delete-game': () => confirmModal(`Delete all ${ui.fxGame} fixtures?`, `Every ${ui.fxGame} match and result is deleted. This cannot be undone.`, 'Delete all',
+    () => run((s) => fixtureActions.clearGame(s, ui.fxGame), `${ui.fxGame} fixtures deleted`)),
 };
 
 view.addEventListener('click', (e) => {
-  const tab = e.target.closest('[data-tab]');
-  if (tab) { ui.adminTab = tab.dataset.tab; render(); return; }
+  const tab = e.target.closest('[data-ui]');
+  if (tab) {
+    const [key, value] = tab.dataset.ui.split(':');
+    ui[key] = value;
+    render();
+    return;
+  }
   const el = e.target.closest('[data-act]');
   if (el && !el.disabled) handlers[el.dataset.act]?.(el);
 });
@@ -650,6 +1023,12 @@ view.addEventListener('submit', async (e) => {
     } else if (form.dataset.form === 'settings') {
       const teams = Object.fromEntries(S.teams.map((t) => [t.id, { name: fd.get(`name_${t.id}`), captain: fd.get(`captain_${t.id}`) }]));
       await run((s) => actions.saveSettings(s, Object.fromEntries(fd), teams), 'Settings saved');
+    } else if (form.dataset.form === 'fx-generate') {
+      const game = ui.fxGame;
+      const opts = { ...Object.fromEntries(fd), shuffle: fd.get('shuffle') === 'on' };
+      await run((s) => fixtureActions.generate(s, game, fd.get('format'), opts), (n) => `${n ? `${n} ${game} matches created` : `${game}: add matches with + Add match`}`);
+    } else if (form.dataset.form === 'fx-points') {
+      await run((s) => fixtureActions.setLeaguePoints(s, fd.get('win'), fd.get('draw')), 'League points saved');
     }
   } catch (err) {
     toast(err.message, 'error');
@@ -662,7 +1041,7 @@ view.addEventListener('submit', async (e) => {
 // Digits go into the Points box; R/B/P/Y place the bid for that team.
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { modalRoot.innerHTML = ''; if (document.body.classList.contains('projector')) handlers.projector(); return; }
-  if (route() !== 'admin' || ui.adminTab !== 'auction' || !store?.isAdmin() || modalRoot.innerHTML) return;
+  if (route() !== 'admin' || ui.adminSection !== 'auction' || ui.adminTab !== 'auction' || !store?.isAdmin() || modalRoot.innerHTML) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const active = document.activeElement;
   const inPts = active?.id === 'pts';
@@ -709,7 +1088,7 @@ function confetti(colors) {
 // ── Render ─────────────────────────────────────────
 function render() {
   if (!S) return;
-  const r = route();
+  const { section: r, sub } = where();
   document.querySelectorAll('.nav a').forEach((a) => a.classList.toggle('active', a.dataset.route === r));
 
   // keep typed values + focus across re-renders
@@ -718,8 +1097,8 @@ function render() {
   const focusId = document.activeElement?.id;
   const sel = document.activeElement?.selectionStart;
 
-  const fn = { live: liveView, teams: teamsView, players: playersView, rules: rulesView, admin: adminView }[r] || liveView;
-  view.innerHTML = fn();
+  const fn = { auction: auctionView, fixtures: fixturesView, results: resultsView, admin: adminView }[r] || auctionView;
+  view.innerHTML = fn(sub);
 
   Object.entries(kept).forEach(([id, v]) => {
     const el = document.getElementById(id);
@@ -731,6 +1110,10 @@ function render() {
   }
 
   updateBidPreview();
+
+  // on narrow screens, keep the selected section tab in view
+  const activeSub = view.querySelector(".subnav a.active");
+  if (activeSub) activeSub.parentElement.scrollLeft = activeSub.offsetLeft - 12;
 
   // bid bump animation
   const bidKey = `${S.auction.playerId}:${S.auction.bids.length}`;
@@ -756,6 +1139,31 @@ function soundFor(before, a) {
   }
 }
 
+// Whistle when a match goes live, fanfare for a result, a big finish when a
+// game's champions are decided (with confetti in their colour).
+let prevMatches = null;
+function matchEvents(before, after) {
+  if (!before) return;
+  const prev = new Map(before.map((m) => [m.id, m]));
+  let event = null;
+  after.forEach((m) => {
+    const p = prev.get(m.id);
+    if (!p) return;
+    if (m.status === 'done' && m.resultId && m.resultId !== p.resultId) {
+      const was = gameOutcome({ ...S, matches: before }, m.game).gold;
+      const now = gameOutcome(S, m.game).gold;
+      if (now && now !== was) event = { type: 'champion', team: now };
+      else if (event?.type !== 'champion') event = { type: 'result' };
+    } else if (m.status === 'live' && p.status !== 'live' && !event) event = { type: 'kickoff' };
+  });
+  if (!event) return;
+  sfx.play(event.type);
+  if (event.type === 'champion') {
+    const t = teamById(event.team);
+    setTimeout(() => confetti([t?.color || '#C29537', '#C29537', '#ffffff', t?.color || '#025B6A']), 300);
+  }
+}
+
 function onState(state) {
   const prev = lastResult;
   S = state;
@@ -763,6 +1171,8 @@ function onState(state) {
   const a = S.auction;
   soundFor(prevAuction, a);
   prevAuction = structuredClone(a);
+  matchEvents(prevMatches, S.matches || []);
+  prevMatches = structuredClone(S.matches || []);
   if (prev !== undefined && a.resultId && a.resultId !== prev && a.status === 'sold') {
     const t = teamById(a.team);
     setTimeout(() => confetti([t?.color || '#C29537', '#C29537', '#ffffff', '#025B6A']), 700); // on the final gavel strike

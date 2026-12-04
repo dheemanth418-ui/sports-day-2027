@@ -71,6 +71,10 @@ export function defaultState() {
     players: [],
     auction: idleAuction(),
     log: [],
+    // Phase 2: fixtures & results (see fixtures.js)
+    matches: [],
+    formats: {},
+    leaguePoints: { win: 2, draw: 1 },
     updatedAt: Date.now(),
   };
 }
