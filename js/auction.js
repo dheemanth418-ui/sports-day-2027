@@ -75,6 +75,9 @@ export function defaultState() {
     matches: [],
     formats: {},
     leaguePoints: { win: 2, draw: 1 },
+    // Phase 3: Overall Champions points (null = defaults, see points.js)
+    pointsSystem: null,
+    adjustments: [],
     updatedAt: Date.now(),
   };
 }

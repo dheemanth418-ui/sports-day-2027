@@ -15,7 +15,7 @@ Site: hosted on Vercel. The address is in the Vercel project under **Settings �
 |------|-------|--------|
 | 1 | Player auction: player pool, bidding, team purses and squads | ✅ Built |
 | 2 | Fixtures and match results per game | ✅ Built |
-| 3 | Points table and Overall Champions | Planned (points system to be confirmed) |
+| 3 | Points table and Overall Champions | ✅ Built (points editable in Admin) |
 | 4 | Winners' declaration and certificates | Planned |
 
 ## How the auction runs
@@ -49,13 +49,14 @@ Use the 🔊 button in the header to mute. Volume and previews are under **Admin
 
 ## Site layout
 
-The site has three sections, each with its own tabs:
+The site has four sections, each with its own tabs:
 
 - **🔨 Auction**: Live auction · Teams · Players · Rules
 - **📅 Fixtures**: All games · Chess · Carrom · Badminton · Cricket (live matches at the top, then upcoming by date, then played)
 - **🏆 Results**: Overview (each game's champions, medal table, latest results) · one tab per game (podium, league table, knockout matches)
+- **🏅 Points**: Points table (Overall Champions) · How points work
 
-The **Admin** console mirrors this: 🔨 Auction (Auctioneer · Players · Teams & rules), 📅 Fixtures & results (one tab per game) and 💾 Data & sound.
+The **Admin** console mirrors this: 🔨 Auction (Auctioneer · Players · Teams & rules), 📅 Fixtures & results (one tab per game), 🏅 Points and 💾 Data & sound.
 
 ## Fixtures & results (Phase 2)
 
@@ -74,6 +75,15 @@ The **Admin** console mirrors this: 🔨 Auction (Auctioneer · Players · Teams
 League tables: win 2 pts, draw 1 (changeable under Fixtures & results). Teams level on points are split by wins, then head-to-head.
 If the top teams are still level, the Sports Committee decides; the admin can set the Final teams by editing the Final, or add a play-off as a Final.
 A result that later matches depend on cannot be changed until those matches are cleared, so the draw never gets out of step.
+
+## Points table & Overall Champions (Phase 3)
+
+- Each game gives points for **1st, 2nd, 3rd and 4th** place. Default 10 · 7 · 5 · 3, set separately per game in **Admin → 🏅 Points** (e.g. give Cricket more weight).
+- Optional extra points for every match won or drawn (off by default).
+- **Bonus & penalty points** for anything outside the four games (March Past, cheering, fair play, misconduct), each shown publicly with its reason.
+- A game's points are added once its final standings are known. The table says *Provisional* until all four games are decided.
+- Teams level on points are split by more golds, then silvers, then bronzes. If still level, the Sports Committee decides (add a bonus point to settle it).
+- When all four games are decided, the **Overall Champions** banner appears with a drum roll, fanfare and confetti.
 
 ## Auction pages
 
@@ -109,7 +119,7 @@ and open http://localhost:5527.
 
 ## Later phases
 
-The Overall Champions points table and the winners' declaration will be added later. The code can also sync to a free Firebase database (`js/config.js`, `firestore.rules`) so people can follow along on their phones. It is off for now.
+The winners' declaration and certificates (Phase 4) will be added later. The code can also sync to a free Firebase database (`js/config.js`, `firestore.rules`) so people can follow along on their phones. It is off for now.
 
 ## Files
 
@@ -119,6 +129,7 @@ css/styles.css    light theme with teal + gold accents
 js/app.js         screens, auctioneer controls, shortcuts, confetti
 js/auction.js     auction rules and actions (bids, sold/unsold, purses)
 js/fixtures.js    fixtures, results, league tables and game winners
+js/points.js      points system, bonus/penalty points, Overall Champions
 js/sfx.js         sound effects (designed with Web Audio)
 js/store.js       saves to the server, browser backup, sync status
 lib/core.js       save API: Postgres / Redis / file storage, admin password
@@ -126,5 +137,5 @@ api/*.js          Vercel serverless functions (state, login, setup)
 js/config.js      optional Firebase config (off)
 firestore.rules   optional Firestore security rules
 serve.mjs         offline server (saves to ./data)
-tests/            logic tests: node tests/fixtures.test.mjs
+tests/            logic tests: node tests/fixtures.test.mjs, node tests/points.test.mjs
 ```

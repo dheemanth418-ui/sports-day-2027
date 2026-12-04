@@ -6,7 +6,7 @@
 // filled in once it is known:  W:<matchId> winner of a match,
 // L:<matchId> loser of a match,  R:<n> team ranked n in the league table.
 
-import { GAMES, uid } from './auction.js?v=20261204a';
+import { GAMES, uid } from './auction.js?v=20261205a';
 
 export const FORMATS = {
   league_final: { label: 'League + Final', help: 'Every team plays every other team once (6 matches). The top two in the table play the Final.' },
@@ -117,7 +117,16 @@ export function gameOutcome(s, game) {
     const finalists = [sideTeam(s, final, 'a'), sideTeam(s, final, 'b')];
     bronze = standings(s, game).find((r) => !finalists.includes(r.id))?.id || null;
   }
-  return { gold, silver, bronze: gold ? bronze : null, played, total: ms.length };
+  if (!gold) bronze = null;
+  // 4th place: the one team in this game left over once 1st–3rd are known
+  let fourth = null;
+  if (gold && silver && bronze) {
+    const teams = new Set();
+    ms.forEach((m) => ['a', 'b'].forEach((side) => { const t = sideTeam(s, m, side); if (t) teams.add(t); }));
+    const rest = [...teams].filter((t) => ![gold, silver, bronze].includes(t));
+    if (rest.length === 1) [fourth] = rest;
+  }
+  return { gold, silver, bronze, fourth, played, total: ms.length };
 }
 
 export function medalTable(s) {

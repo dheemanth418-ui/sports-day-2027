@@ -248,6 +248,20 @@ const sounds = {
     applause(at + 0.5, 6, 1.4);
   },
 
+  // Overall Champions: drum roll, cymbal crash, triple fanfare rising, long ovation.
+  overall(at) {
+    for (let i = 0, t = 0; t < 1.4; i++, t += 0.045) {
+      burst(at + t, { type: 'lowpass', freq: 900, peak: 0.08 + 0.22 * (t / 1.4), attack: 0.002, decay: 0.05, wet: 0.3, pan: i % 2 ? 0.2 : -0.2 });
+    }
+    const hit = at + 1.45;
+    tone('sine', 70, hit, { peak: 0.7, attack: 0.003, decay: 0.6, toFreq: 40, wet: 0.4 });
+    burst(hit, { type: 'highpass', freq: 4500, peak: 0.34, attack: 0.003, decay: 2.2, wet: 0.6 });
+    fanfare(hit);
+    fanfare(hit + 0.9, 1.3348);
+    fanfare(hit + 1.8, 1.4983);
+    applause(hit + 0.4, 8, 1.6);
+  },
+
   // Sound switched on.
   test(at) { sounds.bid(at, 2); },
 };

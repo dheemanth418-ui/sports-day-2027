@@ -1,12 +1,15 @@
-import { createStore } from './store.js?v=20261204a';
-import { sfx } from './sfx.js?v=20261204a';
+import { createStore } from './store.js?v=20261205a';
+import { sfx } from './sfx.js?v=20261205a';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid, systemRules,
-} from './auction.js?v=20261204a';
+} from './auction.js?v=20261205a';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261204a';
+} from './fixtures.js?v=20261205a';
+import {
+  PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
+} from './points.js?v=20261205a';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -46,7 +49,7 @@ function where() {
   let h = location.hash.replace(/^#\/?/, '').split('?')[0];
   h = LEGACY[h] || h;
   const [section = 'auction', sub = ''] = h.split('/');
-  return ['auction', 'fixtures', 'results', 'admin'].includes(section) ? { section, sub } : { section: 'auction', sub: '' };
+  return ['auction', 'fixtures', 'results', 'points', 'admin'].includes(section) ? { section, sub } : { section: 'auction', sub: '' };
 }
 const route = () => where().section;
 
@@ -429,7 +432,7 @@ function resultsOverview() {
         <tbody>${medals.map((r) => `<tr><td>${teamBadge(teamById(r.id))}</td><td><b>${r.gold}</b></td><td>${r.silver}</td><td>${r.bronze}</td>
           <td class="muted">${r.titles.map((g) => `${GAME_ICON[g]} ${g}`).join(' · ') || '—'}</td></tr>`).join('')}</tbody>
       </table></div>` : '<p class="muted" style="margin:0">Medals appear here as each game finishes.</p>'}
-      <p class="muted small">The Overall Champions points table will be added once the points system is announced.</p>
+      <p class="small" style="margin-bottom:0"><a class="btn sm teal" href="#/points">🏅 Overall Champions points table →</a></p>
     </section>
     <section style="margin-top:18px">
       <h2 class="section-title">Latest results</h2>
@@ -452,6 +455,116 @@ function gameResults(game) {
     ${leagueMatches(S, game).length ? `<section class="panel card" style="margin-top:18px"><h2>League table</h2>${standingsTable(game)}</section>` : ''}
     ${knockouts.length ? `<section style="margin-top:18px"><h2 class="section-title">${leagueMatches(S, game).length ? 'Final' : 'Knockout'}</h2><div class="match-list">${knockouts.map((m) => matchCard(m)).join('')}</div></section>` : ''}
     ${leagueDone.length ? `<section style="margin-top:18px"><h2 class="section-title">League results</h2><div class="match-list">${leagueDone.map((m) => matchCard(m)).join('')}</div></section>` : ''}`;
+}
+
+// ── Points section: Overall Champions ──────────────
+const POINTS_TABS = [['table', '🏅 Points table'], ['system', '📋 How points work']];
+const fmtPts = (n) => (Number.isInteger(n) ? fmt(n) : String(n));
+const medalText = (m) => [['🥇', m[0]], ['🥈', m[1]], ['🥉', m[2]]].filter(([, n]) => n).map(([e, n]) => `${e}×${n}`).join(' ');
+
+function pointsView(sub) {
+  const tab = sub === 'system' ? 'system' : 'table';
+  return subnav('points', POINTS_TABS, tab) + (tab === 'system' ? pointsSystemView() : pointsTableView());
+}
+
+function overallBanner(st) {
+  const champ = st.champion && teamById(st.champion);
+  if (champ) {
+    const r = st.table[0];
+    return `
+      <section class="overall-banner" style="${teamVars(champ)}">
+        <div class="ob-trophy" aria-hidden="true">🏆</div>
+        <div class="ob-text">
+          <div class="ob-kicker">${esc(S.settings.eventName)} · Overall Champions</div>
+          <h2>Team ${esc(champ.name)}</h2>
+          <p>${fmtPts(r.total)} points${medalText(r.medals) ? ` · ${medalText(r.medals)}` : ''}</p>
+        </div>
+      </section>`;
+  }
+  if (st.level) {
+    const top = st.table.filter((r) => r.rank === 1).map((r) => `Team ${esc(teamById(r.id)?.name)}`).join(' and ');
+    return `<div class="notice"><b>Level at the top.</b> ${top} finished level on points and medals. The Sports Committee decides the Overall Champions.</div>`;
+  }
+  return '';
+}
+
+function pointsTableHtml(st, compact = false) {
+  const ps = pointsSystem(S);
+  const showMatch = ps.win > 0 || ps.draw > 0;
+  const showAdj = (S.adjustments || []).length > 0;
+  const max = Math.max(1, ...st.table.map((r) => r.total));
+  return `
+    <div class="table-wrap"><table class="tbl points-table ${compact ? 'compact' : ''}">
+      <thead><tr><th>#</th><th>Team</th>${GAMES.map((g) => `<th title="${g}">${GAME_ICON[g]} ${compact ? '' : g}</th>`).join('')}
+        ${showMatch ? '<th title="Points for matches won or drawn">Matches</th>' : ''}${showAdj ? '<th>Bonus / penalty</th>' : ''}<th>Total</th></tr></thead>
+      <tbody>${st.table.map((r) => {
+        const t = teamById(r.id);
+        const champ = st.champion === r.id;
+        return `<tr class="${champ ? 'champ' : ''}" style="${teamVars(t)}">
+          <td class="pt-rank">${champ ? '🏆' : r.rank}</td>
+          <td class="pt-team"><span class="pt-name"><span class="swatch"></span><b>${esc(t.name)}</b>${r.tied && st.complete ? ' <span class="muted" title="Level on points and medals">=</span>' : ''}</span>
+            ${compact ? '' : `<span class="pt-bar"><i style="width:${Math.max(0, (r.total / max) * 100)}%"></i></span>`}</td>
+          ${GAMES.map((g) => {
+            const x = r.games[g];
+            return `<td class="pt-cell">${x ? `<span class="pt-place">${PLACE_MEDAL[x.place]}</span> ${fmtPts(x.pts)}` : '<span class="muted">—</span>'}</td>`;
+          }).join('')}
+          ${showMatch ? `<td class="pt-cell" title="${r.wins} won · ${r.draws} drawn">${fmtPts(r.matchPts)}</td>` : ''}
+          ${showAdj ? `<td class="pt-cell ${r.adj < 0 ? 'neg' : ''}">${r.adj > 0 ? '+' : ''}${fmtPts(r.adj)}</td>` : ''}
+          <td class="pt-total">${fmtPts(r.total)}</td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table></div>`;
+}
+
+function pointsTableView() {
+  const st = overallStatus(S);
+  const waiting = GAMES.filter((g) => !st.decided.includes(g));
+  const adj = (S.adjustments || []).slice().sort((a, b) => b.t - a.t);
+  return `
+    <div class="page-head">
+      <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>Overall Champions</h1></div>
+      <div class="row">
+        <span class="status-chip ${st.complete ? 'final' : ''}">${st.complete ? '✓ Final standings' : `Provisional · ${st.decided.length} of ${GAMES.length} games decided`}</span>
+        <button class="btn ghost sm" data-act="projector">⛶ Projector mode</button>
+      </div>
+    </div>
+    ${overallBanner(st)}
+    <section class="card points-card">${pointsTableHtml(st)}</section>
+    <p class="muted small">${waiting.length ? `Still to be decided: ${waiting.map((g) => `${GAME_ICON[g]} ${g}`).join(' · ')}. ` : ''}Points for a game are added when that game's final standings are known. <a href="#/points/system">How points work →</a></p>
+    ${adj.length ? `
+      <section class="panel card" style="margin-top:18px">
+        <h2>Bonus &amp; penalty points</h2>
+        <ul class="adj-list">${adj.map((a) => `<li>${teamBadge(teamById(a.team))}<span class="grow">${esc(a.reason)}</span><b class="${a.points < 0 ? 'neg' : 'pos'}">${a.points > 0 ? '+' : ''}${fmtPts(a.points)}</b></li>`).join('')}</ul>
+      </section>` : ''}`;
+}
+
+function pointsSystemView() {
+  const ps = pointsSystem(S);
+  return `
+    <div class="page-head">
+      <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>How points work</h1></div>
+    </div>
+    <div class="rules-grid">
+      <section class="panel card">
+        <h2>🏅 Points for finishing position</h2>
+        <div class="table-wrap"><table class="tbl standings">
+          <thead><tr><th>Game</th>${PLACES.map((p, i) => `<th>${i < 3 ? PLACE_MEDAL[i] : ''} ${p}</th>`).join('')}</tr></thead>
+          <tbody>${GAMES.map((g) => `<tr><td><b>${GAME_ICON[g]} ${g}</b></td>${ps.places[g].map((n) => `<td>${fmtPts(n)}</td>`).join('')}</tr>`).join('')}</tbody>
+        </table></div>
+        ${ps.win || ps.draw ? `<p style="margin-bottom:0">Plus <b>${fmtPts(ps.win)}</b> for every match won and <b>${fmtPts(ps.draw)}</b> for every match drawn or tied, in any game.</p>` : ''}
+      </section>
+      <section class="panel card">
+        <h2>📋 Rules</h2>
+        <ol class="rules">
+          <li>Each game's 1st to 4th places come from its Final, 3rd-place match or league table (see Results).</li>
+          <li>A game's points are added once that game's final standings are known.</li>
+          <li>The Sports Committee may award bonus points (e.g. March Past, Spirit of the Game) or penalty points. Every one is listed with its reason on the Points table.</li>
+          <li>The team with the most points after all ${GAMES.length} games are the <b>Overall Champions</b>.</li>
+          <li>Teams level on points are separated by more 🥇 golds, then 🥈 silvers, then 🥉 bronzes.</li>
+          <li>If teams are still level, the Sports Committee's decision is final.</li>
+        </ol>
+      </section>
+    </div>`;
 }
 
 // ── Admin: login ───────────────────────────────────
@@ -482,16 +595,17 @@ function loginView() {
 // ── Admin: console ─────────────────────────────────
 function adminView() {
   if (!store.isAdmin()) return loginView();
-  const sections = [['auction', '🔨 Auction'], ['fixtures', '📅 Fixtures & results'], ['data', '💾 Data & sound']];
+  const sections = [['auction', '🔨 Auction'], ['fixtures', '📅 Fixtures & results'], ['points', '🏅 Points'], ['data', '💾 Data & sound']];
   let body;
   if (ui.adminSection === 'fixtures') body = adminFixtures();
+  else if (ui.adminSection === 'points') body = adminPoints();
   else if (ui.adminSection === 'data') body = adminData();
   else {
     const tabs = [['auction', '🎙️ Auctioneer'], ['players', '👥 Players'], ['teams', '⚖️ Teams & rules']];
     body = `<div class="tabs sub" role="tablist">${tabs.map(([id, l]) => `<button role="tab" data-ui="adminTab:${id}" class="${ui.adminTab === id ? 'active' : ''}">${l}</button>`).join('')}</div>
       ${{ auction: adminAuction, players: adminPlayers, teams: adminTeams }[ui.adminTab]()}`;
   }
-  const screen = { auction: '#/auction/live', fixtures: `#/fixtures/${slug(ui.fxGame)}`, data: '#/results' }[ui.adminSection];
+  const screen = { auction: '#/auction/live', fixtures: `#/fixtures/${slug(ui.fxGame)}`, points: '#/points', data: '#/results' }[ui.adminSection];
   return `
     <div class="page-head">
       <div><div class="kicker">Admin console</div><h1>${esc(S.settings.eventName)}</h1></div>
@@ -503,6 +617,51 @@ function adminView() {
 }
 
 // ── Admin: fixtures & results ──────────────────────
+// ── Admin: points system, bonus & penalty points ───
+function adminPoints() {
+  const ps = pointsSystem(S);
+  const st = overallStatus(S);
+  const adj = (S.adjustments || []).slice().sort((a, b) => b.t - a.t);
+  const num = (name, v) => `<input class="input pts-in" type="number" min="0" max="1000" step="0.5" name="${name}" value="${v}" required>`;
+  return `
+    <section class="panel card">
+      <div class="row" style="justify-content:space-between;margin-bottom:12px">
+        <h2 style="margin:0">Live points table <span class="muted small">${st.complete ? 'final' : `provisional · ${st.decided.length} of ${GAMES.length} games decided`}</span></h2>
+        <a class="btn sm" href="#/points" target="_blank">Open on the projector ↗</a>
+      </div>
+      ${overallBanner(st)}
+      ${pointsTableHtml(st, true)}
+    </section>
+
+    <form class="panel card" data-form="pts-system">
+      <h2>Points system</h2>
+      <p class="muted small" style="margin-top:0">Points each team gets for where it finishes in each game. Use the same numbers for every game, or give a game more weight.</p>
+      <div class="table-wrap"><table class="tbl standings pts-grid">
+        <thead><tr><th>Game</th>${PLACES.map((p, i) => `<th>${i < 3 ? PLACE_MEDAL[i] : ''} ${p}</th>`).join('')}</tr></thead>
+        <tbody>${GAMES.map((g) => `<tr><td><b>${GAME_ICON[g]} ${g}</b></td>${ps.places[g].map((n, i) => `<td>${num(`${g}_${i}`, n)}</td>`).join('')}</tr>`).join('')}</tbody>
+      </table></div>
+      <div class="row" style="margin-top:14px">
+        <label class="field">Extra for every match won<input class="input pts-in" type="number" min="0" max="1000" step="0.5" name="win" value="${ps.win}"></label>
+        <label class="field">Extra for every match drawn / tied<input class="input pts-in" type="number" min="0" max="1000" step="0.5" name="draw" value="${ps.draw}"></label>
+      </div>
+      <p class="muted small">Leave the extras at 0 to score on finishing positions only. Half points (e.g. 2.5) are allowed.</p>
+      <div class="row"><button class="btn gold">Save points system</button><button type="button" class="btn ghost" data-act="pts-reset">Reset to 10 · 7 · 5 · 3</button></div>
+    </form>
+
+    <form class="panel card" data-form="pts-adjust">
+      <h2>Bonus &amp; penalty points</h2>
+      <p class="muted small" style="margin-top:0">For anything outside the four games: March Past, cheering, fair play, or a penalty for misconduct. Shown publicly with the reason.</p>
+      <div class="grid-adj">
+        <label class="field">Team<select class="input" name="team" required><option value="">Choose…</option>${S.teams.map((t) => `<option value="${t.id}">Team ${esc(t.name)}</option>`).join('')}</select></label>
+        <label class="field">Points (use − for a penalty)<input class="input" type="number" step="0.5" name="points" placeholder="e.g. 5 or -3" required></label>
+        <label class="field">Reason<input class="input" name="reason" placeholder="e.g. Best March Past" required></label>
+        <button class="btn gold" style="align-self:flex-end">Add</button>
+      </div>
+      ${adj.length ? `<ul class="adj-list" style="margin-top:14px">${adj.map((a) => `<li>${teamBadge(teamById(a.team))}<span class="grow">${esc(a.reason)}</span><b class="${a.points < 0 ? 'neg' : 'pos'}">${a.points > 0 ? '+' : ''}${fmtPts(a.points)}</b>
+        <button type="button" class="btn sm danger" data-act="pts-del-adj" data-id="${a.id}">Remove</button></li>`).join('')}</ul>` : ''}
+    </form>`;
+}
+
 function adminFixtures() {
   const game = ui.fxGame;
   const list = matchesFor(S, game).slice().sort(byTime);
@@ -735,7 +894,7 @@ function adminData() {
   const previews = [
     ['spotlight', '✨ Player brought up'], ['bid', '🔔 Bid'], ['sold', '🔨 SOLD (gavel + fanfare + applause)'],
     ['unsold', '😔 Unsold'], ['undo', '↶ Undo'], ['error', '⛔ Bid refused'],
-    ['kickoff', '📣 Match starts (whistle)'], ['result', '🏁 Result saved'], ['champion', '🏆 Game champions'],
+    ['kickoff', '📣 Match starts (whistle)'], ['result', '🏁 Result saved'], ['champion', '🏆 Game champions'], ['overall', '👑 Overall Champions'],
   ];
   return `
     <section class="panel card">
@@ -756,6 +915,7 @@ function adminData() {
         <button class="btn teal" data-act="export">⬇ Download backup (JSON)</button>
         <button class="btn" data-act="export-csv">⬇ Squads (CSV for Excel)</button>
         <button class="btn" data-act="export-fixtures">⬇ Fixtures &amp; results (CSV)</button>
+        <button class="btn" data-act="export-points">⬇ Points table (CSV)</button>
         <label class="btn">⬆ Restore backup<input type="file" id="restore-file" accept="application/json,.json" hidden></label>
       </div>
     </section>
@@ -896,6 +1056,15 @@ function squadsCsv() {
     lines.push([teamById(p.team)?.name || '', p.name, p.dept, (p.games || []).join('; '), p.basePrice, p.price ?? '', statusLabel[p.status]].map(q).join(',')));
   return lines.join('\r\n');
 }
+function pointsCsv() {
+  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const st = overallStatus(S);
+  const lines = [['Rank', 'Team', ...GAMES, 'Match points', 'Bonus / penalty', 'Total', 'Gold', 'Silver', 'Bronze'].map(q).join(',')];
+  st.table.forEach((r) => lines.push([r.rank, teamById(r.id)?.name, ...GAMES.map((g) => r.games[g]?.pts ?? ''), r.matchPts, r.adj, r.total, ...r.medals].map(q).join(',')));
+  lines.push('');
+  lines.push(q(st.champion ? `Overall Champions: Team ${teamById(st.champion)?.name}` : `Provisional: ${st.decided.length} of ${GAMES.length} games decided`));
+  return lines.join('\r\n');
+}
 function fixturesCsv() {
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const name = (m, side) => teamById(sideTeam(S, m, side))?.name || sourceLabel(S, m[`${side}From`]);
@@ -942,6 +1111,14 @@ const handlers = {
   'preview-sound': (el) => sfx.preview(el.dataset.sound, 1),
   sample: () => run((s) => actions.importPlayers(s, SAMPLE_PLAYERS), (r) => `${r.added.length} sample players added`),
   export: () => download(`sports-day-2027-backup-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`, JSON.stringify(S, null, 2), 'application/json'),
+  'export-points': () => download('sports-day-2027-points-table.csv', '\ufeff' + pointsCsv(), 'text/csv'),
+  'pts-reset': () => confirmModal('Reset the points system?', 'Every game goes back to 10 · 7 · 5 · 3 for 1st to 4th, with no extra match points. Bonus and penalty points are kept.', 'Reset',
+    () => run((s) => pointsActions.resetSystem(s), 'Points system reset')),
+  'pts-del-adj': (el) => {
+    const a = (S.adjustments || []).find((x) => x.id === el.dataset.id);
+    confirmModal('Remove these points?', `${a?.points > 0 ? '+' : ''}${esc(a?.points)} for Team ${esc(teamById(a?.team)?.name)} (${esc(a?.reason)}) will be removed.`, 'Remove',
+      () => run((s) => pointsActions.deleteAdjustment(s, el.dataset.id), 'Removed'));
+  },
   'export-csv': () => download('sports-day-2027-squads.csv', '﻿' + squadsCsv(), 'text/csv'),
   'reset-auction': () => confirmModal('Restart the auction?', 'All sales are cleared and every player goes back to the pool. Players and team settings are kept.', 'Restart auction',
     () => run((s) => actions.resetAuction(s), 'Auction restarted')),
@@ -1029,6 +1206,12 @@ view.addEventListener('submit', async (e) => {
       await run((s) => fixtureActions.generate(s, game, fd.get('format'), opts), (n) => `${n ? `${n} ${game} matches created` : `${game}: add matches with + Add match`}`);
     } else if (form.dataset.form === 'fx-points') {
       await run((s) => fixtureActions.setLeaguePoints(s, fd.get('win'), fd.get('draw')), 'League points saved');
+    } else if (form.dataset.form === 'pts-system') {
+      await run((s) => pointsActions.saveSystem(s, Object.fromEntries(fd)), 'Points system saved');
+    } else if (form.dataset.form === 'pts-adjust') {
+      const data = Object.fromEntries(fd);
+      const ok = await run((s) => pointsActions.addAdjustment(s, data), `${Number(data.points) > 0 ? 'Bonus' : 'Penalty'} added`);
+      if (ok) form.reset();
     }
   } catch (err) {
     toast(err.message, 'error');
@@ -1097,7 +1280,7 @@ function render() {
   const focusId = document.activeElement?.id;
   const sel = document.activeElement?.selectionStart;
 
-  const fn = { auction: auctionView, fixtures: fixturesView, results: resultsView, admin: adminView }[r] || auctionView;
+  const fn = { auction: auctionView, fixtures: fixturesView, results: resultsView, points: pointsView, admin: adminView }[r] || auctionView;
   view.innerHTML = fn(sub);
 
   Object.entries(kept).forEach(([id, v]) => {
@@ -1142,7 +1325,8 @@ function soundFor(before, a) {
 // Whistle when a match goes live, fanfare for a result, a big finish when a
 // game's champions are decided (with confetti in their colour).
 let prevMatches = null;
-function matchEvents(before, after) {
+let prevOverall; // undefined until the first state arrives
+function matchEvents(before, after, quiet = false) {
   if (!before) return;
   const prev = new Map(before.map((m) => [m.id, m]));
   let event = null;
@@ -1156,7 +1340,7 @@ function matchEvents(before, after) {
       else if (event?.type !== 'champion') event = { type: 'result' };
     } else if (m.status === 'live' && p.status !== 'live' && !event) event = { type: 'kickoff' };
   });
-  if (!event) return;
+  if (!event || quiet) return;
   sfx.play(event.type);
   if (event.type === 'champion') {
     const t = teamById(event.team);
@@ -1171,8 +1355,18 @@ function onState(state) {
   const a = S.auction;
   soundFor(prevAuction, a);
   prevAuction = structuredClone(a);
-  matchEvents(prevMatches, S.matches || []);
+  // Overall Champions decided (or changed): the biggest celebration of the day.
+  const overall = overallStatus(S).champion;
+  const crowned = prevOverall !== undefined && overall && overall !== prevOverall;
+  prevOverall = overall;
+  matchEvents(prevMatches, S.matches || [], crowned);
   prevMatches = structuredClone(S.matches || []);
+  if (crowned) {
+    sfx.play('overall');
+    const t = teamById(overall);
+    const colors = [t?.color || '#C29537', '#C29537', '#E0B55A', '#ffffff', t?.color || '#025B6A'];
+    [300, 1500, 2700].forEach((ms) => setTimeout(() => confetti(colors), ms));
+  }
   if (prev !== undefined && a.resultId && a.resultId !== prev && a.status === 'sold') {
     const t = teamById(a.team);
     setTimeout(() => confetti([t?.color || '#C29537', '#C29537', '#ffffff', '#025B6A']), 700); // on the final gavel strike
