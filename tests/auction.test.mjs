@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { defaultState, actions as A, teamStats, nextBid, checkBid, inAuction } from '../js/auction.js?v=20261208e';
+import { defaultState, actions as A, teamStats, nextBid, checkBid, inAuction } from '../js/auction.js?v=20261208f';
 
 const s = defaultState();
 assert.equal(s.settings.purse, 700);

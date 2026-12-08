@@ -168,6 +168,9 @@ textarea.input { min-height: 180px; font-family: ui-monospace, Consolas, monospa
   border: 2px solid var(--gold); color: var(--gold-hi); font-weight: 900;
 }
 .avatar.xl { width: 128px; height: 128px; font-size: 46px; border-width: 4px; }
+.avatar.sm { width: 36px; height: 36px; font-size: 13px; border-width: 1px; }
+.avatar.photo { overflow: hidden; background: var(--surface-3); }
+.avatar.photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 /* ── Live auction ─────────────────────────────────── */
 .live-grid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 22px; }

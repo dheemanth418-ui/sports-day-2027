@@ -1,22 +1,29 @@
-import { createStore } from './store.js?v=20261208e';
-import { sfx } from './sfx.js?v=20261208e';
+import { createStore } from './store.js?v=20261208f';
+import { sfx } from './sfx.js?v=20261208f';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText,
-} from './auction.js?v=20261208e';
+} from './auction.js?v=20261208f';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261208e';
+} from './fixtures.js?v=20261208f';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261208e';
+} from './points.js?v=20261208f';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
 const modalRoot = document.getElementById('modal-root');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Number(n || 0).toLocaleString('en-IN');
+// Player photo if there is one, otherwise their initials.
+const avatar = (p, cls = '') => {
+  const src = store?.photos?.[p?.id];
+  return src
+    ? `<span class="avatar photo ${cls}"><img src="${src}" alt="" loading="lazy"></span>`
+    : `<span class="avatar ${cls}">${esc(initials(p?.name))}</span>`;
+};
 const initials = (name) => String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 const onColor = (hex) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -122,7 +129,7 @@ function liveView(dock = '') {
         ${stamp}
         <div class="kicker">${label}</div>
         <div class="player-hero">
-          <div class="avatar xl">${esc(initials(p.name))}</div>
+          ${avatar(p, 'xl')}
           <div>
             <h1>${esc(p.name)}</h1>
             ${p.dept ? `<div class="meta">${esc(p.dept)}</div>` : ''}
@@ -191,7 +198,7 @@ function teamsView() {
       <div class="games chips">${GAMES.map((g) => `<span class="chip" title="${g} players">${GAME_ICON[g]} ${g} <b>${t.games[g]}</b></span>`).join('')}</div>
       ${t.squad.length ? `<ul class="squad">${[...t.squad].sort((x, y) => ROLE_ORDER(x) - ROLE_ORDER(y) || y.price - x.price).map((p) => `
         <li>
-          <span class="avatar">${esc(initials(p.name))}</span>
+          ${avatar(p)}
           <span class="grow"><b>${esc(p.name)} ${roleTag(p)}</b><span>${(p.games || []).map((g) => GAME_ICON[g]).join(' ')} ${esc(pMeta(p))}</span></span>
           <span class="price">${p.status === 'assigned' && !p.price ? '' : fmt(p.price)}</span>
         </li>`).join('')}</ul>` : '<div class="empty">No players yet</div>'}
@@ -223,7 +230,7 @@ function playersView() {
     return `
       <article class="pcard card">
         <div class="top">
-          <span class="avatar">${esc(initials(p.name))}</span>
+          ${avatar(p)}
           <span class="grow"><b>${esc(p.name)}</b><span>${esc(pMeta(p))}</span></span>
           <span class="status ${statusClass(p)}">${statusText(p)}</span>
         </div>
@@ -850,7 +857,7 @@ function adminPlayers() {
   const rows = list.map((p) => {
     const t = teamById(p.team);
     return `<tr>
-      <td><b>${esc(p.name)}</b> ${roleTag(p)}<div class="muted">${esc(pMeta(p))}${p.note ? ` · ${esc(p.note)}` : ''}</div></td>
+      <td><div class="row" style="gap:10px;flex-wrap:nowrap">${avatar(p, 'sm')}<div><b>${esc(p.name)}</b> ${roleTag(p)}<div class="muted">${esc(pMeta(p))}${p.note ? ` · ${esc(p.note)}` : ''}</div></div></div></td>
       <td>${(p.games || []).map((g) => `${GAME_ICON[g]} ${g}`).join('<br>') || '<span class="muted">—</span>'}</td>
       <td>${fmt(p.basePrice)}</td>
       <td><span class="status ${statusClass(p)}">${statusText(p)}</span>${p.status === 'sold' || p.status === 'assigned' ? `<div style="margin-top:4px">${teamBadge(t)} ${p.price ? fmt(p.price) : ''}</div>` : ''}</td>
@@ -988,14 +995,30 @@ function playerModal(p) {
       <label class="field">Base price<input class="input" type="number" min="0" name="basePrice" value="${p?.basePrice ?? S.settings.basePrice}"></label>
       <label class="field">Note (optional)<input class="input" name="note" value="${esc(p?.note)}" placeholder="e.g. Left-arm spinner"></label>
     </div>
+    ${p ? `<div class="field">Photo<div class="row" style="gap:12px">${avatar(p)}<input class="input" type="file" name="photo" accept="image/*" style="flex:1">
+      ${store.photos[p.id] ? '<label class="check"><input type="checkbox" name="removePhoto"> Remove photo</label>' : ''}</div></div>` : ''}
     <div class="foot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn gold">${p ? 'Save' : 'Add player'}</button></div>`,
-  (fd) => {
+  async (fd) => {
+    const file = fd.get('photo');
+    try {
+      if (p && file && file.size) await store.savePhotos({ [p.id]: await photoData(file) });
+      else if (p && fd.get('removePhoto') === 'on') await store.savePhotos({ [p.id]: null });
+    } catch (e) { toast(e.message, 'error'); return false; }
     const data = { name: fd.get('name'), dept: fd.get('dept'), gender: fd.get('gender'), games: fd.getAll('games'), basePrice: fd.get('basePrice'), note: fd.get('note') };
     if (p?.status !== 'assigned') data.role = fd.get('mentor') === 'on' ? 'mentor' : '';
     return p
       ? run((s) => actions.updatePlayer(s, p.id, data), 'Player updated')
       : run((s) => actions.addPlayer(s, data), `${data.name} added`);
   });
+}
+
+// Shrink a chosen picture to a 256px square JPEG (about 20 KB), keeping the face area.
+async function photoData(file) {
+  const img = await createImageBitmap(file).catch(() => { throw new Error('That file is not a picture'); });
+  const side = Math.min(img.width, img.height);
+  const c = Object.assign(document.createElement('canvas'), { width: 256, height: 256 });
+  c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 3, side, side, 0, 0, 256, 256);
+  return c.toDataURL('image/jpeg', 0.82);
 }
 
 function assignModal(p) {

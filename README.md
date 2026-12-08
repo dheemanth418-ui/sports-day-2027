@@ -92,6 +92,10 @@ A result that later matches depend on cannot be changed until those matches are 
 - **Remove from team** undoes it: a mentor goes back to waiting for a team, anyone else goes back into the auction pool.
 - Import format: `Name, M/F (or Department), Games, Base price, Mentor, Note`. Only the name is required.
 
+## Player photos
+
+In **Admin → Players → Edit**, choose a photo. It is cropped to a square, shrunk to about 20 KB and stored in the database (not in this repository). Screens without a photo show the player's initials.
+
 ## Auction pages
 
 - **Live auction**: the audience view (player, bid, leading team, SOLD stamp, purses, latest results).
@@ -146,5 +150,5 @@ api/*.js          Vercel serverless functions (state, login, setup)
 js/config.js      optional Firebase config (off)
 firestore.rules   optional Firestore security rules
 serve.mjs         offline server (saves to ./data)
-tests/            logic tests: node tests/auction.test.mjs, node tests/fixtures.test.mjs, node tests/points.test.mjs
+tests/            logic tests: node tests/auction.test.mjs, node tests/photos.test.mjs, node tests/fixtures.test.mjs, node tests/points.test.mjs
 ```

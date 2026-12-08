@@ -3,8 +3,8 @@
 // LocalStore  → this browser only (tabs on the same computer stay in sync)
 // FirebaseStore → Firestore real-time document, shared with every viewer
 
-import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261208e';
-import { defaultState } from './auction.js?v=20261208e';
+import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261208f';
+import { defaultState } from './auction.js?v=20261208f';
 
 const KEY = 'sd2027_state';
 const PW_KEY = 'sd2027_admin_hash';
@@ -36,6 +36,7 @@ async function sha256(text) {
 }
 
 class Emitter {
+  photos = {}; // playerId → image data URL
   subs = new Set();
   authSubs = new Set();
   subscribe(fn) { this.subs.add(fn); fn(this.state); return () => this.subs.delete(fn); }
@@ -49,6 +50,7 @@ class LocalStore extends Emitter {
   constructor() {
     super();
     this.state = this.read();
+    this.photos = safe(() => JSON.parse(localStorage.getItem('sd2027_photos'))) || {};
     window.addEventListener('storage', (e) => {
       if (e.key === KEY) { this.state = this.read(); this.emit(); }
       if (e.key === PW_KEY) this.emitAuth();
@@ -78,6 +80,13 @@ class LocalStore extends Emitter {
     this.emitAuth();
   }
   async logout() { safe(() => sessionStorage.removeItem(SESSION_KEY)); this.emitAuth(); }
+  async savePhotos(set) {
+    const all = { ...(safe(() => JSON.parse(localStorage.getItem('sd2027_photos'))) || {}) };
+    Object.entries(set).forEach(([id, url]) => { if (url) all[id] = url; else delete all[id]; });
+    safe(() => localStorage.setItem('sd2027_photos', JSON.stringify(all)));
+    this.photos = all;
+    this.emit();
+  }
 }
 
 // Saves every change on the server (Vercel + Redis, or serve.mjs + ./data).
@@ -117,6 +126,7 @@ class ServerStore extends Emitter {
     this.state = normalize(r.json.state);
     this.backup();
     this.sync = 'saved';
+    await this.loadPhotos(r.json.photosRev);
     setInterval(() => this.poll(), POLL_MS);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.poll(); });
   }
@@ -131,6 +141,7 @@ class ServerStore extends Emitter {
       const r = await api('state');
       if (!r.ok || this.busy) return;
       this.needs = r.json.needsSetup;
+      if ((r.json.photosRev || 0) !== this.photosRev) await this.loadPhotos(r.json.photosRev, true);
       const remote = r.json.state;
       if (remote && (remote.updatedAt || 0) !== (this.state.updatedAt || 0)) {
         this.state = normalize(remote);
@@ -194,6 +205,28 @@ class ServerStore extends Emitter {
     } finally {
       this.busy = false;
     }
+  }
+
+  // Photos live apart from the state: fetched once, and again only when they change.
+  async loadPhotos(rev = 0, notify = false) {
+    this.photosRev = rev || 0;
+    if (!rev) { this.photos = {}; if (notify) this.emit(); return; }
+    try {
+      const r = await api('photos', { timeout: 15000 });
+      if (r.ok) { this.photos = r.json.photos || {}; this.photosRev = r.json.rev || rev; } else this.photosRev = -1;
+    } catch { this.photosRev = -1; } // try again on the next poll
+    if (notify) this.emit();
+  }
+  async savePhotos(set) {
+    const r = await api('photos', {
+      method: 'PUT', timeout: 20000,
+      headers: { 'x-admin-token': this.token || '' },
+      body: JSON.stringify({ set }),
+    }).catch(() => ({ ok: false, status: 0, json: {} }));
+    if (!r.ok) throw new Error(r.status === 0 ? 'Photo not saved: no internet connection' : r.json.error || 'Photo not saved');
+    Object.entries(set).forEach(([id, url]) => { if (url) this.photos[id] = url; else delete this.photos[id]; });
+    this.photosRev = r.json.rev;
+    this.emit();
   }
 
   needsSetup() { return !!this.needs; }
@@ -271,6 +304,7 @@ class FirebaseStore extends Emitter {
     if (!this.isAdmin()) { await this.logout(); throw new Error('This account is not an admin'); }
   }
   logout() { return this.fa.signOut(this.auth); }
+  async savePhotos() { throw new Error('Photos need the Vercel server'); }
 }
 
 export async function createStore() {
