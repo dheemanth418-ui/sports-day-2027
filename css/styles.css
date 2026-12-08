@@ -696,7 +696,7 @@ body.sold-wash .view .card { transition: background 0.4s ease; }
   position: fixed; inset: 0; z-index: 65; pointer-events: none;
   display: grid; place-items: center; text-align: center;
   background: var(--wash); color: #fff;
-  animation: soldflash 2.6s ease forwards;
+  animation: soldflash 10s ease forwards; /* the SOLD burst stays up for 10 seconds */
 }
 #sold-flash div { display: flex; flex-direction: column; gap: 6px; animation: stamp 0.5s cubic-bezier(.2, 1.6, .4, 1); }
 #sold-flash span { font-size: clamp(70px, 16vw, 200px); font-weight: 900; letter-spacing: 0.1em; line-height: 1; text-shadow: 0 6px 30px rgba(0, 0, 0, 0.35); }
@@ -704,8 +704,8 @@ body.sold-wash .view .card { transition: background 0.4s ease; }
 #sold-flash em { font-style: normal; font-size: clamp(18px, 2.6vw, 30px); font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.92; }
 #sold-flash.light { color: var(--ink); }
 #sold-flash.light span, #sold-flash.light b { text-shadow: 0 4px 20px rgba(255, 255, 255, 0.4); }
-@keyframes soldflash { 0% { opacity: 0; } 8% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { #sold-flash { animation-duration: 1.6s; } }
+@keyframes soldflash { 0% { opacity: 0; } 2% { opacity: 1; } 94% { opacity: 1; } 100% { opacity: 0; } }
+#sold-flash.short { animation-duration: 2.6s; } /* the auctioneer's own screen: out of the way quickly */
 
 /* ── Player form answers ── */
 .chips.levels .chip b { font-weight: 800; margin-left: 2px; }

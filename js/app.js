@@ -1,16 +1,16 @@
-import { createStore } from './store.js?v=20261208g';
-import { sfx } from './sfx.js?v=20261208g';
+import { createStore } from './store.js?v=20261208h';
+import { sfx } from './sfx.js?v=20261208h';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText,
-} from './auction.js?v=20261208g';
+} from './auction.js?v=20261208h';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261208g';
+} from './fixtures.js?v=20261208h';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261208g';
+} from './points.js?v=20261208h';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -1478,12 +1478,13 @@ function soldFlash(team, player) {
   document.getElementById('sold-flash')?.remove();
   const el = document.createElement('div');
   el.id = 'sold-flash';
+  if (route() === 'admin') el.classList.add('short'); // the auctioneer needs their screen back
   el.style.setProperty('--wash', team.color);
   const [r, g, b] = (team.color.match(/[0-9a-f]{2}/gi) || []).map((h) => parseInt(h, 16));
   if (0.299 * r + 0.587 * g + 0.114 * b > 170) el.classList.add('light'); // yellow: dark text reads better
   el.innerHTML = `<div><span>SOLD</span><b>${esc(player?.name || '')}</b><em>to Team ${esc(team.name)}</em></div>`;
   document.body.appendChild(el);
-  el.addEventListener('animationend', () => el.remove());
+  setTimeout(() => el.remove(), el.classList.contains('short') ? 2600 : 10000); // the burst stays 10 s on audience screens
 }
 
 // ── Confetti ───────────────────────────────────────
@@ -1540,6 +1541,7 @@ function render() {
   // A player just sold: the whole screen takes the buying team's colour.
   const soldTo = view.querySelector('.stage.sold') && S.auction.status === 'sold' ? teamById(S.auction.team) : null;
   document.body.classList.toggle('sold-wash', !!soldTo);
+  if (!soldTo) document.getElementById('sold-flash')?.remove(); // next player up, or the sale undone
   if (soldTo) document.body.style.setProperty('--wash', soldTo.color);
 
   // on narrow screens, keep the selected section tab in view
