@@ -680,6 +680,15 @@ body.sold-wash {
   background-attachment: fixed;
   transition: background 0.4s ease;
 }
+/* the white cards take the colour too */
+body.sold-wash .view {
+  --surface: color-mix(in srgb, var(--wash) 42%, #fff);
+  --surface-2: color-mix(in srgb, var(--wash) 34%, #fff);
+  --surface-3: color-mix(in srgb, var(--wash) 55%, #fff);
+  --line: color-mix(in srgb, var(--wash) 75%, #000);
+  --muted: color-mix(in srgb, var(--ink) 78%, var(--wash));
+}
+body.sold-wash .view .card { transition: background 0.4s ease; }
 #sold-flash {
   position: fixed; inset: 0; z-index: 65; pointer-events: none;
   display: grid; place-items: center; text-align: center;
