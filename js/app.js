@@ -1,16 +1,16 @@
-import { createStore } from './store.js?v=20261208b';
-import { sfx } from './sfx.js?v=20261208b';
+import { createStore } from './store.js?v=20261208c';
+import { sfx } from './sfx.js?v=20261208c';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText,
-} from './auction.js?v=20261208b';
+} from './auction.js?v=20261208c';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261208b';
+} from './fixtures.js?v=20261208c';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261208b';
+} from './points.js?v=20261208c';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -150,7 +150,7 @@ function liveView(dock = '') {
   const purses = stats.map((t) => `
     <div class="purse card ${a.status === 'live' && a.team === t.id ? 'leading' : ''}" style="${teamVars(t)}">
       <div class="top"><span class="name">${esc(t.name)}</span><span class="left">${fmt(t.left)} <small>pts left</small></span></div>
-      <div class="sub">${t.squad.length}/${S.settings.maxSquad} players${S.settings.minFemale ? ` · ${t.female} F` : ''} · max bid ${fmt(t.maxBid)}</div>
+      <div class="sub">${t.squad.length}/${S.settings.maxSquad} players · max bid ${fmt(t.maxBid)}</div>
       <div class="bar"><i style="width:${Math.max(0, (t.left / S.settings.purse) * 100)}%"></i></div>
     </div>`).join('');
 
@@ -188,7 +188,7 @@ function teamsView() {
         <div><b>${t.squad.length}<small class="muted">/${S.settings.maxSquad}</small></b><span>Players</span></div>
         <div><b>${fmt(t.spent)}</b><span>Spent</span></div>
       </div>
-      <div class="games chips">${S.settings.minFemale ? `<span class="chip" title="Female players (min ${S.settings.minFemale})">Female <b>${t.female}</b></span>` : ''}${GAMES.map((g) => `<span class="chip" title="${g} players">${GAME_ICON[g]} ${g} <b>${t.games[g]}</b></span>`).join('')}</div>
+      <div class="games chips">${GAMES.map((g) => `<span class="chip" title="${g} players">${GAME_ICON[g]} ${g} <b>${t.games[g]}</b></span>`).join('')}</div>
       ${t.squad.length ? `<ul class="squad">${[...t.squad].sort((x, y) => ROLE_ORDER(x) - ROLE_ORDER(y) || y.price - x.price).map((p) => `
         <li>
           <span class="avatar">${esc(initials(p.name))}</span>
