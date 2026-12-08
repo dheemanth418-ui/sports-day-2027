@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { defaultState } from '../js/auction.js?v=20261208a';
-import { fixtureActions as F, matchesFor, gameOutcome } from '../js/fixtures.js?v=20261208a';
-import { pointsTable, overallStatus, pointsActions as P, pointsSystem } from '../js/points.js?v=20261208a';
+import { defaultState } from '../js/auction.js?v=20261208b';
+import { fixtureActions as F, matchesFor, gameOutcome } from '../js/fixtures.js?v=20261208b';
+import { pointsTable, overallStatus, pointsActions as P, pointsSystem } from '../js/points.js?v=20261208b';
 
 const s = defaultState();
 // Defaults: 10/7/5/3 per game, no match points

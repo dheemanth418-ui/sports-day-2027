@@ -1,5 +1,5 @@
-import { defaultState } from '../js/auction.js?v=20261208a';
-import { fixtureActions as F, standings, gameOutcome, sideTeam, medalTable, matchesFor } from '../js/fixtures.js?v=20261208a';
+import { defaultState } from '../js/auction.js?v=20261208b';
+import { fixtureActions as F, standings, gameOutcome, sideTeam, medalTable, matchesFor } from '../js/fixtures.js?v=20261208b';
 import assert from 'node:assert/strict';
 
 const s = defaultState();
