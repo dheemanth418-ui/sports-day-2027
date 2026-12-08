@@ -1,15 +1,16 @@
-import { createStore } from './store.js?v=20261205a';
-import { sfx } from './sfx.js?v=20261205a';
+import { createStore } from './store.js?v=20261208a';
+import { sfx } from './sfx.js?v=20261208a';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid, systemRules,
-} from './auction.js?v=20261205a';
+  ROLE_LABEL, GENDER_LABEL, inAuction, raiseText,
+} from './auction.js?v=20261208a';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261205a';
+} from './fixtures.js?v=20261208a';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261205a';
+} from './points.js?v=20261208a';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -26,6 +27,11 @@ const teamBadge = (t) => (t ? `<span class="team-badge" style="${teamVars(t)}">$
 const gameChips = (games = []) => games.length
   ? `<div class="chips">${games.map((g) => `<span class="chip">${GAME_ICON[g] || ''} ${esc(g)}</span>`).join('')}</div>`
   : '<span class="muted">No games selected</span>';
+const pMeta = (p) => [p.dept, GENDER_LABEL[p.gender]].filter(Boolean).join(' · ');
+const roleTag = (p) => (p.role ? `<span class="role-tag">${ROLE_LABEL[p.role]}</span>` : '');
+const statusText = (p) => (p.status === 'assigned' ? ROLE_LABEL[p.role] || 'In team'
+  : p.role === 'mentor' ? 'Mentor · team TBA' : statusLabel[p.status]);
+const statusClass = (p) => (p.status === 'assigned' || p.role === 'mentor' ? 'assigned' : p.status);
 
 let store;
 let S; // current state
@@ -84,8 +90,9 @@ function liveView(dock = '') {
   const p = playerById(a.playerId);
   const stats = teamStats(S);
   const leader = a.team ? teamById(a.team) : null;
-  const sold = S.players.filter((x) => x.status === 'sold').length;
-  const left = S.players.filter((x) => x.status !== 'sold').length;
+  const auctionPool = S.players.filter(inAuction);
+  const sold = auctionPool.filter((x) => x.status === 'sold').length;
+  const left = auctionPool.length - sold;
   let stage;
 
   if (!p || a.status === 'idle') {
@@ -95,7 +102,7 @@ function liveView(dock = '') {
         <h1>The auction floor<br><span>opens soon</span></h1>
         <p class="muted" style="font-size:18px;margin:0">Four teams. Four games. One overall champion.</p>
         <div class="counts">
-          <div class="count"><b>${S.players.length}</b><span>Players</span></div>
+          <div class="count"><b>${auctionPool.length}</b><span>Players</span></div>
           <div class="count"><b>${sold}</b><span>Sold</span></div>
           <div class="count"><b>${left}</b><span>Remaining</span></div>
           <div class="count"><b>${fmt(S.settings.purse)}</b><span>Purse / team</span></div>
@@ -117,8 +124,8 @@ function liveView(dock = '') {
           <div class="avatar xl">${esc(initials(p.name))}</div>
           <div>
             <h1>${esc(p.name)}</h1>
-            <div class="meta">${esc(p.dept || '—')}</div>
-            ${gameChips(p.games)}
+            <div class="meta">${esc(pMeta(p) || '—')}</div>
+            ${p.games?.length ? gameChips(p.games) : ''}
             <div class="base">Base price ${fmt(p.basePrice)} pts${p.note ? ` · ${esc(p.note)}` : ''}</div>
           </div>
         </div>
@@ -142,7 +149,7 @@ function liveView(dock = '') {
   const purses = stats.map((t) => `
     <div class="purse card ${a.status === 'live' && a.team === t.id ? 'leading' : ''}" style="${teamVars(t)}">
       <div class="top"><span class="name">${esc(t.name)}</span><span class="left">${fmt(t.left)} <small>pts left</small></span></div>
-      <div class="sub">${t.squad.length}/${S.settings.maxSquad} players · max bid ${fmt(t.maxBid)}</div>
+      <div class="sub">${t.squad.length}/${S.settings.maxSquad} players${S.settings.minFemale ? ` · ${t.female} F` : ''} · max bid ${fmt(t.maxBid)}</div>
       <div class="bar"><i style="width:${Math.max(0, (t.left / S.settings.purse) * 100)}%"></i></div>
     </div>`).join('');
 
@@ -167,6 +174,7 @@ function liveView(dock = '') {
 }
 
 // ── Teams view ──────────────────────────────────────
+const ROLE_ORDER = (p) => ({ mentor: 0, captain: 1, retained: 2 }[p.status === 'assigned' ? p.role : ''] ?? 3);
 function teamsView() {
   const cards = teamStats(S).map((t) => `
     <article class="team-card card" style="${teamVars(t)}">
@@ -179,18 +187,18 @@ function teamsView() {
         <div><b>${t.squad.length}<small class="muted">/${S.settings.maxSquad}</small></b><span>Players</span></div>
         <div><b>${fmt(t.spent)}</b><span>Spent</span></div>
       </div>
-      <div class="games chips">${GAMES.map((g) => `<span class="chip" title="${g} players">${GAME_ICON[g]} ${g} <b>${t.games[g]}</b></span>`).join('')}</div>
-      ${t.squad.length ? `<ul class="squad">${[...t.squad].sort((x, y) => y.price - x.price).map((p) => `
+      <div class="games chips">${S.settings.minFemale ? `<span class="chip" title="Female players (min ${S.settings.minFemale})">Female <b>${t.female}</b></span>` : ''}${GAMES.map((g) => `<span class="chip" title="${g} players">${GAME_ICON[g]} ${g} <b>${t.games[g]}</b></span>`).join('')}</div>
+      ${t.squad.length ? `<ul class="squad">${[...t.squad].sort((x, y) => ROLE_ORDER(x) - ROLE_ORDER(y) || y.price - x.price).map((p) => `
         <li>
           <span class="avatar">${esc(initials(p.name))}</span>
-          <span class="grow"><b>${esc(p.name)}</b><span>${(p.games || []).map((g) => GAME_ICON[g]).join(' ')} ${esc(p.dept)}</span></span>
-          <span class="price">${fmt(p.price)}</span>
-        </li>`).join('')}</ul>` : '<div class="empty">No players bought yet</div>'}
+          <span class="grow"><b>${esc(p.name)} ${roleTag(p)}</b><span>${(p.games || []).map((g) => GAME_ICON[g]).join(' ')} ${esc(pMeta(p))}</span></span>
+          <span class="price">${p.status === 'assigned' && !p.price ? '' : fmt(p.price)}</span>
+        </li>`).join('')}</ul>` : '<div class="empty">No players yet</div>'}
     </article>`).join('');
   return `
     <div class="page-head">
       <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>Teams &amp; squads</h1></div>
-      <span class="muted">Purse ${fmt(S.settings.purse)} pts per team · squad of up to ${S.settings.maxSquad}</span>
+      <span class="muted">Purse ${fmt(S.settings.purse)} pts per team · squad of ${S.settings.maxSquad}</span>
     </div>
     <div class="teams-grid">${cards}</div>`;
 }
@@ -199,41 +207,44 @@ function teamsView() {
 function filteredPlayers(search, status = 'all', game = 'all', team = 'all') {
   const q = search.trim().toLowerCase();
   return S.players.filter((p) =>
-    (!q || p.name.toLowerCase().includes(q) || (p.dept || '').toLowerCase().includes(q))
-    && (status === 'all' || p.status === status)
+    (!q || p.name.toLowerCase().includes(q) || pMeta(p).toLowerCase().includes(q))
+    && (status === 'all' || (status === 'mentor' ? p.role === 'mentor' : status === 'assigned' ? p.status === 'assigned' : p.status === status && inAuction(p)))
     && (game === 'all' || (p.games || []).includes(game))
     && (team === 'all' || p.team === team));
 }
 
-const statusLabel = { available: 'Yet to auction', sold: 'Sold', unsold: 'Unsold' };
+const statusLabel = { available: 'Yet to auction', sold: 'Sold', unsold: 'Unsold', assigned: 'In team' };
 
 function playersView() {
   const list = filteredPlayers(ui.search, ui.status, ui.game, ui.team);
-  const cards = list.map((p) => {
+  const card = (p) => {
     const t = teamById(p.team);
     return `
       <article class="pcard card">
         <div class="top">
           <span class="avatar">${esc(initials(p.name))}</span>
-          <span class="grow"><b>${esc(p.name)}</b><span>${esc(p.dept || '—')}</span></span>
-          <span class="status ${p.status}">${statusLabel[p.status]}</span>
+          <span class="grow"><b>${esc(p.name)}</b><span>${esc(pMeta(p) || '—')}</span></span>
+          <span class="status ${statusClass(p)}">${statusText(p)}</span>
         </div>
-        ${gameChips(p.games)}
+        ${p.games?.length ? gameChips(p.games) : ''}
         <div class="bottom">
-          <span class="muted">Base ${fmt(p.basePrice)}</span>
-          ${p.status === 'sold' ? `<span>${teamBadge(t)} <b>${fmt(p.price)}</b></span>` : ''}
+          <span class="muted">${inAuction(p) ? `Base ${fmt(p.basePrice)}` : p.note ? esc(p.note) : ''}</span>
+          ${p.status === 'sold' || p.status === 'assigned' ? `<span>${teamBadge(t)}${p.price ? ` <b>${fmt(p.price)}</b>` : ''}</span>` : ''}
         </div>
       </article>`;
-  }).join('');
+  };
+  const mentors = list.filter((p) => p.role === 'mentor');
+  const cards = list.filter((p) => p.role !== 'mentor').map(card).join('');
+  const mentorCards = mentors.map(card).join('');
   return `
     <div class="page-head">
       <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>Player pool</h1></div>
-      <span class="muted">${list.length} of ${S.players.length} players</span>
+      <span class="muted">${S.players.filter(inAuction).length} in the auction${S.players.some((p) => p.role === 'mentor') ? ` · ${S.players.filter((p) => p.role === 'mentor').length} mentors` : ''}</span>
     </div>
     <div class="filters">
       <input class="input search" id="f-search" data-keep placeholder="Search name or department…" value="${esc(ui.search)}">
       <select class="input" id="f-status">
-        ${[['all', 'All statuses'], ['available', 'Yet to auction'], ['sold', 'Sold'], ['unsold', 'Unsold']].map(([v, l]) => `<option value="${v}" ${ui.status === v ? 'selected' : ''}>${l}</option>`).join('')}
+        ${[['all', 'All statuses'], ['available', 'Yet to auction'], ['sold', 'Sold'], ['unsold', 'Unsold'], ['assigned', 'Captains & retained'], ['mentor', 'Mentors']].map(([v, l]) => `<option value="${v}" ${ui.status === v ? 'selected' : ''}>${l}</option>`).join('')}
       </select>
       <select class="input" id="f-game">
         <option value="all">All games</option>
@@ -244,7 +255,8 @@ function playersView() {
         ${S.teams.map((t) => `<option value="${t.id}" ${ui.team === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
       </select>
     </div>
-    ${cards ? `<div class="player-grid">${cards}</div>` : `<div class="card empty">${S.players.length ? 'No players match these filters.' : 'The player list will be published soon.'}</div>`}`;
+    ${cards ? `<div class="player-grid">${cards}</div>` : mentorCards ? '' : `<div class="card empty">${S.players.length ? 'No players match these filters.' : 'The player list will be published soon.'}</div>`}
+    ${mentorCards ? `<h2 class="section-title">🧭 Mentors <span class="muted small">not auctioned · assigned to teams separately</span></h2><div class="player-grid">${mentorCards}</div>` : ''}`;
 }
 
 // ── Rules view ──────────────────────────────────────
@@ -252,9 +264,11 @@ function rulesView() {
   const st = S.settings;
   const facts = [
     ['Purse per team', `${fmt(st.purse)} pts`],
-    ['Default base price', `${fmt(st.basePrice)} pts`],
-    ['Minimum raise', `${fmt(st.increment)} pts`],
-    ['Max squad size', `${st.maxSquad} players`],
+    ['Base price', `${fmt(st.basePrice)} pts`],
+    ['Bid raise', raiseText(st)],
+    ['Squad size', `${st.maxSquad} players`],
+    ...(st.retainPrice ? [['Retained player', `${fmt(st.retainPrice)} pts`]] : []),
+    ...(st.minFemale ? [['Female players', st.maxFemale > st.minFemale ? `${st.minFemale}–${st.maxFemale} per team` : `${st.minFemale}+ per team`]] : []),
     ['Price cap per player', st.maxBidCap ? `${fmt(st.maxBidCap)} pts` : 'No cap'],
   ];
   return `
@@ -278,7 +292,7 @@ function rulesView() {
     <section class="panel card" style="margin-top:18px">
       <h2>🏟️ Teams &amp; captains</h2>
       <div class="chips">${S.teams.map((t) => `<span class="team-badge" style="${teamVars(t)}">${esc(t.name)} · ${t.captain ? esc(t.captain) : 'Captain TBA'}</span>`).join('')}</div>
-      <p class="muted" style="margin:12px 0 0">Games: ${GAMES.map((g) => `${GAME_ICON[g]} ${g}`).join(' · ')}. Overall Champions points system will be announced separately.</p>
+      <p class="muted" style="margin:12px 0 0">Games: ${GAMES.map((g) => `${GAME_ICON[g]} ${g}`).join(' · ')}. Overall Champions points are on the <a href="#/points/system">🏅 Points</a> page.</p>
     </section>`;
 }
 
@@ -746,9 +760,9 @@ function auctioneerDock() {
   const a = S.auction;
   const live = a.status === 'live';
   const leader = a.team ? teamById(a.team) : null;
-  const pool = S.players.filter((x) => x.status === 'available');
-  const unsold = S.players.filter((x) => x.status === 'unsold');
-  const option = (x) => `<option value="${x.id}">${esc(x.name)} · base ${x.basePrice}</option>`;
+  const pool = S.players.filter((x) => inAuction(x) && x.status === 'available');
+  const unsold = S.players.filter((x) => inAuction(x) && x.status === 'unsold');
+  const option = (x) => `<option value="${x.id}">${esc(x.name)}${x.gender ? ` (${x.gender})` : ''} · base ${x.basePrice}</option>`;
 
   const log = S.log.slice(0, 40).map((l) => {
     const pl = playerById(l.playerId);
@@ -775,7 +789,7 @@ function auctioneerDock() {
       <div class="dock-bid">
         <span class="dock-step">2</span>
         <label class="pts-field">Points
-          <input id="pts" data-keep type="number" inputmode="numeric" min="0" step="${S.settings.increment}"
+          <input id="pts" data-keep type="number" inputmode="numeric" min="0" step="1"
             placeholder="${live ? nextBid(S) : '—'}" ${live ? '' : 'disabled'} autocomplete="off">
         </label>
         <div class="bid-buttons">
@@ -794,7 +808,7 @@ function auctioneerDock() {
         <button class="btn ghost" data-act="undo-bid" ${live && a.bids.length ? '' : 'disabled'}>↶ Undo bid <kbd>Z</kbd></button>
         <button class="btn ghost sm" data-act="clear" ${a.status === 'idle' ? 'disabled' : ''}>Clear stage</button>
       </div>
-      <div class="kbd-help">Type the points (or leave blank for the next ${S.settings.increment}-point raise), then click the team or press
+      <div class="kbd-help">${S.settings.jumpBids ? 'Type the points (or leave blank for the next raise' : 'Leave the points blank for the next raise (no jump bids'}: ${raiseText(S.settings)}), then click the team or press
         <kbd>R</kbd> Red · <kbd>B</kbd> Blue · <kbd>P</kbd> Purple · <kbd>Y</kbd> Yellow.</div>
       <details class="dock-log">
         <summary>Results log &amp; undo (${S.log.length})</summary>
@@ -835,20 +849,21 @@ function adminPlayers() {
   const rows = list.map((p) => {
     const t = teamById(p.team);
     return `<tr>
-      <td><b>${esc(p.name)}</b><div class="muted">${esc(p.dept || '')}</div></td>
+      <td><b>${esc(p.name)}</b> ${roleTag(p)}<div class="muted">${esc(pMeta(p))}${p.note ? ` · ${esc(p.note)}` : ''}</div></td>
       <td>${(p.games || []).map((g) => `${GAME_ICON[g]} ${g}`).join('<br>') || '<span class="muted">—</span>'}</td>
       <td>${fmt(p.basePrice)}</td>
-      <td><span class="status ${p.status}">${statusLabel[p.status]}</span>${p.status === 'sold' ? `<div style="margin-top:4px">${teamBadge(t)} ${fmt(p.price)}</div>` : ''}</td>
+      <td><span class="status ${statusClass(p)}">${statusText(p)}</span>${p.status === 'sold' || p.status === 'assigned' ? `<div style="margin-top:4px">${teamBadge(t)} ${p.price ? fmt(p.price) : ''}</div>` : ''}</td>
       <td class="actions">
         <button class="btn sm" data-act="edit-player" data-id="${p.id}">Edit</button>
-        ${p.status !== 'available' ? `<button class="btn sm ghost" data-act="revert" data-id="${p.id}">Back to pool</button>` : ''}
+        ${p.status !== 'sold' ? `<button class="btn sm teal" data-act="assign-player" data-id="${p.id}">${p.status === 'assigned' ? 'Change team' : 'Assign to team'}</button>` : ''}
+        ${p.status !== 'available' ? `<button class="btn sm ghost" data-act="revert" data-id="${p.id}">${p.status === 'assigned' ? 'Remove from team' : 'Back to pool'}</button>` : ''}
         <button class="btn sm danger" data-act="delete-player" data-id="${p.id}">Delete</button>
       </td></tr>`;
   }).join('');
   return `
     <section class="panel card">
       <div class="row" style="justify-content:space-between;margin-bottom:14px">
-        <h2 style="margin:0">Players (${S.players.length})</h2>
+        <h2 style="margin:0">Players (${S.players.length}) <span class="muted small">${S.players.filter(inAuction).length} in the auction · ${S.players.filter((p) => p.role === 'mentor').length} mentors · ${S.players.filter((p) => p.gender === 'F').length} female</span></h2>
         <div class="row">
           <input class="input" id="admin-search" data-keep placeholder="Search…" value="${esc(ui.adminSearch)}" style="width:200px">
           <button class="btn gold" data-act="add-player">+ Add player</button>
@@ -868,11 +883,19 @@ function adminTeams() {
       <div class="grid-2">
         <label class="field">Event name<input class="input" name="eventName" value="${esc(st.eventName)}" required></label>
         <label class="field">Purse per team (pts)<input class="input" type="number" min="0" name="purse" value="${st.purse}" required></label>
-        <label class="field">Default base price<input class="input" type="number" min="0" name="basePrice" value="${st.basePrice}" required></label>
-        <label class="field">Bid increment<input class="input" type="number" min="1" name="increment" value="${st.increment}" required></label>
-        <label class="field">Max squad size<input class="input" type="number" min="1" name="maxSquad" value="${st.maxSquad}" required></label>
+        <label class="field">Base price<input class="input" type="number" min="0" name="basePrice" value="${st.basePrice}" required></label>
+        <label class="field">Squad size (incl. mentor, captain, retained)<input class="input" type="number" min="1" name="maxSquad" value="${st.maxSquad}" required></label>
+        <label class="field">Raise below the switch point<input class="input" type="number" min="1" name="increment" value="${st.increment}" required></label>
+        <label class="field">Switch point (pts, 0 = one raise for all)<input class="input" type="number" min="0" name="incrementFrom" value="${st.incrementFrom || 0}"></label>
+        <label class="field">Raise from the switch point up<input class="input" type="number" min="1" name="increment2" value="${st.increment2 || st.increment}"></label>
+        <label class="field">Retained player price<input class="input" type="number" min="0" name="retainPrice" value="${st.retainPrice || 0}"></label>
+        <label class="field">Min female players per team (0 = no rule)<input class="input" type="number" min="0" name="minFemale" value="${st.minFemale || 0}"></label>
+        <label class="field">Max female players per team (0 = no max)<input class="input" type="number" min="0" name="maxFemale" value="${st.maxFemale || 0}"></label>
+        <label class="field">Teams allowed above the minimum<input class="input" type="number" min="1" name="maxFemaleTeams" value="${st.maxFemaleTeams || 1}"></label>
         <label class="field">Price cap per player (0 = no cap)<input class="input" type="number" min="0" name="maxBidCap" value="${st.maxBidCap || 0}"></label>
       </div>
+      <input type="hidden" name="jumpBids" value="off">
+      <label class="check" style="margin-top:10px"><input type="checkbox" name="jumpBids" ${st.jumpBids ? 'checked' : ''}> Allow jump bids (typing a higher amount than the next raise)</label>
       <p class="muted" style="font-size:14px">A team's <b>max bid</b> keeps enough purse to fill its remaining squad slots at the default base price. All of these are enforced automatically and shown on the public <a href="#/rules">Rules</a> page.</p>
       <h2 style="margin-top:10px">House rules</h2>
       <label class="field">One rule per line. These appear on the public Rules page.
@@ -954,7 +977,11 @@ function playerModal(p) {
   openModal(`
     <h2>${p ? 'Edit player' : 'Add player'}</h2>
     <label class="field">Full name<input class="input" name="name" value="${esc(p?.name)}" required></label>
-    <label class="field">Department / designation<input class="input" name="dept" value="${esc(p?.dept)}" placeholder="e.g. Direct Taxes"></label>
+    <div class="grid-2">
+      <label class="field">Gender<select class="input" name="gender"><option value="">—</option>${Object.entries(GENDER_LABEL).map(([v, l]) => `<option value="${v}" ${p?.gender === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="field">Department / designation<input class="input" name="dept" value="${esc(p?.dept)}" placeholder="Optional"></label>
+    </div>
+    ${p?.status === 'assigned' ? '' : `<label class="check"><input type="checkbox" name="mentor" ${p?.role === 'mentor' ? 'checked' : ''}> Mentor (not auctioned, assigned to a team separately)</label>`}
     <div class="field">Plays<div class="checks">${GAMES.map((g) => `<label class="check"><input type="checkbox" name="games" value="${g}" ${games.includes(g) ? 'checked' : ''}> ${GAME_ICON[g]} ${g}</label>`).join('')}</div></div>
     <div class="grid-2">
       <label class="field">Base price<input class="input" type="number" min="0" name="basePrice" value="${p?.basePrice ?? S.settings.basePrice}"></label>
@@ -962,18 +989,33 @@ function playerModal(p) {
     </div>
     <div class="foot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn gold">${p ? 'Save' : 'Add player'}</button></div>`,
   (fd) => {
-    const data = { name: fd.get('name'), dept: fd.get('dept'), games: fd.getAll('games'), basePrice: fd.get('basePrice'), note: fd.get('note') };
+    const data = { name: fd.get('name'), dept: fd.get('dept'), gender: fd.get('gender'), games: fd.getAll('games'), basePrice: fd.get('basePrice'), note: fd.get('note') };
+    if (p?.status !== 'assigned') data.role = fd.get('mentor') === 'on' ? 'mentor' : '';
     return p
       ? run((s) => actions.updatePlayer(s, p.id, data), 'Player updated')
       : run((s) => actions.addPlayer(s, data), `${data.name} added`);
   });
 }
 
+function assignModal(p) {
+  const st = S.settings;
+  openModal(`
+    <h2>Assign ${esc(p.name)} to a team</h2>
+    <p class="muted" style="margin:0">Mentors, captains and retained players join their team directly, without bidding. They count towards the squad of ${st.maxSquad}${st.minFemale ? ' and the female-player rule' : ''}.</p>
+    <div class="grid-2">
+      <label class="field">Team<select class="input" name="team" required><option value="">Choose…</option>${S.teams.map((t) => `<option value="${t.id}" ${p.team === t.id ? 'selected' : ''}>Team ${esc(t.name)}</option>`).join('')}</select></label>
+      <label class="field">As<select class="input" name="role" id="assign-role">${Object.entries(ROLE_LABEL).map(([v, l]) => `<option value="${v}" ${(p.role || (p.status === 'assigned' ? '' : 'captain')) === v ? 'selected' : ''}>${l}${v === 'retained' ? ` (${fmt(st.retainPrice)} pts)` : ''}</option>`).join('')}</select></label>
+    </div>
+    <label class="field">Points taken from the purse (retained players only)<input class="input" type="number" min="0" name="price" value="${p.role === 'retained' && p.price ? p.price : st.retainPrice || 0}"></label>
+    <div class="foot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn gold">Assign</button></div>`,
+  (fd) => run((s) => actions.assignPlayer(s, p.id, Object.fromEntries(fd)), `${p.name} assigned to Team ${teamById(fd.get('team'))?.name || ''}`));
+}
+
 function importModal() {
   openModal(`
     <h2>Import players</h2>
-    <p class="muted" style="margin:0">One player per line: <b>Name, Department, Games, Base price</b>. Separate games with <b>;</b>. You can paste straight from Excel.</p>
-    <textarea class="input" name="text" placeholder="Arjun Rao, Direct Taxes, Cricket;Badminton, 30&#10;Meera Iyer, Audit, Chess;Carrom, 20" required></textarea>
+    <p class="muted" style="margin:0">One player per line: <b>Name, M/F (or Department), Games, Base price, Mentor, Note</b>. Only the name is required. Separate games with <b>;</b>. Write <b>Mentor</b> in the 5th column to keep someone out of the auction. You can paste straight from Excel.</p>
+    <textarea class="input" name="text" placeholder="Arjun Rao, M, Cricket;Badminton, 20&#10;Meera Iyer, F&#10;Ravi Kumar, M, , , Mentor" required></textarea>
     <div class="foot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn gold">Import</button></div>`,
   async (fd) => {
     const r = await run((s) => actions.importPlayers(s, fd.get('text')));
@@ -1051,9 +1093,9 @@ function download(name, text, type) {
 }
 function squadsCsv() {
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const lines = [['Team', 'Player', 'Department', 'Games', 'Base price', 'Sold price', 'Status'].map(q).join(',')];
-  [...S.players].sort((a, b) => (a.team || 'zz').localeCompare(b.team || 'zz')).forEach((p) =>
-    lines.push([teamById(p.team)?.name || '', p.name, p.dept, (p.games || []).join('; '), p.basePrice, p.price ?? '', statusLabel[p.status]].map(q).join(',')));
+  const lines = [['Team', 'Player', 'Gender', 'Role', 'Department', 'Games', 'Base price', 'Price', 'Status', 'Note'].map(q).join(',')];
+  [...S.players].sort((a, b) => (a.team || 'zz').localeCompare(b.team || 'zz') || ROLE_ORDER(a) - ROLE_ORDER(b)).forEach((p) =>
+    lines.push([teamById(p.team)?.name || '', p.name, GENDER_LABEL[p.gender] || '', ROLE_LABEL[p.role] || '', p.dept, (p.games || []).join('; '), inAuction(p) ? p.basePrice : '', p.price ?? '', statusText(p), p.note].map(q).join(',')));
   return lines.join('\r\n');
 }
 function pointsCsv() {
@@ -1097,11 +1139,16 @@ const handlers = {
   clear: () => run((s) => actions.clearStage(s)),
   revert: (el) => {
     const p = playerById(el.dataset.id);
+    if (p?.status === 'assigned') {
+      return confirmModal('Remove from team?', `${esc(p.name)} is removed from Team ${esc(teamById(p.team)?.name)}${p.price ? ` and ${fmt(p.price)} pts go back to the team` : ''}.${p.role === 'mentor' ? ' They stay a mentor, waiting for a team.' : ' They go back into the auction pool.'}`, 'Remove',
+        () => run((s) => actions.revert(s, el.dataset.id), 'Removed from team'));
+    }
     confirmModal('Put back into the pool?', `${esc(p?.name)} will be marked "Yet to auction"${p?.status === 'sold' ? ` and ${fmt(p.price)} pts go back to Team ${esc(teamById(p.team)?.name)}` : ''}.`, 'Put back',
       () => run((s) => actions.revert(s, el.dataset.id), 'Moved back to the pool'));
   },
   'add-player': () => playerModal(null),
   'edit-player': (el) => playerModal(playerById(el.dataset.id)),
+  'assign-player': (el) => assignModal(playerById(el.dataset.id)),
   'delete-player': (el) => {
     const p = playerById(el.dataset.id);
     confirmModal('Delete player?', `${esc(p?.name)} will be removed${p?.status === 'sold' ? ` and ${fmt(p.price)} pts refunded to Team ${esc(teamById(p.team)?.name)}` : ''}. This cannot be undone.`, 'Delete',

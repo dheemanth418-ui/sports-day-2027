@@ -85,6 +85,13 @@ A result that later matches depend on cannot be changed until those matches are 
 - Teams level on points are split by more golds, then silvers, then bronzes. If still level, the Sports Committee decides (add a bonus point to settle it).
 - When all four games are decided, the **Overall Champions** banner appears with a drum roll, fanfare and confetti.
 
+## Mentors, captains & retained players
+
+- **Mentors** are imported with the players (write `Mentor` in the 5th import column, or tick *Mentor* when adding a player). They are never auctioned and are listed separately on the Players page.
+- In **Admin → Players**, use **Assign to team** to place a mentor, captain or retained player in a team without bidding. A retained player costs 100 points (editable); a team can retain only 1.
+- **Remove from team** undoes it: a mentor goes back to waiting for a team, anyone else goes back into the auction pool.
+- Import format: `Name, M/F (or Department), Games, Base price, Mentor, Note`. Only the name is required.
+
 ## Auction pages
 
 - **Live auction**: the audience view (player, bid, leading team, SOLD stamp, purses, latest results).
@@ -92,8 +99,10 @@ A result that later matches depend on cannot be changed until those matches are 
 - **Players**: the player pool with search and filters.
 - **Rules**: bidding rules (worded from the settings and enforced by the software) and house rules.
 
-Rules the software enforces:
-- Bidding starts at the player's base price, and each raise is at least the bid increment.
+Rules the software enforces (all numbers editable in **Admin → Teams & rules**):
+- Purse 700 points per team, base price 20, squad of 14 (counting the mentor, captain and retained player).
+- Bids go up by exactly +3 until 50 points, then +5. Jump bids are blocked (can be switched on).
+- At least 4 female players per team, at most 5, and only 1 team may go above 4. A team that still needs female players cannot fill those places with male players.
 - A team cannot raise its own bid.
 - A team cannot bid more than its *max bid*, which keeps enough purse to fill its remaining squad slots at the base price.
 - A team with a full squad cannot bid.
@@ -137,5 +146,5 @@ api/*.js          Vercel serverless functions (state, login, setup)
 js/config.js      optional Firebase config (off)
 firestore.rules   optional Firestore security rules
 serve.mjs         offline server (saves to ./data)
-tests/            logic tests: node tests/fixtures.test.mjs, node tests/points.test.mjs
+tests/            logic tests: node tests/auction.test.mjs, node tests/fixtures.test.mjs, node tests/points.test.mjs
 ```

@@ -667,3 +667,7 @@ body.projector .points-table .pt-total { font-size: 36px; }
   .overall-banner { flex-direction: column; align-items: flex-start; gap: 10px; padding: 22px; }
   .grid-adj { grid-template-columns: 1fr; }
 }
+
+/* ── Mentors, captains & retained players ─────────── */
+.status.assigned { background: rgba(194, 149, 55, 0.16); color: #8a6414; }
+.role-tag { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; vertical-align: middle; background: rgba(194, 149, 55, 0.16); color: #8a6414; }
