@@ -671,3 +671,26 @@ body.projector .points-table .pt-total { font-size: 36px; }
 /* ── Mentors, captains & retained players ─────────── */
 .status.assigned { background: rgba(194, 149, 55, 0.16); color: #8a6414; }
 .role-tag { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; vertical-align: middle; background: rgba(194, 149, 55, 0.16); color: #8a6414; }
+
+/* ── Sold: the whole screen goes the buying team's colour ── */
+body.sold-wash {
+  background:
+    radial-gradient(1200px 700px at 50% 0%, color-mix(in srgb, var(--wash) 70%, #fff), transparent 70%),
+    var(--wash);
+  background-attachment: fixed;
+  transition: background 0.4s ease;
+}
+#sold-flash {
+  position: fixed; inset: 0; z-index: 65; pointer-events: none;
+  display: grid; place-items: center; text-align: center;
+  background: var(--wash); color: #fff;
+  animation: soldflash 2.6s ease forwards;
+}
+#sold-flash div { display: flex; flex-direction: column; gap: 6px; animation: stamp 0.5s cubic-bezier(.2, 1.6, .4, 1); }
+#sold-flash span { font-size: clamp(70px, 16vw, 200px); font-weight: 900; letter-spacing: 0.1em; line-height: 1; text-shadow: 0 6px 30px rgba(0, 0, 0, 0.35); }
+#sold-flash b { font-size: clamp(28px, 5vw, 60px); font-weight: 900; text-shadow: 0 3px 16px rgba(0, 0, 0, 0.35); }
+#sold-flash em { font-style: normal; font-size: clamp(18px, 2.6vw, 30px); font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.92; }
+#sold-flash.light { color: var(--ink); }
+#sold-flash.light span, #sold-flash.light b { text-shadow: 0 4px 20px rgba(255, 255, 255, 0.4); }
+@keyframes soldflash { 0% { opacity: 0; } 8% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #sold-flash { animation-duration: 1.6s; } }

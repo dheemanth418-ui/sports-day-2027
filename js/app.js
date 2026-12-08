@@ -1,16 +1,16 @@
-import { createStore } from './store.js?v=20261208c';
-import { sfx } from './sfx.js?v=20261208c';
+import { createStore } from './store.js?v=20261208d';
+import { sfx } from './sfx.js?v=20261208d';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText,
-} from './auction.js?v=20261208c';
+} from './auction.js?v=20261208d';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261208c';
+} from './fixtures.js?v=20261208d';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261208c';
+} from './points.js?v=20261208d';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -1292,6 +1292,20 @@ document.addEventListener('keydown', (e) => {
   else run((s) => shortcut()(s)).then(() => { if (k === 'n' || k === 'z') document.getElementById('pts')?.focus(); });
 });
 
+// ── Sold flash: a full-screen burst of the team's colour ──
+function soldFlash(team, player) {
+  if (!team) return;
+  document.getElementById('sold-flash')?.remove();
+  const el = document.createElement('div');
+  el.id = 'sold-flash';
+  el.style.setProperty('--wash', team.color);
+  const [r, g, b] = (team.color.match(/[0-9a-f]{2}/gi) || []).map((h) => parseInt(h, 16));
+  if (0.299 * r + 0.587 * g + 0.114 * b > 170) el.classList.add('light'); // yellow: dark text reads better
+  el.innerHTML = `<div><span>SOLD</span><b>${esc(player?.name || '')}</b><em>to Team ${esc(team.name)}</em></div>`;
+  document.body.appendChild(el);
+  el.addEventListener('animationend', () => el.remove());
+}
+
 // ── Confetti ───────────────────────────────────────
 function confetti(colors) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -1341,6 +1355,11 @@ function render() {
   }
 
   updateBidPreview();
+
+  // A player just sold: the whole screen takes the buying team's colour.
+  const soldTo = view.querySelector('.stage.sold') && S.auction.status === 'sold' ? teamById(S.auction.team) : null;
+  document.body.classList.toggle('sold-wash', !!soldTo);
+  if (soldTo) document.body.style.setProperty('--wash', soldTo.color);
 
   // on narrow screens, keep the selected section tab in view
   const activeSub = view.querySelector(".subnav a.active");
@@ -1417,6 +1436,7 @@ function onState(state) {
   }
   if (prev !== undefined && a.resultId && a.resultId !== prev && a.status === 'sold') {
     const t = teamById(a.team);
+    if (document.querySelector('.stage.sold')) soldFlash(t, playerById(a.playerId));
     setTimeout(() => confetti([t?.color || '#C29537', '#C29537', '#ffffff', '#025B6A']), 700); // on the final gavel strike
   }
   lastResult = a.resultId;
