@@ -1,22 +1,29 @@
-import { createStore } from './store.js?v=20261208f';
-import { sfx } from './sfx.js?v=20261208f';
+import { createStore } from './store.js?v=20261208g';
+import { sfx } from './sfx.js?v=20261208g';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText,
-} from './auction.js?v=20261208f';
+} from './auction.js?v=20261208g';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261208f';
+} from './fixtures.js?v=20261208g';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261208f';
+} from './points.js?v=20261208g';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
 const modalRoot = document.getElementById('modal-root');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Number(n || 0).toLocaleString('en-IN');
+// The player's own form answers: level in each sport, favourite, achievements.
+const LEVEL_MARK = { Beginner: '●○○', Intermediate: '●●○', Pro: '●●●' };
+const profileOf = (p) => store?.profiles?.[p?.id] || null;
+const levelChips = (pr, big = false) => pr?.levels
+  ? `<div class="chips levels${big ? ' big' : ''}">${Object.entries(pr.levels).map(([g, l]) => `<span class="chip lvl-${l.toLowerCase()}${pr.favourite === g ? ' fav' : ''}" title="${esc(g)}: ${esc(l)}${pr.favourite === g ? ' (favourite)' : ''}">${GAME_ICON[g] || ''} ${esc(g)} <b>${esc(l)}</b>${pr.favourite === g ? ' ⭐' : ''}</span>`).join('')}</div>`
+  : '';
+
 // Player photo if there is one, otherwise their initials.
 const avatar = (p, cls = '') => {
   const src = store?.photos?.[p?.id];
@@ -133,7 +140,8 @@ function liveView(dock = '') {
           <div>
             <h1>${esc(p.name)}</h1>
             ${p.dept ? `<div class="meta">${esc(p.dept)}</div>` : ''}
-            ${p.games?.length ? gameChips(p.games) : ''}
+            ${profileOf(p) ? levelChips(profileOf(p), true) : p.games?.length ? gameChips(p.games) : ''}
+            ${profileOf(p)?.achievements && !/^(none|nil|na|n\/a|-)\b/i.test(profileOf(p).achievements) ? `<div class="achieve">🏆 ${esc(profileOf(p).achievements)}</div>` : ''}
             <div class="base">Base price ${fmt(p.basePrice)} pts${p.note ? ` · ${esc(p.note)}` : ''}</div>
           </div>
         </div>
@@ -234,7 +242,7 @@ function playersView() {
           <span class="grow"><b>${esc(p.name)}</b><span>${esc(pMeta(p))}</span></span>
           <span class="status ${statusClass(p)}">${statusText(p)}</span>
         </div>
-        ${p.games?.length ? gameChips(p.games) : ''}
+        ${profileOf(p) ? levelChips(profileOf(p)) : p.games?.length ? gameChips(p.games) : ''}
         <div class="bottom">
           <span class="muted">${inAuction(p) ? `Base ${fmt(p.basePrice)}` : p.note ? esc(p.note) : ''}</span>
           ${p.status === 'sold' || p.status === 'assigned' ? `<span>${teamBadge(t)}${p.price ? ` <b>${fmt(p.price)}</b>` : ''}</span>` : ''}
@@ -623,9 +631,9 @@ function adminView() {
   else if (ui.adminSection === 'points') body = adminPoints();
   else if (ui.adminSection === 'data') body = adminData();
   else {
-    const tabs = [['auction', '🎙️ Auctioneer'], ['players', '👥 Players'], ['teams', '⚖️ Teams & rules']];
+    const tabs = [['auction', '🎙️ Auctioneer'], ['players', '👥 Players'], ['forms', '📨 Player forms'], ['teams', '⚖️ Teams & rules']];
     body = `<div class="tabs sub" role="tablist">${tabs.map(([id, l]) => `<button role="tab" data-ui="adminTab:${id}" class="${ui.adminTab === id ? 'active' : ''}">${l}</button>`).join('')}</div>
-      ${{ auction: adminAuction, players: adminPlayers, teams: adminTeams }[ui.adminTab]()}`;
+      ${{ auction: adminAuction, players: adminPlayers, forms: adminForms, teams: adminTeams }[ui.adminTab]()}`;
   }
   const screen = { auction: '#/auction/live', fixtures: `#/fixtures/${slug(ui.fxGame)}`, points: '#/points', data: '#/results' }[ui.adminSection];
   return `
@@ -850,6 +858,133 @@ async function placeBid(teamId) {
   const el = document.getElementById('pts');
   if (ok && el) { el.value = ''; updateBidPreview(); }
   el?.focus();
+}
+
+// ── Player forms: one private link per player, sent by Outlook ──
+let formsData = null; // { links, emails, profiles } from the server (admin only)
+let formsBusy = false;
+const formUrl = (token) => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}form.html#${token}`;
+const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || 'there';
+const MAIL_SUBJECT = 'Sports Day 2027: please fill in your player form';
+const mailBody = (p, token) => `Hi ${firstName(p.name)},\n\nSports Day 2027 is coming! Before the player auction, please fill in your player form. It takes about 2 minutes:\n\n${formUrl(token)}\n\nPlease add:\n- a clear photo of your face (it will be shown on the big screen)\n- your name\n- your level in Chess, Carrom, Badminton and Cricket (Beginner, Intermediate or Pro)\n- your favourite sport\n- your previous achievements in sports\n\nAll fields are required. This link is only for you, so please do not forward it.\n\nThank you,\nSports Day 2027 team`;
+const outlookHref = (p, token, email) => `mailto:${encodeURIComponent(email || '')}?subject=${encodeURIComponent(MAIL_SUBJECT)}&body=${encodeURIComponent(mailBody(p, token).replace(/\n/g, '\r\n'))}`;
+
+async function loadForms() {
+  if (formsBusy || !store.forms) return;
+  formsBusy = true;
+  try {
+    formsData = await store.forms();
+    const missing = S.players.filter((p) => !formsData.links[p.id]).map((p) => p.id);
+    if (missing.length) formsData = await store.forms({ ensure: missing });
+  } catch (e) { toast(e.message, 'error'); formsData = formsData || { error: e.message }; }
+  formsBusy = false;
+  render();
+}
+
+function adminForms() {
+  if (!store.forms) return '<section class="panel card"><p class="muted">Player forms need the Vercel server.</p></section>';
+  if (!formsData) { loadForms(); return '<section class="panel card"><div class="loading"><span class="spinner"></span> Loading the player forms…</div></section>'; }
+  if (formsData.error) return `<section class="panel card"><div class="notice">${esc(formsData.error)}</div><button class="btn" data-act="forms-reload">Try again</button></section>`;
+  const profiles = store.profiles || {};
+  const list = filteredPlayers(ui.adminSearch);
+  const done = S.players.filter((p) => profiles[p.id]).length;
+  const withEmail = S.players.filter((p) => formsData.emails[p.id]).length;
+  const rows = list.map((p) => {
+    const token = formsData.links[p.id];
+    const email = formsData.emails[p.id] || '';
+    const pr = profiles[p.id];
+    return `<tr>
+      <td><div class="row" style="gap:10px;flex-wrap:nowrap">${avatar(p, 'sm')}<div><b>${esc(p.name)}</b> ${roleTag(p)}${pr && pr.name !== p.name ? `<div class="muted small">Form says: ${esc(pr.name)}</div>` : ''}</div></div></td>
+      <td><input class="input sm form-email" type="email" id="fe-${p.id}" data-id="${p.id}" value="${esc(email)}" placeholder="name@mca.co.in" aria-label="E-mail for ${esc(p.name)}"></td>
+      <td>${pr ? `<span class="status sold">✓ Received</span><div class="muted small">${new Date(pr.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>` : '<span class="status available">Waiting</span>'}</td>
+      <td class="actions">
+        ${token ? `<a class="btn sm teal" href="${outlookHref(p, token, email)}" title="Opens a ready-to-send e-mail in Outlook">✉️ Outlook</a>
+        <button class="btn sm" data-act="form-copy" data-id="${p.id}">Copy link</button>` : ''}
+        ${pr ? `<button class="btn sm ghost" data-act="form-view" data-id="${p.id}">Answers</button>` : ''}
+      </td></tr>`;
+  }).join('');
+  return `
+    <section class="panel card">
+      <div class="row" style="justify-content:space-between;margin-bottom:6px">
+        <h2 style="margin:0">Player forms <span class="muted small">${done} of ${S.players.length} received · ${withEmail} e-mail addresses</span></h2>
+        <div class="row">
+          <button class="btn sm" data-act="forms-emails">📋 Paste e-mail list</button>
+          <button class="btn sm" data-act="forms-csv">⬇ Mail merge file</button>
+          <button class="btn sm ghost" data-act="forms-reload">↻ Refresh</button>
+        </div>
+      </div>
+      <p class="muted" style="margin:0 0 14px">Each player has a private link to their own form (photo, name, level in each sport, favourite sport, achievements; all required).
+        <b>✉️ Outlook</b> opens the e-mail ready to send. To send to everyone at once, download the <b>mail merge file</b> and use Word → Mailings (see the help in that button).
+        Answers and photos appear on the auction screens as soon as they are sent.</p>
+      <input class="input" id="admin-search" placeholder="Search players…" value="${esc(ui.adminSearch)}" style="margin-bottom:12px">
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Player</th><th>E-mail</th><th>Form</th><th></th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="4" class="muted">No players.</td></tr>'}</tbody>
+      </table></div>
+    </section>`;
+}
+
+function formsCsv() {
+  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [['Name', 'First name', 'Email', 'Form link', 'Status'].map(q).join(',')];
+  S.players.forEach((p) => lines.push([p.name, firstName(p.name), formsData.emails[p.id] || '', formsData.links[p.id] ? formUrl(formsData.links[p.id]) : '', store.profiles?.[p.id] ? 'Received' : 'Waiting'].map(q).join(',')));
+  return lines.join('\r\n');
+}
+
+// "Name, email" or "Name<TAB>email" per line (pasted from Excel or Outlook).
+function emailsModal() {
+  openModal(`
+    <h2>Paste e-mail addresses</h2>
+    <p class="muted" style="margin:0">One player per line: <b>Name, e-mail</b>. You can copy two columns straight from Excel. Names are matched to the players in the app; lines that do not match are listed afterwards.</p>
+    <textarea class="input" name="list" rows="10" placeholder="Ahamed Razi, ahamed.r@mca.co.in&#10;Aiswarya T R, aiswarya.t@mca.co.in"></textarea>
+    <div class="foot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn gold">Save e-mails</button></div>`,
+  async (fd) => {
+    const norm = (s) => String(s).toLowerCase().replace(/[^a-z]/g, '');
+    const byName = new Map(S.players.map((p) => [norm(p.name), p]));
+    const emails = {};
+    const unmatched = [];
+    String(fd.get('list') || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).forEach((line) => {
+      const m = line.match(/^(.*?)[\t,;]+\s*<?([^\s<>,;]+@[^\s<>,;]+)>?\s*$/) || line.match(/^(.*?)\s*<([^<>]+@[^<>]+)>\s*$/);
+      const p = m && byName.get(norm(m[1]));
+      if (p) emails[p.id] = m[2]; else unmatched.push(line);
+    });
+    if (!Object.keys(emails).length) { toast('No lines matched a player name', 'error'); return false; }
+    try { formsData = { ...formsData, ...(await store.forms({ emails })) }; } catch (e) { toast(e.message, 'error'); return false; }
+    toast(`${Object.keys(emails).length} e-mail addresses saved`);
+    if (unmatched.length) setTimeout(() => openModal(`<h2>Not matched (${unmatched.length})</h2><p class="muted" style="margin:0">These lines did not match a player name. Add their e-mails in the table instead.</p><pre class="small" style="white-space:pre-wrap">${esc(unmatched.join('\n'))}</pre><div class="foot"><button type="button" class="btn" data-close>OK</button></div>`, () => true), 50);
+    render();
+    return true;
+  });
+}
+
+function mergeHelpModal() {
+  openModal(`
+    <h2>Send to everyone with Outlook</h2>
+    <ol style="margin:0;padding-left:20px;line-height:1.7">
+      <li>Add everyone's e-mail first (📋 Paste e-mail list, or type them in the table).</li>
+      <li>Click <b>Download</b> below and save <code>sports-day-2027-player-forms.csv</code>.</li>
+      <li>In <b>Word</b>: Mailings → Start Mail Merge → <b>E-mail Messages</b>. Write the message (or paste it from the ✉️ Outlook button of any player).</li>
+      <li>Mailings → Select Recipients → Use an Existing List → choose the CSV.</li>
+      <li>Put <b>Insert Merge Field → First_name</b> after "Hi" and <b>Form_link</b> where the link goes.</li>
+      <li>Finish &amp; Merge → Send E-mail Messages → To: <b>Email</b>, Subject: <i>${esc(MAIL_SUBJECT)}</i>. Outlook sends one personal e-mail to each player.</li>
+    </ol>
+    <p class="muted small">The file contains everyone's private links: keep it to yourself and delete it after sending.</p>
+    <div class="foot"><button type="button" class="btn ghost" data-close>Close</button><button class="btn gold">⬇ Download</button></div>`,
+  () => { download('sports-day-2027-player-forms.csv', '\ufeff' + formsCsv(), 'text/csv'); return true; });
+}
+
+function answersModal(p) {
+  const pr = store.profiles?.[p.id];
+  if (!pr) return;
+  openModal(`
+    <h2>${esc(p.name)}: form answers</h2>
+    <div class="row" style="gap:16px;align-items:center">${avatar(p, 'xl')}<div><div class="muted small">Name on the form</div><b style="font-size:20px">${esc(pr.name)}</b>
+      ${pr.name !== p.name ? `<div><button type="button" class="btn sm teal" data-act="form-use-name" data-id="${p.id}" style="margin-top:8px">Use this name in the app</button></div>` : ''}</div></div>
+    ${levelChips(pr)}
+    <div><div class="muted small">Favourite sport</div><b>${GAME_ICON[pr.favourite] || ''} ${esc(pr.favourite)}</b></div>
+    <div><div class="muted small">Previous achievements</div><div style="white-space:pre-wrap">${esc(pr.achievements)}</div></div>
+    <p class="muted small" style="margin:0">Sent ${new Date(pr.at).toLocaleString('en-IN')}</p>
+    <div class="foot"><button type="button" class="btn" data-close>Close</button></div>`, () => true);
 }
 
 function adminPlayers() {
@@ -1171,6 +1306,20 @@ const handlers = {
       () => run((s) => actions.revert(s, el.dataset.id), 'Moved back to the pool'));
   },
   'add-player': () => playerModal(null),
+  'forms-reload': () => { formsData = null; render(); },
+  'forms-emails': () => emailsModal(),
+  'forms-csv': () => mergeHelpModal(),
+  'form-view': (el) => answersModal(playerById(el.dataset.id)),
+  'form-copy': async (el) => {
+    const url = formUrl(formsData?.links?.[el.dataset.id] || '');
+    try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { prompt('Copy this link:', url); }
+  },
+  'form-use-name': (el) => {
+    const pr = store.profiles?.[el.dataset.id];
+    if (!pr) return;
+    modalRoot.innerHTML = '';
+    run((s) => actions.updatePlayer(s, el.dataset.id, { name: pr.name }), `Name changed to ${pr.name}`);
+  },
   'edit-player': (el) => playerModal(playerById(el.dataset.id)),
   'assign-player': (el) => assignModal(playerById(el.dataset.id)),
   'delete-player': (el) => {
@@ -1243,6 +1392,14 @@ view.addEventListener('change', async (e) => {
   const map = { 'f-status': 'status', 'f-game': 'game', 'f-team': 'team' };
   if (map[e.target.id]) { ui[map[e.target.id]] = e.target.value; render(); }
   if (e.target.id === 'snd-on') sfx.setOn(e.target.checked);
+  if (e.target.classList.contains('form-email')) {
+    const id = e.target.dataset.id;
+    try {
+      formsData = { ...formsData, ...(await store.forms({ emails: { [id]: e.target.value.trim() } })) };
+      toast(e.target.value.trim() ? 'E-mail saved' : 'E-mail removed');
+      render();
+    } catch (err) { toast(err.message, 'error'); }
+  }
   if (e.target.id === 'restore-file' && e.target.files[0]) {
     try {
       const data = JSON.parse(await e.target.files[0].text());
@@ -1364,6 +1521,7 @@ function render() {
   view.querySelectorAll('[data-keep]').forEach((el) => { kept[el.id] = el.value; });
   const focusId = document.activeElement?.id;
   const sel = document.activeElement?.selectionStart;
+  if (document.activeElement?.classList?.contains('form-email')) kept[focusId] = document.activeElement.value; // e-mail being typed
 
   const fn = { auction: auctionView, fixtures: fixturesView, results: resultsView, points: pointsView, admin: adminView }[r] || auctionView;
   view.innerHTML = fn(sub);

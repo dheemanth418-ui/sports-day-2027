@@ -32,6 +32,45 @@ try {
   assert.equal((await call('PUT', 'photos', { set: { p3: 'data:image/svg+xml;base64,PHN2Zz4=' } }, admin)).status, 400);
   assert.equal((await call('PUT', 'photos', { set: { p3: jpeg + 'A'.repeat(200000) } }, admin)).status, 400);
   assert.equal((await call('PUT', 'photos', { set: { '../x': jpeg } }, admin)).status, 400);
+  // ── Player forms ──
+  await store.set('sd2027:state', JSON.stringify({ players: [{ id: 'p1', name: 'Asha' }, { id: 'p9', name: 'Bina' }], teams: [] }));
+  assert.equal((await call('GET', 'forms')).status, 401);
+  let f = (await call('PUT', 'forms', { ensure: ['p1', 'p9', 'ghost'], emails: { p1: 'asha@example.com' } }, admin)).json;
+  assert.deepEqual(Object.keys(f.links).sort(), ['p1', 'p9']);
+  assert.equal(f.emails.p1, 'asha@example.com');
+  const link = f.links.p9;
+  f = (await call('PUT', 'forms', { ensure: ['p9'] }, admin)).json;
+  assert.equal(f.links.p9, link, 'existing links never change');
+  assert.equal((await call('PUT', 'forms', { emails: { p9: 'not an email' } }, admin)).status, 400);
+  // e-mails and links never appear in public data
+  assert.ok(!JSON.stringify((await call('GET', 'state')).json).includes('asha@example.com'));
+  assert.ok(!JSON.stringify((await call('GET', 'photos')).json).includes(link));
+
+  assert.equal((await call('POST', 'form', { token: 'x'.repeat(24) })).status, 404);
+  const loaded = (await call('POST', 'form', { token: link })).json;
+  assert.equal(loaded.name, 'Bina');
+  assert.equal(loaded.profile, null);
+  const answers = { name: 'Bina K', levels: { Chess: 'Pro', Carrom: 'Beginner', Badminton: 'Intermediate', Cricket: 'Beginner' }, favourite: 'Chess', achievements: 'District chess runner-up' };
+  let r2 = await call('POST', 'form', { token: link, answers });
+  assert.match(r2.json.error, /photo/, 'photo is compulsory');
+  r2 = await call('POST', 'form', { token: link, answers: { ...answers, levels: { ...answers.levels, Cricket: '' } }, photo: jpeg });
+  assert.match(r2.json.error, /Cricket/);
+  r2 = await call('POST', 'form', { token: link, answers: { ...answers, achievements: ' ' }, photo: jpeg });
+  assert.match(r2.json.error, /achievements/);
+  // two players at the same moment: both answers kept
+  await call('PUT', 'forms', { ensure: ['p1'] }, admin);
+  const both = await Promise.all([
+    call('POST', 'form', { token: link, answers, photo: jpeg }),
+    call('POST', 'form', { token: f.links.p1, answers: { ...answers, name: 'Asha' }, photo: jpeg }),
+  ]);
+  both.forEach((x) => assert.equal(x.status, 200));
+  const pub = (await call('GET', 'photos')).json;
+  assert.equal(pub.profiles.p9.name, 'Bina K');
+  assert.equal(pub.profiles.p1.name, 'Asha');
+  assert.ok(pub.photos.p9 && pub.photos.p1);
+  // sending again keeps the photo already on file
+  assert.equal((await call('POST', 'form', { token: link, answers: { ...answers, favourite: 'Cricket' } })).status, 200);
+  assert.equal((await call('GET', 'photos')).json.profiles.p9.favourite, 'Cricket');
   console.log('ALL TESTS PASSED');
 } finally {
   await rm(dir, { recursive: true, force: true });

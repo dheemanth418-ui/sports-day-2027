@@ -1,0 +1,131 @@
+// A player's own form, opened from the personal link in their e-mail (form.html#<link code>).
+// Every field is required: photo, name, level in each sport, favourite sport, achievements.
+
+const main = document.getElementById('main');
+const who = document.getElementById('who');
+const token = (location.hash.slice(1) || new URLSearchParams(location.search).get('t') || '').trim();
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ICON = { Chess: '♞', Carrom: '◎', Badminton: '🏸', Cricket: '🏏' }; // same as the app
+
+async function post(body) {
+  const res = await fetch('api/form', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  let json = {};
+  try { json = await res.json(); } catch { /* empty */ }
+  return { ok: res.ok, json };
+}
+
+// Shrink the picture to a 256px square JPEG (about 20 KB), keeping the face area.
+async function photoData(file) {
+  const img = await createImageBitmap(file).catch(() => { throw new Error('That file is not a picture. Please choose a photo (JPEG or PNG).'); });
+  const side = Math.min(img.width, img.height);
+  const c = Object.assign(document.createElement('canvas'), { width: 256, height: 256 });
+  c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 3, side, side, 0, 0, 256, 256);
+  return c.toDataURL('image/jpeg', 0.82);
+}
+
+const fail = (msg) => { who.textContent = 'Form not available'; main.innerHTML = `<div class="err">${esc(msg)}</div>`; };
+
+async function start() {
+  if (!token) return fail('This link is incomplete. Please open the link from your e-mail again.');
+  let r;
+  try { r = await post({ token }); } catch { return fail('No internet connection. Please check it and open the link again.'); }
+  if (!r.ok) return fail(r.json.error || 'This form could not be opened.');
+  const { name, profile, photo, games, levels } = r.json;
+  who.textContent = profile ? `Hi ${name}, you have already sent this form. You can change your answers and send it again.` : `Hi ${name}, please fill in every field. It takes about 2 minutes.`;
+  let newPhoto = null;
+  const p = profile || {};
+  const radios = (group, values, current, cls = '') => `<div class="opts ${cls}" role="radiogroup">${values.map((v) => `
+    <label><input type="radio" name="${group}" value="${v}" ${current === v ? 'checked' : ''} required><span>${group === 'favourite' ? `${ICON[v] || ''} ` : ''}${v}</span></label>`).join('')}</div>`;
+
+  main.innerHTML = `
+    <form id="f" novalidate>
+      <div id="msg"></div>
+      <section class="card" id="sec-photo">
+        <h2>Your photo <span class="req">*</span></h2>
+        <p class="hint">A clear photo of your face. It will be shown on the big screen during the auction.</p>
+        <div class="photo">
+          <div class="pic" id="pic" ${photo ? `style="background-image:url('${photo}')"` : ''}>${photo ? '' : 'No photo yet'}</div>
+          <div>
+            <label class="btn" for="file">📷 ${photo ? 'Change photo' : 'Choose photo'}</label>
+            <input id="file" type="file" accept="image/*" hidden>
+          </div>
+        </div>
+      </section>
+      <section class="card" id="sec-name">
+        <h2><label for="name">Your name <span class="req">*</span></label></h2>
+        <p class="hint">As you would like it shown on the screen.</p>
+        <input id="name" type="text" maxlength="80" autocomplete="name" value="${esc(p.name || name)}" required>
+      </section>
+      <section class="card" id="sec-levels">
+        <h2>Your level in each sport <span class="req">*</span></h2>
+        <p class="hint">Choose one for every sport.</p>
+        ${games.map((g) => `<div class="sport" id="lvl-${g}"><b>${ICON[g] || ''} ${g}</b>${radios(`level-${g}`, levels, p.levels?.[g])}</div>`).join('')}
+      </section>
+      <section class="card" id="sec-fav">
+        <h2>Favourite sport <span class="req">*</span></h2>
+        ${radios('favourite', games, p.favourite, 'four')}
+      </section>
+      <section class="card" id="sec-ach">
+        <h2><label for="ach">Previous achievements in sports <span class="req">*</span></label></h2>
+        <p class="hint">Medals, tournaments, teams you played for. If none yet, write "None yet".</p>
+        <textarea id="ach" maxlength="600" required>${esc(p.achievements || '')}</textarea>
+      </section>
+      <button class="btn gold" id="send">${profile ? 'Send my updated form' : 'Send my form'}</button>
+    </form>`;
+
+  const form = document.getElementById('f');
+  const msg = document.getElementById('msg');
+  const pic = document.getElementById('pic');
+  document.getElementById('file').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      newPhoto = await photoData(file);
+      pic.style.backgroundImage = `url('${newPhoto}')`;
+      pic.textContent = '';
+      document.getElementById('sec-photo').classList.remove('missing');
+    } catch (err) { msg.innerHTML = `<div class="err">${esc(err.message)}</div>`; }
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    document.querySelectorAll('.missing').forEach((x) => x.classList.remove('missing'));
+    const val = (n) => form.querySelector(`input[name="${n}"]:checked`)?.value || '';
+    const answers = {
+      name: document.getElementById('name').value.trim(),
+      levels: Object.fromEntries(games.map((g) => [g, val(`level-${g}`)])),
+      favourite: val('favourite'),
+      achievements: document.getElementById('ach').value.trim(),
+    };
+    const missing = [];
+    if (!newPhoto && !photo) missing.push(['sec-photo', 'your photo']);
+    if (!answers.name) missing.push(['sec-name', 'your name']);
+    games.forEach((g) => { if (!answers.levels[g]) missing.push([`lvl-${g}`, `your level in ${g}`]); });
+    if (!answers.favourite) missing.push(['sec-fav', 'your favourite sport']);
+    if (!answers.achievements) missing.push(['sec-ach', 'your previous achievements (or "None yet")']);
+    if (missing.length) {
+      missing.forEach(([id]) => document.getElementById(id).classList.add('missing'));
+      msg.innerHTML = `<div class="err">Please add ${missing.map(([, l]) => l).join(', ')}.</div>`;
+      document.getElementById(missing[0][0]).scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    const btn = document.getElementById('send');
+    btn.disabled = true;
+    btn.textContent = 'Sending…';
+    let r2;
+    try { r2 = await post({ token, answers, photo: newPhoto }); } catch { r2 = { ok: false, json: { error: 'No internet connection. Please try again.' } }; }
+    if (!r2.ok) {
+      btn.disabled = false;
+      btn.textContent = 'Send my form';
+      msg.innerHTML = `<div class="err">${esc(r2.json.error || 'Not sent. Please try again.')}</div>`;
+      msg.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    who.textContent = `Thank you, ${answers.name}!`;
+    main.innerHTML = `<div class="card done"><div class="tick">✅</div><h2>Your form has been sent</h2>
+      <p class="hint">See you at the auction! To change anything, open the same link from your e-mail again.</p></div>`;
+    window.scrollTo(0, 0);
+  });
+}
+
+start();

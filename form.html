@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Sports Day 2027 · Player form</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --teal: #025B6A; --teal-deep: #004D59; --ink: #112424; --gold: #C29537; --gold-hi: #E0B55A;
+      --bg: #EDF3F2; --surface: #fff; --line: rgba(17, 36, 36, 0.14); --muted: #587270; --bad: #CC3B3B; --good: #1B8F52;
+      font-family: 'Urbanist', system-ui, -apple-system, 'Segoe UI', sans-serif; color-scheme: light;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-size: 16px; line-height: 1.45; }
+    header { background: linear-gradient(135deg, var(--ink), var(--teal-deep)); color: #fff; padding: 22px 16px 26px; border-bottom: 4px solid var(--gold); }
+    header .in, main { max-width: 640px; margin: 0 auto; }
+    header small { color: var(--gold-hi); font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; font-size: 12px; }
+    header h1 { margin: 4px 0 2px; font-size: 28px; font-weight: 900; line-height: 1.1; }
+    header p { margin: 0; color: rgba(255, 255, 255, 0.78); font-weight: 600; }
+    main { padding: 18px 16px 48px; }
+    .card { background: var(--surface); border-radius: 16px; padding: 20px; box-shadow: 0 1px 2px rgba(17, 36, 36, 0.06), 0 8px 24px rgba(17, 36, 36, 0.08); margin-bottom: 14px; }
+    h2 { font-size: 17px; margin: 0 0 4px; font-weight: 900; }
+    .req { color: var(--bad); }
+    .hint { color: var(--muted); font-size: 14px; margin: 0 0 12px; font-weight: 600; }
+    input[type=text], textarea { width: 100%; font: inherit; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; }
+    textarea { min-height: 110px; resize: vertical; }
+    input:focus, textarea:focus { outline: 3px solid color-mix(in srgb, var(--teal) 30%, transparent); border-color: var(--teal); }
+    .photo { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+    .photo .pic { width: 108px; height: 108px; border-radius: 50%; border: 3px solid var(--gold); background: #e2ecea center / cover no-repeat; display: grid; place-items: center; color: var(--muted); font-weight: 800; font-size: 13px; text-align: center; flex-shrink: 0; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: inherit; font-weight: 800; border: 0; border-radius: 12px; padding: 12px 18px; cursor: pointer; background: #e2ecea; color: var(--ink); }
+    .btn.gold { background: linear-gradient(135deg, var(--gold-hi), var(--gold)); color: var(--ink); font-size: 18px; width: 100%; padding: 16px; }
+    .btn:disabled { opacity: 0.6; cursor: wait; }
+    .sport { padding: 12px 0; border-top: 1px solid var(--line); }
+    .sport:first-of-type { border-top: 0; padding-top: 0; }
+    .sport b { display: block; margin-bottom: 8px; }
+    .opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .opts.four { grid-template-columns: repeat(2, 1fr); }
+    .opts label { position: relative; }
+    .opts input { position: absolute; opacity: 0; inset: 0; }
+    .opts span { display: block; text-align: center; padding: 11px 6px; border: 1.5px solid var(--line); border-radius: 12px; font-weight: 700; font-size: 15px; cursor: pointer; background: #fff; }
+    .opts input:checked + span { background: var(--teal); color: #fff; border-color: var(--teal); }
+    .opts input:focus-visible + span { outline: 3px solid var(--gold); }
+    .err { background: #fdeaea; color: #8a1f1f; border: 1px solid #f3b9b9; border-radius: 12px; padding: 12px 14px; font-weight: 700; margin-bottom: 14px; }
+    .done { text-align: center; padding: 34px 20px; }
+    .done .tick { font-size: 54px; }
+    .done h2 { font-size: 24px; margin: 6px 0; }
+    .loading { text-align: center; color: var(--muted); font-weight: 700; padding: 40px 0; }
+    .missing { outline: 2px solid var(--bad); outline-offset: 4px; border-radius: 12px; }
+  </style>
+</head>
+<body>
+  <header><div class="in">
+    <small>Manohar Chowdhry &amp; Associates</small>
+    <h1>Sports Day 2027 · Player form</h1>
+    <p id="who">Loading your form…</p>
+  </div></header>
+  <main id="main"><div class="loading">Loading…</div></main>
+  <script type="module" src="js/form.js?v=20261208g"></script>
+</body>
+</html>

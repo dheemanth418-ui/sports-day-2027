@@ -21,7 +21,7 @@ const readBody = (req) => new Promise((resolve, reject) => {
 
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
-  const api = url.pathname.match(/^\/api\/(state|login|setup|photos)$/);
+  const api = url.pathname.match(/^\/api\/(state|login|setup|photos|forms|form)$/);
   if (api) {
     try {
       const body = ['PUT', 'POST'].includes(req.method) ? await readBody(req) : {};

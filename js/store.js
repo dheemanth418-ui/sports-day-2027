@@ -3,8 +3,8 @@
 // LocalStore  → this browser only (tabs on the same computer stay in sync)
 // FirebaseStore → Firestore real-time document, shared with every viewer
 
-import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261208f';
-import { defaultState } from './auction.js?v=20261208f';
+import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261208g';
+import { defaultState } from './auction.js?v=20261208g';
 
 const KEY = 'sd2027_state';
 const PW_KEY = 'sd2027_admin_hash';
@@ -37,6 +37,7 @@ async function sha256(text) {
 
 class Emitter {
   photos = {}; // playerId → image data URL
+  profiles = {}; // playerId → the player's own form answers
   subs = new Set();
   authSubs = new Set();
   subscribe(fn) { this.subs.add(fn); fn(this.state); return () => this.subs.delete(fn); }
@@ -210,10 +211,10 @@ class ServerStore extends Emitter {
   // Photos live apart from the state: fetched once, and again only when they change.
   async loadPhotos(rev = 0, notify = false) {
     this.photosRev = rev || 0;
-    if (!rev) { this.photos = {}; if (notify) this.emit(); return; }
+    if (!rev) { this.photos = {}; this.profiles = {}; if (notify) this.emit(); return; }
     try {
       const r = await api('photos', { timeout: 15000 });
-      if (r.ok) { this.photos = r.json.photos || {}; this.photosRev = r.json.rev || rev; } else this.photosRev = -1;
+      if (r.ok) { this.photos = r.json.photos || {}; this.profiles = r.json.profiles || {}; this.photosRev = r.json.rev || rev; } else this.photosRev = -1;
     } catch { this.photosRev = -1; } // try again on the next poll
     if (notify) this.emit();
   }
@@ -227,6 +228,18 @@ class ServerStore extends Emitter {
     Object.entries(set).forEach(([id, url]) => { if (url) this.photos[id] = url; else delete this.photos[id]; });
     this.photosRev = r.json.rev;
     this.emit();
+  }
+
+  // Player form links and e-mails (admin only).
+  async forms(body) {
+    const r = await api('forms', {
+      method: body ? 'PUT' : 'GET', timeout: 15000,
+      headers: { 'x-admin-token': this.token || '' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    }).catch(() => ({ ok: false, status: 0, json: {} }));
+    if (!r.ok) throw new Error(r.status === 0 ? 'No internet connection' : r.json.error || 'Could not load the player forms');
+    this.profiles = r.json.profiles || this.profiles;
+    return r.json;
   }
 
   needsSetup() { return !!this.needs; }

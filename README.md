@@ -96,6 +96,14 @@ A result that later matches depend on cannot be changed until those matches are 
 
 In **Admin → Players → Edit**, choose a photo. It is cropped to a square, shrunk to about 20 KB and stored in the database (not in this repository). Screens without a photo show the player's initials.
 
+## Player forms (sent by Outlook)
+
+**Admin → Auction → 📨 Player forms** gives every player a private link to their own form: photo, name, level in Chess, Carrom, Badminton and Cricket (Beginner / Intermediate / Pro), favourite sport and previous achievements. Every field is required.
+
+- Add e-mail addresses with **📋 Paste e-mail list** (two columns copied from Excel: Name, e-mail) or type them in the table. E-mails and links are admin-only; they are never part of the public data.
+- **✉️ Outlook** opens a ready-to-send e-mail for one player. **⬇ Mail merge file** downloads a CSV for Word → Mailings → E-mail Messages, which sends one personal e-mail per player through Outlook.
+- Answers and photos appear on the auction screens as soon as a player sends the form. **Answers** shows them; if the player wrote their name differently, **Use this name in the app** updates it.
+
 ## Auction pages
 
 - **Live auction**: the audience view (player, bid, leading team, SOLD stamp, purses, latest results).
@@ -150,5 +158,5 @@ api/*.js          Vercel serverless functions (state, login, setup)
 js/config.js      optional Firebase config (off)
 firestore.rules   optional Firestore security rules
 serve.mjs         offline server (saves to ./data)
-tests/            logic tests: node tests/auction.test.mjs, node tests/photos.test.mjs, node tests/fixtures.test.mjs, node tests/points.test.mjs
+tests/            logic tests: node tests/auction.test.mjs, node tests/photos.test.mjs (photos + player forms), node tests/fixtures.test.mjs, node tests/points.test.mjs
 ```

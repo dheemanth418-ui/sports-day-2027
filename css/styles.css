@@ -706,3 +706,12 @@ body.sold-wash .view .card { transition: background 0.4s ease; }
 #sold-flash.light span, #sold-flash.light b { text-shadow: 0 4px 20px rgba(255, 255, 255, 0.4); }
 @keyframes soldflash { 0% { opacity: 0; } 8% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #sold-flash { animation-duration: 1.6s; } }
+
+/* ── Player form answers ── */
+.chips.levels .chip b { font-weight: 800; margin-left: 2px; }
+.chips.levels .chip.lvl-pro { background: color-mix(in srgb, var(--gold) 24%, var(--surface)); border-color: var(--gold); }
+.chips.levels .chip.lvl-intermediate { background: color-mix(in srgb, var(--teal) 12%, var(--surface)); }
+.chips.levels .chip.fav { box-shadow: 0 0 0 2px var(--gold-hi); }
+.chips.levels.big .chip { font-size: 15px; padding: 6px 12px; }
+.achieve { margin-top: 10px; font-weight: 700; color: var(--text); max-width: 60ch; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.input.sm { padding: 6px 10px; font-size: 14px; min-width: 200px; }
