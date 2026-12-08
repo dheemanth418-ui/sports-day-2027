@@ -27,7 +27,8 @@ const teamBadge = (t) => (t ? `<span class="team-badge" style="${teamVars(t)}">$
 const gameChips = (games = []) => games.length
   ? `<div class="chips">${games.map((g) => `<span class="chip">${GAME_ICON[g] || ''} ${esc(g)}</span>`).join('')}</div>`
   : '<span class="muted">No games selected</span>';
-const pMeta = (p) => [p.dept, GENDER_LABEL[p.gender]].filter(Boolean).join(' · ');
+// Gender is kept only for the female-player rules; it is not shown next to names.
+const pMeta = (p) => p.dept || '';
 const roleTag = (p) => (p.role ? `<span class="role-tag">${ROLE_LABEL[p.role]}</span>` : '');
 const statusText = (p) => (p.status === 'assigned' ? ROLE_LABEL[p.role] || 'In team'
   : p.role === 'mentor' ? 'Mentor · team TBA' : statusLabel[p.status]);
@@ -124,7 +125,7 @@ function liveView(dock = '') {
           <div class="avatar xl">${esc(initials(p.name))}</div>
           <div>
             <h1>${esc(p.name)}</h1>
-            <div class="meta">${esc(pMeta(p) || '—')}</div>
+            ${p.dept ? `<div class="meta">${esc(p.dept)}</div>` : ''}
             ${p.games?.length ? gameChips(p.games) : ''}
             <div class="base">Base price ${fmt(p.basePrice)} pts${p.note ? ` · ${esc(p.note)}` : ''}</div>
           </div>
@@ -223,7 +224,7 @@ function playersView() {
       <article class="pcard card">
         <div class="top">
           <span class="avatar">${esc(initials(p.name))}</span>
-          <span class="grow"><b>${esc(p.name)}</b><span>${esc(pMeta(p) || '—')}</span></span>
+          <span class="grow"><b>${esc(p.name)}</b><span>${esc(pMeta(p))}</span></span>
           <span class="status ${statusClass(p)}">${statusText(p)}</span>
         </div>
         ${p.games?.length ? gameChips(p.games) : ''}
@@ -762,7 +763,7 @@ function auctioneerDock() {
   const leader = a.team ? teamById(a.team) : null;
   const pool = S.players.filter((x) => inAuction(x) && x.status === 'available');
   const unsold = S.players.filter((x) => inAuction(x) && x.status === 'unsold');
-  const option = (x) => `<option value="${x.id}">${esc(x.name)}${x.gender ? ` (${x.gender})` : ''} · base ${x.basePrice}</option>`;
+  const option = (x) => `<option value="${x.id}">${esc(x.name)} · base ${x.basePrice}</option>`;
 
   const log = S.log.slice(0, 40).map((l) => {
     const pl = playerById(l.playerId);
