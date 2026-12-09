@@ -999,9 +999,10 @@ let formsBusy = false;
 const formUrl = (token) => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}form.html#${token}`;
 const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || 'there';
 const MAIL_SUBJECT = 'Sports Day 2027: please fill in your player form';
-const mailBody = (p, token) => `Hi ${firstName(p.name)},\n\nSports Day 2027 is coming! Before the player auction, please fill in your player form. It takes about 2 minutes:\n\n${formUrl(token)}\n\nPlease add:\n- a clear photo of your face (it will be shown on the big screen)\n- your name\n- the name and number for your jersey\n- your level in Chess, Carrom, Badminton and Cricket (Beginner, Intermediate or Pro)\n- your favourite sport\n- your previous achievements in sports\n\nAll fields are required. This link is only for you, so please do not forward it.\n\nThank you,\nSports Day 2027 team`;
+const mailBody = (p, token) => `Hi ${firstName(p.name)},\n\nSports Day 2027 is coming! Before the player auction, please fill in your player form. It takes about 2 minutes:\n\n${formUrl(token)}\n\nTo open it, enter your date of birth (DD-MM-YYYY) as the password. Then please add:\n- a clear photo of your face (it will be shown on the big screen)\n- your name\n- the name and number for your jersey\n- your level in Chess, Carrom, Badminton and Cricket (Beginner, Intermediate or Pro)\n- your favourite sport\n- your previous achievements in sports\n\nAll fields are required. This link is only for you, so please do not forward it.\n\nThank you,\nSports Day 2027 team`;
 const commonFormUrl = () => formUrl('').slice(0, -1);
-const commonMessage = () => `Hi everyone,\n\nSports Day 2027 is coming! Before the player auction, please fill in your player form. It takes about 2 minutes:\n\n${commonFormUrl()}\n\nFind your name, then add:\n- a clear photo of your face (it will be shown on the big screen)\n- your name\n- the name and number for your jersey\n- your level in Chess, Carrom, Badminton and Cricket (Beginner, Intermediate or Pro)\n- your favourite sport\n- your previous achievements in sports\n\nAll fields are required.\n\nThank you,\nSports Day 2027 team`;
+const dobText = (iso) => (iso ? iso.split('-').reverse().join('-') : ''); // 'YYYY-MM-DD' → 'DD-MM-YYYY'
+const commonMessage = () => `Hi everyone,\n\nSports Day 2027 is coming! Before the player auction, please fill in your player form. It takes about 2 minutes:\n\n${commonFormUrl()}\n\nFind your name and enter your date of birth (DD-MM-YYYY) as the password, then add:\n- a clear photo of your face (it will be shown on the big screen)\n- your name\n- the name and number for your jersey\n- your level in Chess, Carrom, Badminton and Cricket (Beginner, Intermediate or Pro)\n- your favourite sport\n- your previous achievements in sports\n\nAll fields are required.\n\nThank you,\nSports Day 2027 team`;
 const outlookHref = (p, token, email) => `mailto:${encodeURIComponent(email || '')}?subject=${encodeURIComponent(MAIL_SUBJECT)}&body=${encodeURIComponent(mailBody(p, token).replace(/\n/g, '\r\n'))}`;
 
 async function loadForms() {
@@ -1024,12 +1025,15 @@ function adminForms() {
   const list = filteredPlayers(ui.adminSearch);
   const done = S.players.filter((p) => profiles[p.id]).length;
   const withEmail = S.players.filter((p) => formsData.emails[p.id]).length;
+  const dobs = formsData.dobs || {};
+  const withDob = S.players.filter((p) => dobs[p.id]).length;
   const rows = list.map((p) => {
     const token = formsData.links[p.id];
     const email = formsData.emails[p.id] || '';
     const pr = profiles[p.id];
     return `<tr>
       <td><div class="row" style="gap:10px;flex-wrap:nowrap">${avatar(p, 'sm')}<div><b>${esc(p.name)}</b> ${roleTag(p)}${pr && pr.name !== p.name ? `<div class="muted small">Form says: ${esc(pr.name)}</div>` : ''}</div></div></td>
+      <td><input class="input sm form-dob" type="text" inputmode="numeric" maxlength="10" id="fd-${p.id}" data-id="${p.id}" value="${esc(dobText(dobs[p.id]))}" placeholder="DD-MM-YYYY" aria-label="Date of birth for ${esc(p.name)}" style="min-width:118px"></td>
       <td><input class="input sm form-email" type="email" id="fe-${p.id}" data-id="${p.id}" value="${esc(email)}" placeholder="name@mca.co.in" aria-label="E-mail for ${esc(p.name)}"></td>
       <td>${pr ? `<span class="status sold">✓ Received</span><div class="muted small">${new Date(pr.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>` : '<span class="status available">Waiting</span>'}</td>
       <td class="actions">
@@ -1041,17 +1045,20 @@ function adminForms() {
   return `
     <section class="panel card">
       <div class="row" style="justify-content:space-between;margin-bottom:6px">
-        <h2 style="margin:0">Player forms <span class="muted small">${done} of ${S.players.length} received · ${withEmail} e-mail addresses</span></h2>
+        <h2 style="margin:0">Player forms <span class="muted small">${done} of ${S.players.length} received · ${withDob} date${withDob === 1 ? '' : 's'} of birth ·${withEmail} e-mail addresses</span></h2>
         <div class="row">
+          <button class="btn sm" data-act="forms-dobs">🎂 Paste DOB list</button>
           <button class="btn sm" data-act="forms-emails">📋 Paste e-mail list</button>
           <button class="btn sm" data-act="forms-csv">⬇ Mail merge file</button>
           <button class="btn sm ghost" data-act="forms-reload">↻ Refresh</button>
+          ${done ? '<button class="btn sm ghost" data-act="forms-clear">🗑 Clear all answers</button>' : ''}
         </div>
       </div>
+      ${withDob < S.players.length ? `<div class="notice" style="margin-bottom:12px">🔒 Each player's <b>date of birth is the password</b> for their form. ${S.players.length - withDob} player${S.players.length - withDob === 1 ? ' has' : 's have'} no date of birth yet, so they cannot open their form. Type it in the table or use <b>🎂 Paste DOB list</b>.</div>` : ''}
       <div class="common-link">
         <div><b>🔗 One link for everyone</b>
-          <div class="muted small">Send this single link to all players (WhatsApp, Teams, e-mail). No e-mail addresses needed: each player just picks their name.
-          Once a form is sent, only that player's own phone or laptop (or you, here) can change it.</div>
+          <div class="muted small">Send this single link to all players (WhatsApp, Teams, e-mail). Each player picks their name and types their date of birth (DD-MM-YYYY) as the password.
+          They can open the form again the same way to change their answers. After 5 wrong dates the form is locked for 15 minutes.</div>
           <code>${esc(commonFormUrl())}</code></div>
         <div class="row">
           <button class="btn sm gold" data-act="form-copy-common">📋 Copy link</button>
@@ -1064,8 +1071,8 @@ function adminForms() {
         Answers and photos appear on the auction screens as soon as they are sent.</p>
       <input class="input" id="admin-search" placeholder="Search players…" value="${esc(ui.adminSearch)}" style="margin-bottom:12px">
       <div class="table-wrap"><table class="table">
-        <thead><tr><th>Player</th><th>E-mail</th><th>Form</th><th></th></tr></thead>
-        <tbody>${rows || '<tr><td colspan="4" class="muted">No players.</td></tr>'}</tbody>
+        <thead><tr><th>Player</th><th>Date of birth</th><th>E-mail</th><th>Form</th><th></th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="5" class="muted">No players.</td></tr>'}</tbody>
       </table></div>
     </section>`;
 }
@@ -1075,6 +1082,32 @@ function formsCsv() {
   const lines = [['Name', 'First name', 'Email', 'Form link', 'Status'].map(q).join(',')];
   S.players.forEach((p) => lines.push([p.name, firstName(p.name), formsData.emails[p.id] || '', formsData.links[p.id] ? formUrl(formsData.links[p.id]) : '', store.profiles?.[p.id] ? 'Received' : 'Waiting'].map(q).join(',')));
   return lines.join('\r\n');
+}
+
+// "Name, DD-MM-YYYY" or "Name<TAB>DD-MM-YYYY" per line (two columns pasted from Excel).
+function dobsModal() {
+  openModal(`
+    <h2>Paste dates of birth</h2>
+    <p class="muted" style="margin:0">One player per line: <b>Name, date of birth</b> (DD-MM-YYYY). You can copy two columns straight from Excel. The date of birth is the player's password for their form. Lines that do not match a player are listed afterwards.</p>
+    <textarea class="input" name="list" rows="10" placeholder="Ahamed Razi, 14-03-1998&#10;Aiswarya T R, 02-11-2000"></textarea>
+    <div class="foot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn gold">Save dates of birth</button></div>`,
+  async (fd) => {
+    const norm = (s) => String(s).toLowerCase().replace(/[^a-z]/g, '');
+    const byName = new Map(S.players.map((p) => [norm(p.name), p]));
+    const dobs = {};
+    const unmatched = [];
+    String(fd.get('list') || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).forEach((line) => {
+      const m = line.match(/^(.*?)[\t,;]+\s*(\d{1,2}[-/. ]\d{1,2}[-/. ]\d{4}|\d{4}-\d{1,2}-\d{1,2}|\d{8})\s*$/);
+      const p = m && byName.get(norm(m[1]));
+      if (p) dobs[p.id] = m[2]; else unmatched.push(line);
+    });
+    if (!Object.keys(dobs).length) { toast('No lines matched a player name and date', 'error'); return false; }
+    try { formsData = { ...formsData, ...(await store.forms({ dobs })) }; } catch (e) { toast(e.message, 'error'); return false; }
+    toast(`${Object.keys(dobs).length} dates of birth saved`);
+    if (unmatched.length) setTimeout(() => openModal(`<h2>Not matched (${unmatched.length})</h2><p class="muted" style="margin:0">These lines did not match a player name, or the date was not DD-MM-YYYY. Add them in the table instead.</p><pre class="small" style="white-space:pre-wrap">${esc(unmatched.join('\n'))}</pre><div class="foot"><button type="button" class="btn" data-close>OK</button></div>`, () => true), 50);
+    render();
+    return true;
+  });
 }
 
 // "Name, email" or "Name<TAB>email" per line (pasted from Excel or Outlook).
@@ -1514,6 +1547,18 @@ const handlers = {
   'add-player': () => playerModal(null),
   'forms-reload': () => { formsData = null; render(); },
   'forms-emails': () => emailsModal(),
+  'forms-dobs': () => dobsModal(),
+  'forms-clear': () => {
+    const n = Object.keys(store.profiles || {}).length;
+    confirmModal('Clear all form answers?', `The ${n} form${n === 1 ? '' : 's'} sent so far are deleted: the answers, the photos sent with them and any e-mails typed on the form. Dates of birth, e-mail addresses and links stay. This cannot be undone.`, 'Clear answers', async () => {
+      try {
+        formsData = { ...formsData, ...(await store.forms({ clearAnswers: true })) };
+        await store.loadPhotos?.(-1, true);
+        toast('All form answers cleared');
+      } catch (e) { toast(e.message, 'error'); }
+      render();
+    });
+  },
   'forms-csv': () => mergeHelpModal(),
   'form-view': (el) => answersModal(playerById(el.dataset.id)),
   'form-copy-common': async () => {
@@ -1618,6 +1663,15 @@ view.addEventListener('change', async (e) => {
   if (e.target.id === 'music-on') sfx.setMusic(e.target.checked);
   if (e.target.id === 'voice-name') { sfx.setVoiceName(e.target.value); sfx.sayPreview('Team Blue, 30 points!'); }
   if (e.target.id === 'voice-rate') sfx.sayPreview('Team Red come in at 45! Going once...');
+  if (e.target.classList.contains('form-dob')) {
+    const id = e.target.dataset.id;
+    const v = e.target.value.trim();
+    try {
+      formsData = { ...formsData, ...(await store.forms({ dobs: { [id]: v } })) };
+      toast(v ? 'Date of birth saved' : 'Date of birth removed');
+      render();
+    } catch (err) { toast(err.message, 'error'); e.target.value = dobText(formsData?.dobs?.[id]); }
+  }
   if (e.target.classList.contains('form-email')) {
     const id = e.target.dataset.id;
     try {
