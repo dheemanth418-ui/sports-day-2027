@@ -1,16 +1,16 @@
-import { createStore } from './store.js?v=20261208h';
-import { sfx } from './sfx.js?v=20261208h';
+import { createStore } from './store.js?v=20261209a';
+import { sfx } from './sfx.js?v=20261209a';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText,
-} from './auction.js?v=20261208h';
+} from './auction.js?v=20261209a';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261208h';
+} from './fixtures.js?v=20261209a';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261208h';
+} from './points.js?v=20261209a';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -66,13 +66,41 @@ const matchById = (id) => (S.matches || []).find((m) => m.id === id);
 // Routes: #/<section>/<sub>, e.g. #/auction/teams, #/fixtures/cricket.
 // The old one-level links (#/live, #/teams…) still work.
 const LEGACY = { live: 'auction/live', teams: 'auction/teams', players: 'auction/players', rules: 'auction/rules' };
+const SECTIONS = ['home', 'auction', 'sports', 'fixtures', 'results', 'points', 'admin'];
 function where() {
   let h = location.hash.replace(/^#\/?/, '').split('?')[0];
   h = LEGACY[h] || h;
-  const [section = 'auction', sub = ''] = h.split('/');
-  return ['auction', 'fixtures', 'results', 'points', 'admin'].includes(section) ? { section, sub } : { section: 'auction', sub: '' };
+  const [section = 'home', sub = ''] = h.split('/');
+  return SECTIONS.includes(section) ? { section, sub } : { section: 'home', sub: '' };
 }
 const route = () => where().section;
+
+// The site has two areas: Auction, and Sports (fixtures, results, points).
+// The top menu shows only the pages of the area you are in.
+const AREA_OF = { home: 'home', auction: 'auction', sports: 'sports', fixtures: 'sports', results: 'sports', points: 'sports', admin: 'admin' };
+const AREA_NAV = {
+  auction: [['auction/live', '🔨 Live auction'], ['auction/teams', '🛡️ Teams'], ['auction/players', '👥 Players'], ['auction/rules', '📋 Rules']],
+  sports: [['sports', '🏟️ Overview'], ['fixtures', '📅 Fixtures'], ['results', '🏆 Results'], ['points', '🏅 Points']],
+};
+const AREA_LABEL = { auction: '🔨 Auction', sports: '🏅 Sports' };
+function renderNav(r, sub) {
+  const area = AREA_OF[r] || 'home';
+  const here = area === 'auction' ? `auction/${AUCTION_TABS.some(([id]) => id === sub) ? sub : 'live'}` : r;
+  const links = (AREA_NAV[area] || []).map(([href, label]) =>
+    `<a href="#/${href}" class="${href === here ? 'active' : ''}"${href === here ? ' aria-current="page"' : ''}>${label}</a>`).join('');
+  document.getElementById('nav').innerHTML = `
+    ${area === 'home' ? '' : '<a href="#/" class="nav-home" title="Back to the home screen">🏠<span> Home</span></a>'}
+    ${links}
+    <a href="#/admin" class="nav-admin ${area === 'admin' ? 'active' : ''}" data-area="${area}">Admin</a>`;
+  const tag = document.getElementById('area');
+  tag.hidden = !AREA_LABEL[area];
+  tag.textContent = AREA_LABEL[area] || '';
+  tag.href = area === 'sports' ? '#/sports' : '#/auction/live';
+  document.body.dataset.area = area;
+  const on = document.querySelector('#nav a.active'); // on phones the menu scrolls: keep this page's link in view
+  if (on) on.parentElement.scrollLeft = on.offsetLeft - 60;
+  document.title = `${{ auction: 'Auction · ', sports: 'Sports · ', admin: 'Admin · ' }[area] || ''}Sports Day 2027 · Manohar Chowdhry & Associates`;
+}
 
 function subnav(base, items, active) {
   return `<nav class="subnav" aria-label="Section">${items.map(([id, label]) =>
@@ -316,8 +344,109 @@ function rulesView() {
 const AUCTION_TABS = [['live', '🔨 Live auction'], ['teams', '🛡️ Teams'], ['players', '👥 Players'], ['rules', '📋 Rules']];
 function auctionView(sub) {
   const tab = AUCTION_TABS.some(([id]) => id === sub) ? sub : 'live';
-  const body = { live: () => liveView(), teams: teamsView, players: playersView, rules: rulesView }[tab]();
-  return subnav('auction', AUCTION_TABS, tab) + body;
+  return { live: () => liveView(), teams: teamsView, players: playersView, rules: rulesView }[tab]();
+}
+
+// ── Home: two doors, Auction and Sports ─────────────
+function homeView() {
+  const a = S.auction;
+  const pool = S.players.filter(inAuction);
+  const sold = pool.filter((x) => x.status === 'sold').length;
+  const onBlock = a.status === 'live' || a.status === 'sold' ? playerById(a.playerId) : null;
+  const ms = matchesFor(S);
+  const liveMatches = ms.filter((m) => m.status === 'live');
+  const played = ms.filter((m) => m.status === 'done').length;
+  const st = overallStatus(S);
+  const champ = st.champion && teamById(st.champion);
+  const leader = !champ && st.started ? teamById(st.table[0]?.id) : null;
+
+  const auctionStatus = a.status === 'live' && onBlock
+    ? `<span class="door-live"><span class="pulse"></span> Live now: ${esc(onBlock.name)}</span>`
+    : pool.length && sold === pool.length ? '✓ Every player has a team'
+      : sold ? `${sold} of ${pool.length} players sold`
+        : `${pool.length} player${pool.length === 1 ? '' : 's'} · opens soon`;
+  const sportsStatus = champ ? `🏆 Overall Champions: Team ${esc(champ.name)}`
+    : liveMatches.length ? `<span class="door-live"><span class="pulse"></span> ${liveMatches.length} match${liveMatches.length === 1 ? '' : 'es'} live now</span>`
+      : leader ? `Leading: Team ${esc(leader.name)} · ${fmtPts(st.table[0].total)} pts`
+        : ms.length ? `${played} of ${ms.length} matches played` : 'Fixtures coming soon';
+
+  return `
+    <section class="home">
+      <div class="home-hero">
+        <div class="kicker">Manohar Chowdhry &amp; Associates</div>
+        <h1>${esc(S.settings.eventName || 'Sports Day 2027')}</h1>
+        <p>Four teams. Four games. One overall champion. Where would you like to go?</p>
+        <div class="home-teams">${S.teams.map((t) => `<span class="team-badge" style="${teamVars(t)}">${esc(t.name)}</span>`).join('')}</div>
+      </div>
+      <div class="doors">
+        <a class="door door-auction card" href="#/auction/live">
+          <span class="door-icon" aria-hidden="true">🔨</span>
+          <span class="door-title">Auction</span>
+          <span class="door-desc">Watch the players go under the hammer, see every team's squad and purse.</span>
+          <span class="door-pages">Live auction · Teams · Players · Rules</span>
+          <span class="door-status">${auctionStatus}</span>
+          <span class="door-go">Enter the Auction <b aria-hidden="true">→</b></span>
+        </a>
+        <a class="door door-sports card" href="#/sports">
+          <span class="door-icon" aria-hidden="true">🏅</span>
+          <span class="door-title">Sports</span>
+          <span class="door-desc">Match schedule, live scores, results and the race for Overall Champions.</span>
+          <span class="door-pages">${GAMES.map((g) => `${GAME_ICON[g]} ${g}`).join(' · ')}</span>
+          <span class="door-status">${sportsStatus}</span>
+          <span class="door-go">Enter Sports <b aria-hidden="true">→</b></span>
+        </a>
+      </div>
+    </section>`;
+}
+
+// ── Sports overview: what's on, each game, the points race ──
+function sportsView() {
+  const ms = matchesFor(S).slice().sort(byTime);
+  const live = ms.filter((m) => m.status === 'live');
+  const next = ms.filter((m) => m.status === 'scheduled').slice(0, 4);
+  const st = overallStatus(S);
+  const games = GAMES.map((g) => {
+    const o = gameOutcome(S, g);
+    const champ = o.gold && teamById(o.gold);
+    const pct = o.total ? Math.round((o.played / o.total) * 100) : 0;
+    return `
+      <div class="game-card card ${champ ? 'won' : ''}" style="${champ ? teamVars(champ) : ''}">
+        <div class="gc-top"><span class="gc-icon">${GAME_ICON[g]}</span><b>${g}</b></div>
+        ${champ ? `<div class="gc-champ">🥇 Team ${esc(champ.name)}</div><div class="muted small">Champions</div>`
+          : o.total ? `<div class="gc-progress"><i style="width:${pct}%"></i></div><div class="muted small">${o.played} of ${o.total} matches played</div>`
+            : '<div class="muted small">Fixtures coming soon</div>'}
+        <div class="gc-links"><a class="btn sm ghost" href="#/fixtures/${slug(g)}">📅 Fixtures</a><a class="btn sm ghost" href="#/results/${slug(g)}">🏆 Results</a></div>
+      </div>`;
+  }).join('');
+  return `
+    <div class="page-head">
+      <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>Sports</h1></div>
+      <span class="muted">${ms.length ? `${ms.filter((m) => m.status === 'done').length} of ${ms.length} matches played` : 'The fixtures will be published soon'}</span>
+    </div>
+    ${overallBanner(st)}
+    ${live.length ? `<section class="live-now"><h2 class="section-title"><span class="pulse"></span> Live now</h2><div class="match-list">${live.map((m) => matchCard(m)).join('')}</div></section>` : ''}
+    <div class="game-grid">${games}</div>
+    <div class="sports-split">
+      <section class="panel card">
+        <h2>⏭️ Coming up</h2>
+        ${next.length ? `<ul class="next-list">${next.map((m) => {
+          const side = (s) => { const id = sideTeam(S, m, s); const t = id && teamById(id); return t ? teamBadge(t) : `<span class="muted">${esc(sourceLabel(S, m[`${s}From`]))}</span>`; };
+          return `<li><span class="nx-game">${GAME_ICON[m.game]} ${esc(m.game)} <small>${esc(matchTitle(m))}</small></span>
+            <span class="nx-teams">${side('a')}<span class="vs">vs</span>${side('b')}</span>
+            <span class="nx-when muted small">${m.date ? esc(fmtDate(m.date)) : 'Date to be announced'}${m.time ? ` · ${fmtTime(m.time)}` : ''}${m.venue ? ` · 📍 ${esc(m.venue)}` : ''}</span></li>`;
+        }).join('')}</ul>
+          <p class="small" style="margin-bottom:0"><a class="btn sm teal" href="#/fixtures">All fixtures →</a></p>`
+          : `<p class="muted" style="margin:0">${ms.length ? 'No more matches to play.' : 'The match schedule will appear here.'}</p>`}
+      </section>
+      <section class="panel card">
+        <h2>🏅 Overall Champions race</h2>
+        <ol class="race">${st.table.map((r) => {
+          const t = teamById(r.id);
+          return `<li style="${teamVars(t)}"><span class="race-rank">${st.champion === r.id ? '🏆' : st.started ? r.rank : '–'}</span><span class="swatch"></span><b>${esc(t.name)}</b><span class="race-pts">${fmtPts(r.total)} pts</span></li>`;
+        }).join('')}</ol>
+        <p class="small" style="margin-bottom:0"><a class="btn sm teal" href="#/points">Full points table →</a></p>
+      </section>
+    </div>`;
 }
 
 // ── Fixtures & results: shared pieces ───────────────
@@ -618,7 +747,7 @@ function loginView() {
       ${live ? '<label class="field">E-mail<input class="input" type="email" name="email" required autocomplete="username"></label>' : ''}
       <label class="field">Password<input class="input" type="password" name="pw" required autocomplete="current-password"></label>
       <button class="btn gold lg">Sign in</button>
-      <a href="#/auction" class="muted" style="text-align:center">← Back to the site</a>
+      <a href="#/" class="muted" style="text-align:center">← Back to the site</a>
     </form>`;
 }
 
@@ -1515,7 +1644,7 @@ function confetti(colors) {
 function render() {
   if (!S) return;
   const { section: r, sub } = where();
-  document.querySelectorAll('.nav a').forEach((a) => a.classList.toggle('active', a.dataset.route === r));
+  renderNav(r, sub);
 
   // keep typed values + focus across re-renders
   const kept = {};
@@ -1524,7 +1653,7 @@ function render() {
   const sel = document.activeElement?.selectionStart;
   if (document.activeElement?.classList?.contains('form-email')) kept[focusId] = document.activeElement.value; // e-mail being typed
 
-  const fn = { auction: auctionView, fixtures: fixturesView, results: resultsView, points: pointsView, admin: adminView }[r] || auctionView;
+  const fn = { home: homeView, auction: auctionView, sports: sportsView, fixtures: fixturesView, results: resultsView, points: pointsView, admin: adminView }[r] || homeView;
   view.innerHTML = fn(sub);
 
   Object.entries(kept).forEach(([id, v]) => {
@@ -1657,7 +1786,20 @@ function setConn() {
   soundBtn.addEventListener('click', () => sfx.setOn(!sfx.on));
   sfx.onChange(showSound);
   showSound();
+  document.getElementById('nav').addEventListener('click', (e) => {
+    const adminLink = e.target.closest('.nav-admin');
+    if (!adminLink) return;
+    if (adminLink.dataset.area === 'auction') ui.adminSection = 'auction';
+    if (adminLink.dataset.area === 'sports' && !['fixtures', 'points'].includes(ui.adminSection)) ui.adminSection = 'fixtures';
+  });
   store.onAuth(render);
   store.subscribe(onState);
-  window.addEventListener('hashchange', () => { render(); view.focus({ preventScroll: true }); scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => {
+    render();
+    view.classList.remove('enter');
+    void view.offsetWidth; // restart the animation
+    view.classList.add('enter');
+    view.focus({ preventScroll: true });
+    scrollTo(0, 0);
+  });
 })();

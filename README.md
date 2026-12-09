@@ -49,9 +49,15 @@ Use the 🔊 button in the header to mute. Volume and previews are under **Admin
 
 ## Site layout
 
-The site has four sections, each with its own tabs:
+The site opens on a **home screen with two doors: 🔨 Auction and 🏅 Sports**. Each door shows a live status line (player on the block, matches live, points leader). Inside an area, the top menu shows only that area's pages, plus 🏠 Home and Admin:
 
 - **🔨 Auction**: Live auction · Teams · Players · Rules
+- **🏅 Sports**: Overview (live matches, each game's progress, the next matches, the Overall Champions race) · Fixtures · Results · Points
+
+Old links (`#/auction/live`, `#/fixtures/chess`, `#/live`…) still open the same pages. Admin opened from the Sports area starts on Fixtures & results; from the Auction area, on the Auction tools.
+
+Tabs inside the Sports pages:
+
 - **📅 Fixtures**: All games · Chess · Carrom · Badminton · Cricket (live matches at the top, then upcoming by date, then played)
 - **🏆 Results**: Overview (each game's champions, medal table, latest results) · one tab per game (podium, league table, knockout matches)
 - **🏅 Points**: Points table (Overall Champions) · How points work

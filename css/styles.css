@@ -715,3 +715,94 @@ body.sold-wash .view .card { transition: background 0.4s ease; }
 .chips.levels.big .chip { font-size: 15px; padding: 6px 12px; }
 .achieve { margin-top: 10px; font-weight: 700; color: var(--text); max-width: 60ch; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .input.sm { padding: 6px 10px; font-size: 14px; min-width: 200px; }
+
+/* ── Two areas: Auction and Sports ───────────────── */
+.area-tag {
+  flex-shrink: 0; padding: 6px 12px; border-radius: 999px; text-decoration: none;
+  font-weight: 800; font-size: 13px; letter-spacing: 0.04em; color: var(--gold-hi);
+  border: 1px solid rgba(224, 181, 90, 0.5); background: rgba(224, 181, 90, 0.10);
+}
+.area-tag[hidden] { display: none; }
+.nav-home { border: 1px solid rgba(255, 255, 255, 0.2); }
+.nav a:focus-visible, .area-tag:focus-visible, .brand:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 2px; }
+.view.enter > * { animation: up 0.35s ease both; }
+
+/* Home: two big doors */
+.home { max-width: 1080px; margin: 0 auto; padding: 12px 0 8px; }
+.home-hero { text-align: center; margin: 10px auto 34px; max-width: 720px; }
+.home-hero h1 { font-size: clamp(40px, 7vw, 72px); font-weight: 900; letter-spacing: -0.02em; margin: 4px 0 12px;
+  background: linear-gradient(120deg, var(--ink), var(--teal) 55%, var(--gold-ink)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.home-hero p { font-size: clamp(17px, 2.2vw, 21px); color: var(--muted); font-weight: 600; margin: 0 0 18px; }
+.home-teams { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.doors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+.door {
+  position: relative; overflow: hidden; isolation: isolate;
+  display: flex; flex-direction: column; gap: 10px; padding: 30px 30px 26px; min-height: 340px;
+  text-decoration: none; color: #fff; border: 0;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.door-auction { background: linear-gradient(145deg, var(--ink), var(--teal-deep) 55%, var(--teal)); }
+.door-sports { background: linear-gradient(145deg, #2B1F05, #7A5A17 50%, var(--gold)); }
+.door::after { /* soft glow */
+  content: ''; position: absolute; z-index: -1; width: 420px; height: 420px; right: -140px; top: -160px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.22), transparent 65%);
+}
+.door:hover { transform: translateY(-4px); box-shadow: 0 2px 4px rgba(17, 36, 36, 0.1), 0 22px 48px rgba(17, 36, 36, 0.22); }
+.door:focus-visible { outline: 4px solid var(--gold-hi); outline-offset: 4px; }
+.door-icon { display: grid; place-items: center; width: 74px; height: 74px; border-radius: 20px; font-size: 40px;
+  background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.25); }
+.door-title { font-size: clamp(34px, 4vw, 46px); font-weight: 900; letter-spacing: -0.01em; margin-top: 6px; }
+.door-desc { font-size: 17px; font-weight: 600; color: rgba(255, 255, 255, 0.85); max-width: 38ch; }
+.door-pages { font-size: 14px; font-weight: 700; color: rgba(255, 255, 255, 0.7); }
+.door-status { margin-top: auto; align-self: flex-start; padding: 7px 13px; border-radius: 999px; font-weight: 800; font-size: 14px;
+  background: rgba(0, 0, 0, 0.22); }
+.door-live { display: inline-flex; align-items: center; gap: 8px; }
+.door-go { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; padding: 12px 20px; border-radius: 12px;
+  background: #fff; color: var(--ink); font-weight: 900; font-size: 17px; }
+.door-go b { transition: transform 0.18s; }
+.door:hover .door-go b { transform: translateX(4px); }
+body[data-area="home"] .view { padding-top: 34px; }
+
+/* Sports overview */
+.gc-links { display: flex; gap: 6px; margin-top: auto; padding-top: 6px; }
+.sports-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 18px; margin-top: 18px; align-items: start; }
+.sports-split .match-list { grid-template-columns: 1fr; }
+.race { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.race li { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px;
+  background: color-mix(in srgb, var(--c) 10%, var(--surface)); border-left: 5px solid var(--c); font-size: 17px; }
+.race .swatch { width: 12px; height: 12px; border-radius: 4px; background: var(--c); }
+.race-rank { width: 24px; font-weight: 900; color: var(--muted); }
+.race-pts { margin-left: auto; font-weight: 900; }
+.sports-split + *, .overall-banner + .live-now { margin-top: 18px; }
+.overall-banner { margin-bottom: 18px; }
+
+@media (max-width: 860px) {
+  .doors, .sports-split { grid-template-columns: 1fr; }
+  .door { min-height: 0; padding: 24px; }
+}
+@media (max-width: 680px) {
+  .nav-home span { display: none; }
+  .home-hero { margin-bottom: 24px; }
+}
+body.projector .area-tag { display: none; }
+.game-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1000px) { .game-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .game-grid { grid-template-columns: 1fr; } }
+@media (max-width: 1180px) and (min-width: 681px) {
+  .topbar { gap: 12px; padding: 10px 16px; }
+  .brand-text { display: none; }
+  .nav a { padding: 8px 12px; font-size: 14px; }
+}
+@media (max-width: 680px) {
+  body:not([data-area="home"]) .brand-text { display: none; } /* the area name takes its place */
+  .brand-mark { width: 40px; height: 40px; }
+  body[data-area="home"] .nav { justify-content: flex-end; }
+}
+.next-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.next-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 14px; border-radius: 12px; background: var(--tint); }
+.nx-game { font-weight: 800; }
+.nx-game small { display: block; font-weight: 700; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+.nx-teams { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.nx-teams .vs { color: var(--muted); font-weight: 800; font-size: 13px; }
+.nx-when { grid-column: 1 / -1; }
+@media (max-width: 480px) { .next-list li { grid-template-columns: 1fr; } .nx-teams { justify-content: flex-start; } }
