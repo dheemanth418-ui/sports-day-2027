@@ -3,7 +3,8 @@
 
 const main = document.getElementById('main');
 const who = document.getElementById('who');
-const token = (location.hash.slice(1) || new URLSearchParams(location.search).get('t') || '').trim();
+// Opened from the common link (no code)? The player picks their name and confirms their e-mail first.
+let token = (location.hash.slice(1) || new URLSearchParams(location.search).get('t') || '').trim();
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ICON = { Chess: '♞', Carrom: '◎', Badminton: '🏸', Cricket: '🏏' }; // same as the app
 
@@ -25,8 +26,59 @@ async function photoData(file) {
 
 const fail = (msg) => { who.textContent = 'Form not available'; main.innerHTML = `<div class="err">${esc(msg)}</div>`; };
 
+async function chooser() {
+  who.textContent = 'Find your name and enter your office e-mail to open your form.';
+  let r;
+  try { r = await post({ list: true }); } catch { return fail('No internet connection. Please check it and open the link again.'); }
+  if (!r.ok) return fail(r.json.error || 'The form could not be opened.');
+  const players = r.json.players || [];
+  if (!players.length) return fail('The player list is not ready yet. Please try again later.');
+  main.innerHTML = `
+    <form id="pick" class="card" novalidate>
+      <div id="msg"></div>
+      <h2><label for="who-sel">Your name <span class="req">*</span></label></h2>
+      <p class="hint">Choose yourself from the list.</p>
+      <input id="who-find" type="text" placeholder="🔍 Type to search…" autocomplete="off" style="margin-bottom:8px">
+      <select id="who-sel" required><option value="">Choose your name…</option>${players.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>
+      <h2 style="margin-top:18px"><label for="who-mail">Your office e-mail <span class="req">*</span></label></h2>
+      <p class="hint">To make sure only you can fill in your form.</p>
+      <input id="who-mail" type="text" inputmode="email" autocomplete="email" placeholder="name@company.com" required>
+      <button class="btn gold" id="go" style="margin-top:18px">Open my form</button>
+    </form>`;
+  const sel = document.getElementById('who-sel');
+  const find = document.getElementById('who-find');
+  const msg = document.getElementById('msg');
+  find.addEventListener('input', () => {
+    const q = find.value.trim().toLowerCase();
+    const hits = [];
+    [...sel.options].forEach((o, i) => { const show = !i || !q || o.text.toLowerCase().includes(q); o.hidden = !show; if (show && i) hits.push(o); });
+    if (hits.length === 1) sel.value = hits[0].value;
+  });
+  document.getElementById('pick').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('who-mail').value.trim();
+    if (!sel.value) { msg.innerHTML = '<div class="err">Please choose your name.</div>'; return; }
+    if (!email) { msg.innerHTML = '<div class="err">Please enter your office e-mail.</div>'; return; }
+    const btn = document.getElementById('go');
+    btn.disabled = true;
+    btn.textContent = 'Opening…';
+    let r2;
+    try { r2 = await post({ pick: sel.value, email }); } catch { r2 = { ok: false, json: { error: 'No internet connection. Please try again.' } }; }
+    if (!r2.ok) {
+      btn.disabled = false;
+      btn.textContent = 'Open my form';
+      msg.innerHTML = `<div class="err">${esc(r2.json.error || 'Could not open your form. Please try again.')}</div>`;
+      return;
+    }
+    token = r2.json.token;
+    main.innerHTML = '<div class="loading">Loading…</div>';
+    window.scrollTo(0, 0);
+    start();
+  });
+}
+
 async function start() {
-  if (!token) return fail('This link is incomplete. Please open the link from your e-mail again.');
+  if (!token) return chooser();
   let r;
   try { r = await post({ token }); } catch { return fail('No internet connection. Please check it and open the link again.'); }
   if (!r.ok) return fail(r.json.error || 'This form could not be opened.');
@@ -150,7 +202,7 @@ async function start() {
     }
     who.textContent = `Thank you, ${answers.name}!`;
     main.innerHTML = `<div class="card done"><div class="tick">✅</div><h2>Your form has been sent</h2>
-      <p class="hint">See you at the auction! To change anything, open the same link from your e-mail again.</p></div>`;
+      <p class="hint">See you at the auction! To change anything, open the same link again.</p></div>`;
     window.scrollTo(0, 0);
   });
 }

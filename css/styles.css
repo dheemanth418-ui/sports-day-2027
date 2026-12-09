@@ -839,3 +839,8 @@ body.projector .area-tag { display: none; }
 @keyframes stamp-in { from { transform: scale(1.4); opacity: 0; } }
 .going-banner { animation: stamp-in 0.35s cubic-bezier(.2, 1.6, .4, 1) both, goingpulse 1s 0.35s ease-in-out infinite; }
 .stage.going-2 .going-banner { animation-duration: 0.35s, 0.55s; }
+
+/* Player forms: the one common link */
+.common-link { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 14px 16px; margin: 0 0 14px; border-radius: 14px; border: 1.5px solid color-mix(in srgb, var(--gold) 55%, transparent); background: color-mix(in srgb, var(--gold) 10%, transparent); }
+.common-link > div:first-child { flex: 1 1 320px; min-width: 0; }
+.common-link code { display: block; margin-top: 6px; font-size: 13px; word-break: break-all; user-select: all; }

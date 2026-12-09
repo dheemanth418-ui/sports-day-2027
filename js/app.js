@@ -1,16 +1,16 @@
-import { createStore } from './store.js?v=20261209g';
-import { sfx } from './sfx.js?v=20261209g';
+import { createStore } from './store.js?v=20261209h';
+import { sfx } from './sfx.js?v=20261209h';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText,
-} from './auction.js?v=20261209g';
+} from './auction.js?v=20261209h';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261209g';
+} from './fixtures.js?v=20261209h';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261209g';
+} from './points.js?v=20261209h';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -1000,6 +1000,8 @@ const formUrl = (token) => `${location.origin}${location.pathname.replace(/[^/]*
 const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || 'there';
 const MAIL_SUBJECT = 'Sports Day 2027: please fill in your player form';
 const mailBody = (p, token) => `Hi ${firstName(p.name)},\n\nSports Day 2027 is coming! Before the player auction, please fill in your player form. It takes about 2 minutes:\n\n${formUrl(token)}\n\nPlease add:\n- a clear photo of your face (it will be shown on the big screen)\n- your name\n- the name and number for your jersey\n- your level in Chess, Carrom, Badminton and Cricket (Beginner, Intermediate or Pro)\n- your favourite sport\n- your previous achievements in sports\n\nAll fields are required. This link is only for you, so please do not forward it.\n\nThank you,\nSports Day 2027 team`;
+const commonFormUrl = () => formUrl('').slice(0, -1);
+const commonMessage = () => `Hi everyone,\n\nSports Day 2027 is coming! Before the player auction, please fill in your player form. It takes about 2 minutes:\n\n${commonFormUrl()}\n\nFind your name, enter your office e-mail, then add:\n- a clear photo of your face (it will be shown on the big screen)\n- your name\n- the name and number for your jersey\n- your level in Chess, Carrom, Badminton and Cricket (Beginner, Intermediate or Pro)\n- your favourite sport\n- your previous achievements in sports\n\nAll fields are required.\n\nThank you,\nSports Day 2027 team`;
 const outlookHref = (p, token, email) => `mailto:${encodeURIComponent(email || '')}?subject=${encodeURIComponent(MAIL_SUBJECT)}&body=${encodeURIComponent(mailBody(p, token).replace(/\n/g, '\r\n'))}`;
 
 async function loadForms() {
@@ -1046,7 +1048,18 @@ function adminForms() {
           <button class="btn sm ghost" data-act="forms-reload">↻ Refresh</button>
         </div>
       </div>
-      <p class="muted" style="margin:0 0 14px">Each player has a private link to their own form (photo, name, jersey name and number, level in each sport, favourite sport, achievements; all required).
+      <div class="common-link">
+        <div><b>🔗 One link for everyone</b>
+          <div class="muted small">Send this single link to all players (e-mail, WhatsApp, Teams). Each player finds their name and confirms their office e-mail.
+          If an e-mail is already in the table below, it must match; otherwise the e-mail they type is saved here.</div>
+          <code>${esc(commonFormUrl())}</code></div>
+        <div class="row">
+          <button class="btn sm gold" data-act="form-copy-common">📋 Copy link</button>
+          <button class="btn sm" data-act="form-copy-message">📋 Copy message</button>
+          <a class="btn sm teal" href="mailto:?subject=${encodeURIComponent(MAIL_SUBJECT)}&body=${encodeURIComponent(commonMessage().replace(/\n/g, '\r\n'))}">✉️ Outlook</a>
+        </div>
+      </div>
+      <p class="muted" style="margin:0 0 14px">Or use private links: each player has a private link to their own form (photo, name, jersey name and number, level in each sport, favourite sport, achievements; all required).
         <b>✉️ Outlook</b> opens the e-mail ready to send. To send to everyone at once, download the <b>mail merge file</b> and use Word → Mailings (see the help in that button).
         Answers and photos appear on the auction screens as soon as they are sent.</p>
       <input class="input" id="admin-search" placeholder="Search players…" value="${esc(ui.adminSearch)}" style="margin-bottom:12px">
@@ -1503,6 +1516,12 @@ const handlers = {
   'forms-emails': () => emailsModal(),
   'forms-csv': () => mergeHelpModal(),
   'form-view': (el) => answersModal(playerById(el.dataset.id)),
+  'form-copy-common': async () => {
+    try { await navigator.clipboard.writeText(commonFormUrl()); toast('Link copied'); } catch { prompt('Copy this link:', commonFormUrl()); }
+  },
+  'form-copy-message': async () => {
+    try { await navigator.clipboard.writeText(commonMessage()); toast('Message copied: paste it into your e-mail or WhatsApp'); } catch { prompt('Copy this message:', commonMessage()); }
+  },
   'form-copy': async (el) => {
     const url = formUrl(formsData?.links?.[el.dataset.id] || '');
     try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { prompt('Copy this link:', url); }
