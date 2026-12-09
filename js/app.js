@@ -1,16 +1,16 @@
-import { createStore } from './store.js?v=20261209f';
-import { sfx } from './sfx.js?v=20261209f';
+import { createStore } from './store.js?v=20261209g';
+import { sfx } from './sfx.js?v=20261209g';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText,
-} from './auction.js?v=20261209f';
+} from './auction.js?v=20261209g';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261209f';
+} from './fixtures.js?v=20261209g';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261209f';
+} from './points.js?v=20261209g';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -169,6 +169,7 @@ function liveView(dock = '') {
           <div>
             <h1>${esc(p.name)}</h1>
             ${p.dept ? `<div class="meta">${esc(p.dept)}</div>` : ''}
+            ${profileOf(p)?.jerseyName ? `<div class="meta">👕 ${esc(profileOf(p).jerseyName)} · #${esc(profileOf(p).jerseyNumber)}</div>` : ''}
             ${profileOf(p) ? levelChips(profileOf(p), true) : p.games?.length ? gameChips(p.games) : ''}
             ${profileOf(p)?.achievements && !/^(none|nil|na|n\/a|-)\b/i.test(profileOf(p).achievements) ? `<div class="achieve">🏆 ${esc(profileOf(p).achievements)}</div>` : ''}
             <div class="base">Base price ${fmt(p.basePrice)} pts${p.note ? ` · ${esc(p.note)}` : ''}</div>
@@ -998,7 +999,7 @@ let formsBusy = false;
 const formUrl = (token) => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}form.html#${token}`;
 const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || 'there';
 const MAIL_SUBJECT = 'Sports Day 2027: please fill in your player form';
-const mailBody = (p, token) => `Hi ${firstName(p.name)},\n\nSports Day 2027 is coming! Before the player auction, please fill in your player form. It takes about 2 minutes:\n\n${formUrl(token)}\n\nPlease add:\n- a clear photo of your face (it will be shown on the big screen)\n- your name\n- your level in Chess, Carrom, Badminton and Cricket (Beginner, Intermediate or Pro)\n- your favourite sport\n- your previous achievements in sports\n\nAll fields are required. This link is only for you, so please do not forward it.\n\nThank you,\nSports Day 2027 team`;
+const mailBody = (p, token) => `Hi ${firstName(p.name)},\n\nSports Day 2027 is coming! Before the player auction, please fill in your player form. It takes about 2 minutes:\n\n${formUrl(token)}\n\nPlease add:\n- a clear photo of your face (it will be shown on the big screen)\n- your name\n- the name and number for your jersey\n- your level in Chess, Carrom, Badminton and Cricket (Beginner, Intermediate or Pro)\n- your favourite sport\n- your previous achievements in sports\n\nAll fields are required. This link is only for you, so please do not forward it.\n\nThank you,\nSports Day 2027 team`;
 const outlookHref = (p, token, email) => `mailto:${encodeURIComponent(email || '')}?subject=${encodeURIComponent(MAIL_SUBJECT)}&body=${encodeURIComponent(mailBody(p, token).replace(/\n/g, '\r\n'))}`;
 
 async function loadForms() {
@@ -1045,7 +1046,7 @@ function adminForms() {
           <button class="btn sm ghost" data-act="forms-reload">↻ Refresh</button>
         </div>
       </div>
-      <p class="muted" style="margin:0 0 14px">Each player has a private link to their own form (photo, name, level in each sport, favourite sport, achievements; all required).
+      <p class="muted" style="margin:0 0 14px">Each player has a private link to their own form (photo, name, jersey name and number, level in each sport, favourite sport, achievements; all required).
         <b>✉️ Outlook</b> opens the e-mail ready to send. To send to everyone at once, download the <b>mail merge file</b> and use Word → Mailings (see the help in that button).
         Answers and photos appear on the auction screens as soon as they are sent.</p>
       <input class="input" id="admin-search" placeholder="Search players…" value="${esc(ui.adminSearch)}" style="margin-bottom:12px">
@@ -1112,6 +1113,7 @@ function answersModal(p) {
     <h2>${esc(p.name)}: form answers</h2>
     <div class="row" style="gap:16px;align-items:center">${avatar(p, 'xl')}<div><div class="muted small">Name on the form</div><b style="font-size:20px">${esc(pr.name)}</b>
       ${pr.name !== p.name ? `<div><button type="button" class="btn sm teal" data-act="form-use-name" data-id="${p.id}" style="margin-top:8px">Use this name in the app</button></div>` : ''}</div></div>
+    <div><div class="muted small">Jersey</div><b>${pr.jerseyName ? `👕 ${esc(pr.jerseyName)} · #${esc(pr.jerseyNumber)}` : '<span class="muted">Not given yet</span>'}</b></div>
     ${levelChips(pr)}
     <div><div class="muted small">Favourite sport</div><b>${GAME_ICON[pr.favourite] || ''} ${esc(pr.favourite)}</b></div>
     <div><div class="muted small">Previous achievements</div><div style="white-space:pre-wrap">${esc(pr.achievements)}</div></div>
@@ -1418,9 +1420,9 @@ function download(name, text, type) {
 }
 function squadsCsv() {
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const lines = [['Team', 'Player', 'Gender', 'Role', 'Department', 'Games', 'Base price', 'Price', 'Status', 'Note'].map(q).join(',')];
+  const lines = [['Team', 'Player', 'Jersey name', 'Jersey number', 'Gender', 'Role', 'Department', 'Games', 'Base price', 'Price', 'Status', 'Note'].map(q).join(',')];
   [...S.players].sort((a, b) => (a.team || 'zz').localeCompare(b.team || 'zz') || ROLE_ORDER(a) - ROLE_ORDER(b)).forEach((p) =>
-    lines.push([teamById(p.team)?.name || '', p.name, GENDER_LABEL[p.gender] || '', ROLE_LABEL[p.role] || '', p.dept, (p.games || []).join('; '), inAuction(p) ? p.basePrice : '', p.price ?? '', statusText(p), p.note].map(q).join(',')));
+    lines.push([teamById(p.team)?.name || '', p.name, store.profiles?.[p.id]?.jerseyName || '', store.profiles?.[p.id]?.jerseyNumber ?? '', GENDER_LABEL[p.gender] || '', ROLE_LABEL[p.role] || '', p.dept, (p.games || []).join('; '), inAuction(p) ? p.basePrice : '', p.price ?? '', statusText(p), p.note].map(q).join(',')));
   return lines.join('\r\n');
 }
 function pointsCsv() {

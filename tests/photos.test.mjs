@@ -50,13 +50,17 @@ try {
   const loaded = (await call('POST', 'form', { token: link })).json;
   assert.equal(loaded.name, 'Bina');
   assert.equal(loaded.profile, null);
-  const answers = { name: 'Bina K', levels: { Chess: 'Pro', Carrom: 'Beginner', Badminton: 'Intermediate', Cricket: 'Beginner' }, favourite: 'Chess', achievements: 'District chess runner-up' };
+  const answers = { name: 'Bina K', levels: { Chess: 'Pro', Carrom: 'Beginner', Badminton: 'Intermediate', Cricket: 'Beginner' }, favourite: 'Chess', achievements: 'District chess runner-up', jerseyName: 'bina', jerseyNumber: '07' };
   let r2 = await call('POST', 'form', { token: link, answers });
   assert.match(r2.json.error, /photo/, 'photo is compulsory');
   r2 = await call('POST', 'form', { token: link, answers: { ...answers, levels: { ...answers.levels, Cricket: '' } }, photo: jpeg });
   assert.match(r2.json.error, /Cricket/);
   r2 = await call('POST', 'form', { token: link, answers: { ...answers, achievements: ' ' }, photo: jpeg });
   assert.match(r2.json.error, /achievements/);
+  r2 = await call('POST', 'form', { token: link, answers: { ...answers, jerseyName: '' }, photo: jpeg });
+  assert.match(r2.json.error, /jersey/i);
+  r2 = await call('POST', 'form', { token: link, answers: { ...answers, jerseyNumber: '100' }, photo: jpeg });
+  assert.match(r2.json.error, /jersey number/i);
   // two players at the same moment: both answers kept
   await call('PUT', 'forms', { ensure: ['p1'] }, admin);
   const both = await Promise.all([
@@ -66,6 +70,8 @@ try {
   both.forEach((x) => assert.equal(x.status, 200));
   const pub = (await call('GET', 'photos')).json;
   assert.equal(pub.profiles.p9.name, 'Bina K');
+  assert.equal(pub.profiles.p9.jerseyName, 'BINA');
+  assert.equal(pub.profiles.p9.jerseyNumber, '7');
   assert.equal(pub.profiles.p1.name, 'Asha');
   assert.ok(pub.photos.p9 && pub.photos.p1);
   // sending again keeps the photo already on file
