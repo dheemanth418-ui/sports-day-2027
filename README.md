@@ -35,17 +35,23 @@ Every change is saved on the server immediately (Vercel → Postgres), so refres
 
 Optional: if the laptop and projector are set up as two separate screens, **Audience screen ↗** opens a controls-free view to drag onto the projector.
 
-## Sound effects
+## Sound effects & announcer
 
-Every moment has its own sound, designed in code with the Web Audio API (no files, works offline):
+Every moment has its own sound, designed in code with the Web Audio API (no files, works offline), and an **announcer voice** (the browser's own speech) calls it out:
 
-- ✨ **Player brought up:** spotlight whoosh and shimmer
-- 🔔 **Bid:** auction bell, a different pitch for each team
-- 🔨 **SOLD:** three gavel strikes (bang, bang, BANG!), a brass fanfare and crowd applause, with confetti on the last strike
-- 😔 **Unsold:** a soft "bwomp"
-- ↶ **Undo** and ⛔ **bid refused:** short cues for the auctioneer
+| Moment | Sound | Announcer says |
+|---|---|---|
+| Player taken up | drum roll, boom, brass chord | "Next on the block, *name*. Favourite game, Chess, Pro level. Base price, 20 points. Let the bidding begin!" |
+| Bid | two marimba notes, each team in its own key | "Team Red, 45 points!" (always the latest bid) |
+| SOLD | build-up, gavel slam, air horn, crowd cheering | "Sold! *name* goes to Team Red, for 55 points!" |
+| Unsold | sad trombone | "*name* goes unsold." |
+| Bid undone | tape rewind | "Bid withdrawn. Team Blue leads at 40 points." |
+| Match starts | referee whistle, crowd | "Chess, Match 1. Team Red versus Team Blue. The match is on!" |
+| Result | boom, air horn, cheer | "Chess, Match 1. Team Red wins!" |
+| Game champions | cymbal, "Charge!" on the organ, fireworks | "Team Red are the Chess champions!" |
+| Overall Champions | timpani roll, double "Charge!", fireworks, long ovation | "And the Overall Champions of Sports Day 2027 are... Team Red!" |
 
-Use the 🔊 button in the header to mute. Volume and previews are under **Admin → Data → Sound**. To use your own recordings, see [sounds/README.md](sounds/README.md).
+Sound effects go quieter while the announcer speaks. Use the 🔊 button in the header to mute everything. **Admin → Data & sound** has volume, previews, and the announcer settings (on/off, voice, speed). These settings apply **to that screen only**: keep the voice on the projector and turn it off on the auctioneer's laptop if both are in the same room. Browsers stay silent until the page is clicked once, so each screen shows a "Click anywhere to turn on sound" tip. For the most natural voice, run the projector screen in **Microsoft Edge** (it has natural Indian English voices, chosen automatically).
 
 ## Site layout
 

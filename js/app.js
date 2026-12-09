@@ -1,16 +1,16 @@
-import { createStore } from './store.js?v=20261209a';
-import { sfx } from './sfx.js?v=20261209a';
+import { createStore } from './store.js?v=20261209c';
+import { sfx } from './sfx.js?v=20261209c';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText,
-} from './auction.js?v=20261209a';
+} from './auction.js?v=20261209c';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261209a';
+} from './fixtures.js?v=20261209c';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261209a';
+} from './points.js?v=20261209c';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -1187,9 +1187,16 @@ function adminTeams() {
 
 function adminData() {
   const previews = [
-    ['spotlight', '✨ Player brought up'], ['bid', '🔔 Bid'], ['sold', '🔨 SOLD (gavel + fanfare + applause)'],
-    ['unsold', '😔 Unsold'], ['undo', '↶ Undo'], ['error', '⛔ Bid refused'],
-    ['kickoff', '📣 Match starts (whistle)'], ['result', '🏁 Result saved'], ['champion', '🏆 Game champions'], ['overall', '👑 Overall Champions'],
+    ['spotlight', '🥁 Player taken up (drum roll + boom)'], ['bid', '🎵 Bid (each team its own notes)'], ['sold', '🔨 SOLD (gavel + air horn + crowd)'],
+    ['unsold', '🎺 Unsold (sad trombone)'], ['undo', '⏪ Undo'], ['error', '⛔ Bid refused'],
+    ['kickoff', '📣 Match starts (whistle)'], ['result', '🏁 Result saved'], ['champion', '🏆 Game champions (Charge!)'], ['overall', '👑 Overall Champions (fireworks)'],
+  ];
+  const voices = sfx.voices();
+  const lines = [
+    ['Next on the block, Leo Jose. Favourite game, Chess, Pro level. Base price, 20 points. Let the bidding begin!', '🎙️ Player taken up'],
+    ['Team Red, 45 points!', '🎙️ A bid'],
+    ['Sold! Leo Jose goes to Team Red, for 55 points!', '🎙️ Sold'],
+    ['Leo Jose goes unsold.', '🎙️ Unsold'],
   ];
   return `
     <section class="panel card">
@@ -1200,8 +1207,24 @@ function adminData() {
           <input type="range" id="snd-vol" min="0" max="100" value="${Math.round(sfx.volume * 100)}" style="width:180px">
         </label>
       </div>
-      <p class="muted" style="margin-top:0">Each team's bid has its own bell pitch. Click to preview:</p>
+      <p class="muted" style="margin-top:0">Sound effects. Each team's bid has its own notes. Click to hear:</p>
       <div class="row">${previews.map(([n, l]) => `<button class="btn sm" data-act="preview-sound" data-sound="${n}">${l}</button>`).join('')}</div>
+      <h3 class="voice-head">🎙️ Announcer voice</h3>
+      ${sfx.canSpeak ? `
+      <p class="muted" style="margin-top:0">The announcer calls out each player, every bid (team and points), SOLD and UNSOLD, and the match results. These settings are for <b>this screen only</b>: turn the voice on for the projector and off on the auctioneer's laptop if both are in the same room.</p>
+      <div class="row" style="margin-bottom:12px">
+        <label class="check"><input type="checkbox" id="voice-on" ${sfx.voice ? 'checked' : ''}> Announcer voice on</label>
+        <label class="field" style="flex-direction:row;align-items:center;gap:10px">Voice
+          <select class="input" id="voice-name" style="width:auto;min-width:220px">${voices.length
+            ? voices.map((v) => `<option value="${esc(v.name)}" ${v.name === sfx.voiceName ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')
+            : '<option value="">Default voice</option>'}</select>
+        </label>
+        <label class="field" style="flex-direction:row;align-items:center;gap:10px">Speed
+          <input type="range" id="voice-rate" min="70" max="140" value="${Math.round(sfx.rate * 100)}" style="width:140px">
+        </label>
+      </div>
+      <div class="row">${lines.map(([t, l]) => `<button class="btn sm" data-act="preview-voice" data-text="${esc(t)}">${l}</button>`).join('')}</div>`
+        : '<p class="muted">This browser has no speech voice. Use Chrome or Edge on the projector screen to hear the announcer.</p>'}
     </section>
     <section class="panel card">
       <h2>Backup</h2>
@@ -1458,6 +1481,7 @@ const handlers = {
   },
   import: () => importModal(),
   'preview-sound': (el) => sfx.preview(el.dataset.sound, 1),
+  'preview-voice': (el) => sfx.sayPreview(el.dataset.text),
   sample: () => run((s) => actions.importPlayers(s, SAMPLE_PLAYERS), (r) => `${r.added.length} sample players added`),
   export: () => download(`sports-day-2027-backup-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`, JSON.stringify(S, null, 2), 'application/json'),
   'export-points': () => download('sports-day-2027-points-table.csv', '\ufeff' + pointsCsv(), 'text/csv'),
@@ -1516,11 +1540,14 @@ view.addEventListener('input', (e) => {
   if (map[e.target.id]) { ui[map[e.target.id]] = e.target.value; render(); }
   if (e.target.id === 'pts') updateBidPreview();
   if (e.target.id === 'snd-vol') sfx.setVolume(e.target.value / 100);
+  if (e.target.id === 'voice-rate') sfx.setRate(e.target.value / 100);
 });
 view.addEventListener('change', async (e) => {
   const map = { 'f-status': 'status', 'f-game': 'game', 'f-team': 'team' };
   if (map[e.target.id]) { ui[map[e.target.id]] = e.target.value; render(); }
   if (e.target.id === 'snd-on') sfx.setOn(e.target.checked);
+  if (e.target.id === 'voice-on') sfx.setVoice(e.target.checked);
+  if (e.target.id === 'voice-name') { sfx.setVoiceName(e.target.value); sfx.sayPreview('Team Blue, 30 points!'); }
   if (e.target.classList.contains('form-email')) {
     const id = e.target.dataset.id;
     try {
@@ -1685,19 +1712,51 @@ function render() {
 
 let prevAuction = null;
 
-// Play the right sound for whatever just happened on the auction floor.
+// What the announcer says. Short and clear, like a real auctioneer.
+const teamName = (id) => `Team ${teamById(id)?.name || ''}`;
+const say = {
+  intro(p) {
+    if (!p) return '';
+    const pr = profileOf(p);
+    const fav = pr?.favourite ? ` Favourite game, ${pr.favourite}${pr.levels?.[pr.favourite] ? `, ${pr.levels[pr.favourite]} level` : ''}.` : '';
+    return `Next on the block, ${pr?.name || p.name}.${fav} Base price, ${p.basePrice ?? S.auction.bid} points. Let the bidding begin!`;
+  },
+  bid: (b) => `${teamName(b.team)}, ${b.amount} points!`,
+  sold: (p, a) => `Sold! ${p?.name || 'The player'} goes to ${teamName(a.team)}, for ${a.bid} points!`,
+  unsold: (p) => `${p?.name || 'The player'} goes unsold.`,
+  undo: (a) => {
+    const last = a.bids[a.bids.length - 1];
+    return last ? `Bid withdrawn. ${teamName(last.team)} leads at ${last.amount} points.` : `Bid withdrawn. Back to the base price, ${a.bid} points.`;
+  },
+};
+
+// Play the right sound, and have the announcer call it, for whatever just happened on the auction floor.
 function soundFor(before, a) {
   if (!before) return; // first load: stay quiet
+  const p = playerById(a.playerId);
   const newResult = a.resultId && a.resultId !== before.resultId;
-  if (newResult && a.status === 'sold') return sfx.play('sold');
-  if (newResult && a.status === 'unsold') return sfx.play('unsold');
-  if (a.status === 'live' && a.playerId !== before.playerId) return sfx.play('spotlight');
+  if (newResult && a.status === 'sold') {
+    sfx.play('sold');
+    return sfx.say(say.sold(p, a), { delay: 900, interrupt: true }); // straight after the gavel
+  }
+  if (newResult && a.status === 'unsold') {
+    sfx.play('unsold');
+    return sfx.say(say.unsold(p), { delay: 200, interrupt: true });
+  }
+  if (a.status === 'live' && a.playerId !== before.playerId) {
+    sfx.play('spotlight');
+    return sfx.say(say.intro(p), { delay: 1300, interrupt: true }); // after the drum roll
+  }
   if (a.status === 'live' && a.playerId === before.playerId) {
     if (a.bids.length > before.bids.length) {
-      const team = a.bids[a.bids.length - 1]?.team;
-      return sfx.play('bid', Math.max(0, S.teams.findIndex((t) => t.id === team)));
+      const b = a.bids[a.bids.length - 1];
+      sfx.play('bid', Math.max(0, S.teams.findIndex((t) => t.id === b?.team)));
+      return sfx.say(say.bid(b), { delay: 120, interrupt: true }); // always the latest bid, never a backlog
     }
-    if (a.bids.length < before.bids.length) return sfx.play('undo');
+    if (a.bids.length < before.bids.length) {
+      sfx.play('undo');
+      return sfx.say(say.undo(a), { interrupt: true });
+    }
   }
 }
 
@@ -1715,12 +1774,17 @@ function matchEvents(before, after, quiet = false) {
     if (m.status === 'done' && m.resultId && m.resultId !== p.resultId) {
       const was = gameOutcome({ ...S, matches: before }, m.game).gold;
       const now = gameOutcome(S, m.game).gold;
-      if (now && now !== was) event = { type: 'champion', team: now };
-      else if (event?.type !== 'champion') event = { type: 'result' };
-    } else if (m.status === 'live' && p.status !== 'live' && !event) event = { type: 'kickoff' };
+      if (now && now !== was) event = { type: 'champion', team: now, m };
+      else if (event?.type !== 'champion') event = { type: 'result', m };
+    } else if (m.status === 'live' && p.status !== 'live' && !event) event = { type: 'kickoff', m };
   });
   if (!event || quiet) return;
   sfx.play(event.type);
+  const m = event.m;
+  const side = (s) => teamName(sideTeam(S, m, s));
+  if (event.type === 'kickoff') sfx.say(`${m.game}, ${m.label}. ${side('a')} versus ${side('b')}. The match is on!`, { delay: 1300, interrupt: true });
+  if (event.type === 'result') sfx.say(`${m.game}, ${m.label}. ${m.winner === 'draw' ? 'The match is drawn.' : `${side(m.winner)} wins!`}`, { delay: 900, interrupt: true });
+  if (event.type === 'champion') sfx.say(`${teamName(event.team)} are the ${m.game} champions!`, { delay: 1300, interrupt: true });
   if (event.type === 'champion') {
     const t = teamById(event.team);
     setTimeout(() => confetti([t?.color || '#C29537', '#C29537', '#ffffff', t?.color || '#025B6A']), 300);
@@ -1742,6 +1806,7 @@ function onState(state) {
   prevMatches = structuredClone(S.matches || []);
   if (crowned) {
     sfx.play('overall');
+    sfx.say(`And the Overall Champions of ${S.settings.eventName || 'Sports Day 2027'} are... ${teamName(overall)}!`, { delay: 1900, interrupt: true });
     const t = teamById(overall);
     const colors = [t?.color || '#C29537', '#C29537', '#E0B55A', '#ffffff', t?.color || '#025B6A'];
     [300, 1500, 2700].forEach((ms) => setTimeout(() => confetti(colors), ms));
@@ -1786,6 +1851,18 @@ function setConn() {
   soundBtn.addEventListener('click', () => sfx.setOn(!sfx.on));
   sfx.onChange(showSound);
   showSound();
+  // the computer's voices arrive a moment after the page loads: refresh the voice list
+  window.speechSynthesis?.addEventListener?.('voiceschanged', () => { if (route() === 'admin' && ui.adminSection === 'data') render(); });
+  // Browsers stay silent until someone clicks the page once: say so on the audience screens.
+  if (sfx.on && !navigator.userActivation?.hasBeenActive) {
+    const tip = document.createElement('button');
+    tip.type = 'button';
+    tip.className = 'sound-tip';
+    tip.textContent = '🔊 Click anywhere to turn on sound & the announcer';
+    document.body.append(tip);
+    const gone = () => { tip.remove(); ['pointerdown', 'keydown'].forEach((ev) => window.removeEventListener(ev, gone, true)); };
+    ['pointerdown', 'keydown'].forEach((ev) => window.addEventListener(ev, gone, true));
+  }
   document.getElementById('nav').addEventListener('click', (e) => {
     const adminLink = e.target.closest('.nav-admin');
     if (!adminLink) return;

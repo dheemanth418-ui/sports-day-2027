@@ -1,37 +1,32 @@
-// Sound effects for the auction, designed with the Web Audio API.
-// Nothing to download, nothing to license, works offline.
-//
-// Want a real recording instead? Put a file in /sounds named after the
-// effect (gavel.mp3, applause.mp3, bid.mp3, fanfare.mp3, spotlight.mp3,
-// unsold.mp3) and it is used in place of the designed sound.
+// Sound and voice for Sports Day 2027.
+// Every sound is designed in code with the Web Audio API, and the announcer
+// uses the browser's own speech voice: nothing to download, works offline.
 
 const PREF_KEY = 'sd2027_sound';
-const FILES = ['gavel', 'applause', 'bid', 'fanfare', 'spotlight', 'unsold'];
+const DEFAULTS = { on: true, volume: 0.8, voice: true, voiceName: '', rate: 1 };
 const prefs = (() => {
-  try { return { on: true, volume: 0.8, ...JSON.parse(localStorage.getItem(PREF_KEY) || '{}') }; }
-  catch { return { on: true, volume: 0.8 }; }
+  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(PREF_KEY) || '{}') }; }
+  catch { return { ...DEFAULTS }; }
 })();
 const savePrefs = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch { /* private mode */ } };
 
 let ctx, master, dry, reverbIn, noise;
-const recordings = {};
 const listeners = new Set();
+const changed = () => listeners.forEach((f) => f());
 
 function setup(c, volume) {
   ctx = c;
-  // master → gentle compressor → speakers
-  const comp = ctx.createDynamicsCompressor();
-  comp.threshold.value = -14; comp.knee.value = 10; comp.ratio.value = 4;
+  const comp = ctx.createDynamicsCompressor(); // keeps the loud moments from clipping
+  comp.threshold.value = -12; comp.knee.value = 12; comp.ratio.value = 5;
   master = ctx.createGain();
   master.gain.value = volume;
   master.connect(comp).connect(ctx.destination);
   dry = ctx.createGain();
   dry.connect(master);
-  // small-hall reverb from a generated impulse response
-  const rev = ctx.createConvolver();
-  rev.buffer = impulse(1.8, 2.6);
+  const rev = ctx.createConvolver(); // a big hall
+  rev.buffer = impulse(2.4, 3);
   reverbIn = ctx.createGain();
-  reverbIn.gain.value = 0.9;
+  reverbIn.gain.value = 0.8;
   reverbIn.connect(rev).connect(master);
   noise = noiseBuffer(2);
 }
@@ -41,14 +36,13 @@ function audio() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
     setup(new AC(), prefs.volume);
-    loadRecordings();
   }
   if (ctx.state === 'suspended') ctx.resume();
   return ctx;
 }
 
-// Render a sound silently into a buffer (for checks and for exporting WAVs).
-async function renderOffline(name, seconds = 6, ...args) {
+// Render a sound silently into a buffer (used by checks).
+async function renderOffline(name, seconds = 8, ...args) {
   const saved = [ctx, master, dry, reverbIn, noise];
   const off = new OfflineAudioContext(2, 44100 * seconds, 44100);
   setup(off, 0.8);
@@ -76,28 +70,7 @@ function noiseBuffer(seconds) {
   return buf;
 }
 
-async function loadRecordings() {
-  await Promise.all(FILES.map(async (name) => {
-    try {
-      const r = await fetch(`sounds/${name}.mp3`, { cache: 'force-cache' });
-      if (!r.ok || !/audio|octet/.test(r.headers.get('content-type') || '')) return;
-      recordings[name] = await ctx.decodeAudioData(await r.arrayBuffer());
-    } catch { /* no file: use the designed sound */ }
-  }));
-}
-function playRecording(name, at, gain = 1) {
-  const buf = recordings[name];
-  if (!buf) return false;
-  const src = ctx.createBufferSource();
-  const g = ctx.createGain();
-  src.buffer = buf; g.gain.value = gain;
-  src.connect(g).connect(dry);
-  src.start(at);
-  return true;
-}
-
 // ── Building blocks ─────────────────────────────────
-// output: gain node routed to dry and (optionally) the reverb
 function out(at, wet = 0.2, pan = 0) {
   const g = ctx.createGain();
   g.gain.setValueAtTime(0, at);
@@ -113,24 +86,31 @@ function env(g, at, peak, attack, decay) {
   g.gain.exponentialRampToValueAtTime(peak, at + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, at + attack + decay);
 }
-function tone(type, freq, at, { peak = 0.3, attack = 0.005, decay = 0.3, wet = 0.2, pan = 0, toFreq, detune = 0, filter } = {}) {
+function tone(type, freq, at, { peak = 0.3, attack = 0.005, decay = 0.3, wet = 0.2, pan = 0, toFreq, detune = 0, filter, vibrato } = {}) {
   const o = ctx.createOscillator();
   o.type = type;
   o.frequency.setValueAtTime(freq, at);
   if (toFreq) o.frequency.exponentialRampToValueAtTime(toFreq, at + attack + decay);
   o.detune.value = detune;
+  if (vibrato) { // [rate Hz, depth cents]
+    const lfo = ctx.createOscillator();
+    const depth = ctx.createGain();
+    lfo.frequency.value = vibrato[0]; depth.gain.value = vibrato[1];
+    lfo.connect(depth).connect(o.detune);
+    lfo.start(at); lfo.stop(at + attack + decay + 0.05);
+  }
   const g = out(at, wet, pan);
   let chain = o;
-  if (filter) { const f = ctx.createBiquadFilter(); Object.assign(f, { type: filter.type }); f.frequency.value = filter.freq; f.Q.value = filter.q || 0.7; o.connect(f); chain = f; }
+  if (filter) { const f = ctx.createBiquadFilter(); f.type = filter.type; f.frequency.value = filter.freq; f.Q.value = filter.q || 0.7; o.connect(f); chain = f; }
   chain.connect(g);
   env(g, at, peak, attack, decay);
   o.start(at);
   o.stop(at + attack + decay + 0.05);
 }
-function burst(at, { type = 'bandpass', freq = 1500, q = 1, peak = 0.3, attack = 0.002, decay = 0.05, wet = 0.2, pan = 0, sweepTo } = {}) {
+function hiss(at, { type = 'bandpass', freq = 1500, q = 1, peak = 0.3, attack = 0.002, decay = 0.05, wet = 0.2, pan = 0, sweepTo } = {}) {
   const src = ctx.createBufferSource();
   src.buffer = noise;
-  src.loop = true; // long sounds (the applause bed) outlast the 2 s noise buffer
+  src.loop = true;
   const f = ctx.createBiquadFilter();
   f.type = type; f.frequency.setValueAtTime(freq, at); f.Q.value = q;
   if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, at + attack + decay);
@@ -141,130 +121,233 @@ function burst(at, { type = 'bandpass', freq = 1500, q = 1, peak = 0.3, attack =
   src.stop(at + attack + decay + 0.05);
 }
 
-// ── The sounds ─────────────────────────────────────
-// One strike of a hardwood gavel on a sound block, heard in a hall.
-function gavelHit(at, strength = 1) {
-  tone('sine', 190, at, { peak: 0.9 * strength, attack: 0.002, decay: 0.22, toFreq: 62, wet: 0.35 }); // body thump
-  burst(at, { freq: 1900, q: 2.5, peak: 0.75 * strength, decay: 0.07, wet: 0.4 });                    // wood crack
-  burst(at, { type: 'highpass', freq: 4500, peak: 0.35 * strength, decay: 0.012, wet: 0.1 });         // contact click
-  tone('sine', 523, at, { peak: 0.12 * strength, decay: 0.12, wet: 0.3 });                             // block ring
-  tone('sine', 871, at, { peak: 0.07 * strength, decay: 0.09, wet: 0.3 });
+// ── Instruments ─────────────────────────────────────
+// Snare drum roll that builds up.
+function drumRoll(at, len, from = 0.05, to = 0.3) {
+  for (let t = 0, i = 0; t < len; t += 0.04, i++) {
+    const k = t / len;
+    hiss(at + t, { freq: 2200, q: 0.8, peak: from + (to - from) * k, decay: 0.06, wet: 0.3, pan: i % 2 ? 0.15 : -0.15 });
+    tone('triangle', 190, at + t, { peak: (from + (to - from) * k) * 0.5, decay: 0.05, toFreq: 150, wet: 0.1 });
+  }
 }
-
-// A crowd applauding: hundreds of individual hand claps spread across the
-// stereo field, swelling up and dying away, over a soft room bed.
-function applause(at, seconds = 4, size = 1) {
-  if (playRecording('applause', at, 0.9)) return;
-  const rise = 0.35, fall = Math.min(1.8, seconds * 0.45);
-  for (let t = 0; t < seconds; t += 1 / (34 * size)) {
+// Timpani roll (deep and rumbling).
+function timpaniRoll(at, len) {
+  for (let t = 0; t < len; t += 0.055) {
+    const k = t / len;
+    tone('sine', 98 + Math.random() * 3, at + t, { peak: 0.1 + 0.3 * k, decay: 0.25, toFreq: 92, wet: 0.35 });
+  }
+}
+// One deep boom (bass drum + sub).
+function boom(at, strength = 1) {
+  tone('sine', 120, at, { peak: 0.9 * strength, attack: 0.003, decay: 0.7, toFreq: 38, wet: 0.45 });
+  hiss(at, { type: 'lowpass', freq: 400, peak: 0.4 * strength, decay: 0.25, wet: 0.4 });
+}
+// Crash cymbal.
+function cymbal(at, len = 2, peak = 0.3) {
+  hiss(at, { type: 'highpass', freq: 5200, peak, attack: 0.004, decay: len, wet: 0.6 });
+  hiss(at, { freq: 8000, q: 2, peak: peak * 0.4, attack: 0.004, decay: len * 0.6, wet: 0.5 });
+}
+// The auctioneer's gavel: one heavy slam on a hardwood block.
+function gavel(at, strength = 1) {
+  tone('sine', 230, at, { peak: 0.9 * strength, attack: 0.002, decay: 0.16, toFreq: 80, wet: 0.5 });
+  hiss(at, { freq: 1400, q: 3, peak: 0.9 * strength, decay: 0.06, wet: 0.5 });
+  hiss(at, { type: 'highpass', freq: 5000, peak: 0.45 * strength, decay: 0.01, wet: 0.1 });
+  tone('sine', 640, at, { peak: 0.14 * strength, decay: 0.1, wet: 0.4 });
+}
+// Stadium air horn: three detuned brassy voices with a slight sag.
+function airHorn(at, len = 0.9, f = 466) {
+  [-12, 0, 9].forEach((d, i) => tone('sawtooth', f * (i === 2 ? 1.25 : 1), at, {
+    peak: 0.09, attack: 0.03, decay: len, toFreq: f * (i === 2 ? 1.25 : 1) * 0.97, detune: d, wet: 0.35,
+    filter: { type: 'lowpass', freq: 3000, q: 1.2 },
+  }));
+}
+// Stadium organ note (rich square + octave).
+function organ(f, at, len, peak = 0.07) {
+  tone('square', f, at, { peak, attack: 0.01, decay: len, wet: 0.45, filter: { type: 'lowpass', freq: 2600 } });
+  tone('sine', f * 2, at, { peak: peak * 0.8, attack: 0.01, decay: len, wet: 0.45 });
+  tone('sine', f / 2, at, { peak: peak * 0.7, attack: 0.01, decay: len, wet: 0.3 });
+}
+// The stadium "Charge!" call on the organ.
+function charge(at, k = 1) {
+  const n = [392, 523.25, 659.25, 783.99];
+  [[0, 0, 0.14], [1, 0.16, 0.14], [2, 0.32, 0.14], [3, 0.48, 0.32], [2, 0.86, 0.14], [3, 1.02, 0.9]]
+    .forEach(([i, t, len]) => organ(n[i] * k, at + t, len));
+}
+// A crowd cheering: a roaring bed of voices plus hand claps and whoops.
+function crowd(at, seconds = 4, size = 1) {
+  const rise = 0.4, fall = Math.min(2, seconds * 0.5);
+  [[600, 0.9], [1100, 1.2], [1900, 1.6]].forEach(([f, q], i) =>
+    hiss(at, { freq: f, q, peak: 0.07 * size, attack: rise, decay: seconds, wet: 0.6, pan: (i - 1) * 0.4 }));
+  for (let t = 0; t < seconds; t += 1 / (28 * size)) {
     const level = t < rise ? t / rise : t > seconds - fall ? (seconds - t) / fall : 1;
     if (level <= 0) continue;
-    const when = at + t + Math.random() * 0.03;
-    burst(when, {
-      freq: 900 + Math.random() * 1700, q: 0.9 + Math.random() * 0.8,
-      peak: (0.05 + Math.random() * 0.1) * level, attack: 0.001, decay: 0.018 + Math.random() * 0.03,
-      wet: 0.45, pan: Math.random() * 1.8 - 0.9,
+    hiss(at + t + Math.random() * 0.03, {
+      freq: 1000 + Math.random() * 1500, q: 1 + Math.random(), peak: (0.04 + Math.random() * 0.08) * level,
+      attack: 0.001, decay: 0.02 + Math.random() * 0.03, wet: 0.5, pan: Math.random() * 1.8 - 0.9,
     });
   }
-  // room body under the claps
-  burst(at, { type: 'lowpass', freq: 2600, peak: 0.05 * size, attack: rise, decay: seconds, wet: 0.5 });
-}
-
-// Short brass fanfare: arpeggio up to a held major chord.
-function fanfare(at, k = 1) {
-  if (k === 1 && playRecording('fanfare', at)) return;
-  const brass = (f, t, len, peak) => [-7, 7].forEach((d) =>
-    tone('sawtooth', f * k, t, { peak, attack: 0.03, decay: len, detune: d, wet: 0.35, filter: { type: 'lowpass', freq: 2400, q: 0.8 } }));
-  [523.25, 659.25, 783.99].forEach((f, i) => brass(f, at + i * 0.11, 0.22, 0.07));
-  [523.25, 659.25, 783.99, 1046.5].forEach((f) => brass(f, at + 0.36, 1.1, 0.06));
-}
-
-// Referee's pea whistle: a fast trill between two close pitches plus breath.
-function whistle(at, len) {
-  const step = 0.026;
-  for (let t = 0, i = 0; t < len; t += step, i++) {
-    tone('sine', i % 2 ? 2780 : 2620, at + t, { peak: 0.34, attack: 0.004, decay: 0.032, wet: 0.25 });
+  for (let i = 0; i < 4 * size; i++) { // whistles and whoops from the crowd
+    const t = at + 0.3 + Math.random() * seconds * 0.6;
+    const f = 1400 + Math.random() * 900;
+    tone('sine', f, t, { peak: 0.035, attack: 0.05, decay: 0.45, toFreq: f * 1.4, wet: 0.6, pan: Math.random() * 1.6 - 0.8 });
   }
-  burst(at, { freq: 2700, q: 5, peak: 0.14, attack: 0.01, decay: len, wet: 0.2 });
+}
+// Fireworks: a rising whistle and a crackling pop.
+function firework(at, pan = 0) {
+  tone('sine', 900, at, { peak: 0.05, attack: 0.05, decay: 0.6, toFreq: 2600, wet: 0.3, pan });
+  boom(at + 0.7, 0.45);
+  for (let i = 0; i < 14; i++) hiss(at + 0.75 + Math.random() * 0.7, { type: 'highpass', freq: 3000, peak: 0.08, decay: 0.02, wet: 0.5, pan: pan + Math.random() * 0.6 - 0.3 });
+}
+// Referee's whistle.
+function whistle(at, len) {
+  for (let t = 0, i = 0; t < len; t += 0.024, i++) tone('sine', i % 2 ? 3050 : 2880, at + t, { peak: 0.3, attack: 0.004, decay: 0.03, wet: 0.3 });
+  hiss(at, { freq: 2950, q: 6, peak: 0.12, attack: 0.01, decay: len, wet: 0.25 });
+}
+// Marimba note (for the bids).
+function marimba(f, at, peak = 0.3) {
+  tone('sine', f, at, { peak, attack: 0.003, decay: 0.45, wet: 0.25 });
+  tone('sine', f * 3.93, at, { peak: peak * 0.3, attack: 0.002, decay: 0.08, wet: 0.2 });
+  tone('sine', f * 9.2, at, { peak: peak * 0.08, attack: 0.001, decay: 0.03, wet: 0.1 });
 }
 
+// ── The sounds ─────────────────────────────────────
 const sounds = {
-  // A player is brought up: spotlight whoosh and a bright shimmer.
+  // A player is taken up for auction: drum roll, boom and a bright brass chord.
   spotlight(at) {
-    if (playRecording('spotlight', at)) return;
-    burst(at, { freq: 300, sweepTo: 4200, q: 1.4, peak: 0.22, attack: 0.25, decay: 0.35, wet: 0.5 });
-    [1318.5, 1568, 1975.5, 2637].forEach((f, i) => tone('triangle', f, at + 0.32 + i * 0.06, { peak: 0.09, decay: 0.5, wet: 0.5, pan: (i - 1.5) * 0.3 }));
+    drumRoll(at, 0.9);
+    hiss(at, { freq: 400, sweepTo: 5000, q: 1.2, peak: 0.12, attack: 0.85, decay: 0.2, wet: 0.5 });
+    boom(at + 0.92, 0.8);
+    cymbal(at + 0.92, 1.4, 0.18);
+    [261.63, 329.63, 392, 523.25].forEach((f) => [-8, 8].forEach((d) =>
+      tone('sawtooth', f, at + 0.92, { peak: 0.045, attack: 0.02, decay: 0.9, detune: d, wet: 0.45, filter: { type: 'lowpass', freq: 2800 } })));
   },
 
-  // A bid lands: crisp auction bell, pitched per team so the room can tell them apart.
+  // A team bids: a two-note marimba call, each team in its own key.
   bid(at, teamIndex = 0) {
-    if (playRecording('bid', at)) return;
-    const f = [783.99, 880, 987.77, 1046.5][teamIndex % 4];
-    burst(at, { type: 'highpass', freq: 6000, peak: 0.15, decay: 0.01, wet: 0 });
-    [[1, 0.32, 0.9], [2.01, 0.12, 0.5], [3.02, 0.06, 0.3], [4.2, 0.04, 0.2]].forEach(([m, p, d]) =>
-      tone('sine', f * m, at, { peak: p, decay: d, wet: 0.3 }));
+    const base = [392, 440, 493.88, 523.25][teamIndex % 4];
+    hiss(at, { type: 'highpass', freq: 7000, peak: 0.12, decay: 0.01, wet: 0 });
+    marimba(base, at);
+    marimba(base * 1.5, at + 0.09, 0.26);
   },
 
-  // SOLD: three gavel strikes (bang, bang, BANG!), then fanfare and applause.
+  // SOLD: a rising build, one big gavel slam with a boom, the air horn, then the crowd.
   sold(at) {
-    if (!playRecording('gavel', at)) {
-      gavelHit(at, 0.7);
-      gavelHit(at + 0.32, 0.8);
-      gavelHit(at + 0.7, 1.0);
-    }
-    fanfare(at + 0.95);
-    applause(at + 0.9, 4.5, 1.1);
+    hiss(at, { freq: 300, sweepTo: 3500, q: 1.5, peak: 0.14, attack: 0.55, decay: 0.05, wet: 0.4 });
+    drumRoll(at, 0.55, 0.06, 0.22);
+    gavel(at + 0.6, 1);
+    boom(at + 0.6, 1);
+    cymbal(at + 0.6, 2.2, 0.26);
+    airHorn(at + 0.85, 0.5);
+    airHorn(at + 1.45, 1.1);
+    crowd(at + 0.7, 5, 1.2);
   },
 
-  // UNSOLD: a soft, sympathetic "bwomp".
+  // UNSOLD: the sad trombone, "wah wah wah waaah".
   unsold(at) {
-    if (playRecording('unsold', at)) return;
-    const w = (f, t, to) => tone('square', f, t, { peak: 0.16, attack: 0.02, decay: 0.34, toFreq: to, wet: 0.25, filter: { type: 'lowpass', freq: 1100 } });
-    w(392, at, 370); w(311.1, at + 0.28, 233);
+    const trom = (f, t, len, vib) => tone('sawtooth', f, at + t, {
+      peak: 0.24, attack: 0.04, decay: len, toFreq: f * 0.97, wet: 0.3,
+      filter: { type: 'lowpass', freq: 1200, q: 1.5 }, vibrato: vib,
+    });
+    trom(293.66, 0, 0.32); trom(277.18, 0.38, 0.32); trom(261.63, 0.76, 0.32); trom(246.94, 1.14, 1.1, [5.5, 40]);
   },
 
-  // Undo: quick reverse blip.
-  undo(at) { tone('sine', 520, at, { peak: 0.28, decay: 0.14, toFreq: 260, wet: 0.1 }); },
+  // Undo: a quick tape-rewind.
+  undo(at) {
+    tone('sawtooth', 1200, at, { peak: 0.2, decay: 0.24, toFreq: 180, wet: 0.1, filter: { type: 'lowpass', freq: 2500 } });
+    tone('sine', 900, at, { peak: 0.2, decay: 0.24, toFreq: 220, wet: 0.1 });
+    hiss(at, { freq: 3000, sweepTo: 600, q: 2, peak: 0.2, decay: 0.24, wet: 0.1 });
+  },
 
-  // A bid the rules refused: low double buzz.
+  // A bid the rules refused: a soft two-tone "nope".
   error(at) {
-    [0, 0.14].forEach((d) => tone('square', 110, at + d, { peak: 0.1, attack: 0.005, decay: 0.09, wet: 0, filter: { type: 'lowpass', freq: 700 } }));
+    tone('triangle', 440, at, { peak: 0.22, decay: 0.12, wet: 0.05 });
+    tone('triangle', 311, at + 0.13, { peak: 0.22, decay: 0.2, wet: 0.05 });
   },
 
-  // A match goes live: two blasts of the referee's whistle.
-  kickoff(at) { whistle(at, 0.16); whistle(at + 0.28, 0.6); },
+  // A match starts: "pip, pip, peeeep" from the referee, and the crowd stirs.
+  kickoff(at) {
+    whistle(at, 0.1); whistle(at + 0.2, 0.1); whistle(at + 0.4, 0.75);
+    crowd(at + 0.5, 2.2, 0.6);
+  },
 
-  // A result is saved: fanfare and a round of applause.
+  // A result is in: a boom, the air horn and a cheer.
   result(at) {
-    fanfare(at);
-    applause(at + 0.3, 3, 0.9);
+    boom(at, 0.8);
+    airHorn(at + 0.05, 0.8, 523.25);
+    crowd(at + 0.2, 3, 0.9);
   },
 
-  // A game's champions are decided: cymbal, double fanfare, big applause.
+  // A game's champions: cymbal, the "Charge!" call and a big roar.
   champion(at) {
-    burst(at, { type: 'highpass', freq: 5000, peak: 0.32, attack: 0.003, decay: 1.6, wet: 0.5 });
-    fanfare(at);
-    fanfare(at + 0.9, 1.3348);
-    applause(at + 0.5, 6, 1.4);
+    cymbal(at, 2, 0.28);
+    boom(at, 1);
+    charge(at + 0.1);
+    crowd(at + 1.2, 6, 1.4);
+    firework(at + 1.5, -0.5);
   },
 
-  // Overall Champions: drum roll, cymbal crash, triple fanfare rising, long ovation.
+  // Overall Champions: timpani roll, crash, "Charge!" twice rising, fireworks and a long ovation.
   overall(at) {
-    for (let i = 0, t = 0; t < 1.4; i++, t += 0.045) {
-      burst(at + t, { type: 'lowpass', freq: 900, peak: 0.08 + 0.22 * (t / 1.4), attack: 0.002, decay: 0.05, wet: 0.3, pan: i % 2 ? 0.2 : -0.2 });
-    }
-    const hit = at + 1.45;
-    tone('sine', 70, hit, { peak: 0.7, attack: 0.003, decay: 0.6, toFreq: 40, wet: 0.4 });
-    burst(hit, { type: 'highpass', freq: 4500, peak: 0.34, attack: 0.003, decay: 2.2, wet: 0.6 });
-    fanfare(hit);
-    fanfare(hit + 0.9, 1.3348);
-    fanfare(hit + 1.8, 1.4983);
-    applause(hit + 0.4, 8, 1.6);
+    timpaniRoll(at, 1.8);
+    const hit = at + 1.85;
+    boom(hit, 1.2);
+    cymbal(hit, 3, 0.34);
+    charge(hit + 0.1);
+    charge(hit + 2.1, 1.335);
+    [-0.6, 0.5, 0, -0.3, 0.7].forEach((p, i) => firework(hit + 0.6 + i * 0.7, p));
+    crowd(hit + 0.4, 9, 1.7);
   },
 
   // Sound switched on.
   test(at) { sounds.bid(at, 2); },
 };
+
+// ── The announcer's voice ───────────────────────────
+const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
+let voiceTimers = [];
+
+// English voices on this computer; an Indian English voice is preferred.
+function englishVoices() {
+  return (synth?.getVoices() || []).filter((v) => /^en[-_]/i.test(v.lang));
+}
+function pickVoice() {
+  const list = englishVoices();
+  if (!list.length) return null;
+  const natural = (v) => /natural|online|neural/i.test(v.name); // Edge's natural voices sound like a real person
+  return list.find((v) => v.name === prefs.voiceName)
+    || list.find((v) => /en[-_]IN/i.test(v.lang) && natural(v))
+    || list.find((v) => /en[-_]IN/i.test(v.lang))
+    || list.find((v) => /en[-_]GB/i.test(v.lang) && natural(v))
+    || list.find(natural)
+    || list.find((v) => /en[-_]GB/i.test(v.lang))
+    || list.find((v) => v.default) || list[0];
+}
+
+// Lower the sound effects while the announcer is talking, so every word is clear.
+function duck(on) {
+  if (!master || !ctx) return;
+  const t = ctx.currentTime;
+  master.gain.cancelScheduledValues(t);
+  master.gain.setTargetAtTime(prefs.volume * (on ? 0.35 : 1), t, on ? 0.08 : 0.4);
+}
+
+function speak(text, { delay = 0, interrupt = false } = {}) {
+  if (!synth || !text) return;
+  if (interrupt) { voiceTimers.forEach(clearTimeout); voiceTimers = []; synth.cancel(); }
+  const go = () => {
+    const u = new SpeechSynthesisUtterance(text);
+    const v = pickVoice();
+    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-IN';
+    u.rate = prefs.rate;
+    u.pitch = 1;
+    u.volume = Math.min(1, 0.4 + prefs.volume);
+    u.onstart = () => duck(true);
+    u.onend = u.onerror = () => { if (!synth.speaking) duck(false); };
+    synth.speak(u);
+  };
+  if (delay) voiceTimers.push(setTimeout(go, delay)); else go();
+}
+synth?.addEventListener?.('voiceschanged', changed);
 
 // ── Public API ─────────────────────────────────────
 export const sfx = {
@@ -278,15 +361,30 @@ export const sfx = {
     const c = audio();
     if (c && sounds[name]) sounds[name](c.currentTime + 0.02, ...args);
   },
+  // The announcer: speaks only when sound and the voice are both on.
+  say(text, opts) { if (prefs.on && prefs.voice) speak(text, opts); },
+  sayPreview(text) { speak(text, { interrupt: true }); },
   get on() { return prefs.on; },
   get volume() { return prefs.volume; },
-  setOn(on) { prefs.on = !!on; savePrefs(); listeners.forEach((f) => f()); if (on) sfx.play('test'); },
-  setVolume(v) { prefs.volume = Math.max(0, Math.min(1, v)); savePrefs(); if (master) master.gain.value = prefs.volume; listeners.forEach((f) => f()); },
+  get voice() { return prefs.voice; },
+  get rate() { return prefs.rate; },
+  get voiceName() { return pickVoice()?.name || ''; },
+  get canSpeak() { return !!synth; },
+  voices: () => englishVoices().map((v) => ({ name: v.name, lang: v.lang })),
+  setOn(on) {
+    prefs.on = !!on; savePrefs();
+    if (!on) { synth?.cancel(); voiceTimers.forEach(clearTimeout); voiceTimers = []; }
+    changed();
+    if (on) sfx.play('test');
+  },
+  setVolume(v) { prefs.volume = Math.max(0, Math.min(1, v)); savePrefs(); if (master) master.gain.value = prefs.volume; changed(); },
+  setVoice(on) { prefs.voice = !!on; savePrefs(); if (!on) synth?.cancel(); changed(); },
+  setVoiceName(name) { prefs.voiceName = name; savePrefs(); changed(); },
+  setRate(r) { prefs.rate = Math.max(0.7, Math.min(1.4, Number(r) || 1)); savePrefs(); changed(); },
   onChange(fn) { listeners.add(fn); },
-  hasRecording: (name) => !!recordings[name],
   render: renderOffline,
 };
 
-// Browsers only allow audio after the first click or key press.
+// Browsers only allow sound after the first click or key press on the page.
 const unlock = () => { if (prefs.on) audio(); };
 ['pointerdown', 'keydown'].forEach((e) => window.addEventListener(e, unlock, { capture: true, passive: true }));
