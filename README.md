@@ -1,6 +1,6 @@
-# Sports Day 2027 · Manohar Chowdhry & Associates
+# Sports Day 2027 · MCA
 
-Software for the Sports Day 2027 of **Manohar Chowdhry & Associates**,
+Software for the Sports Day 2027 of **MCA**,
 covering everything from the player auction to the winners' declaration.
 
 - **Teams:** Red · Blue · Purple · Yellow

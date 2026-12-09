@@ -1,16 +1,16 @@
-import { createStore } from './store.js?v=20261209h';
-import { sfx } from './sfx.js?v=20261209h';
+import { createStore } from './store.js?v=20261209i';
+import { sfx } from './sfx.js?v=20261209i';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText,
-} from './auction.js?v=20261209h';
+} from './auction.js?v=20261209i';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261209h';
+} from './fixtures.js?v=20261209i';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261209h';
+} from './points.js?v=20261209i';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -99,7 +99,7 @@ function renderNav(r, sub) {
   document.body.dataset.area = area;
   const on = document.querySelector('#nav a.active'); // on phones the menu scrolls: keep this page's link in view
   if (on) on.parentElement.scrollLeft = on.offsetLeft - 60;
-  document.title = `${{ auction: 'Auction · ', sports: 'Sports · ', admin: 'Admin · ' }[area] || ''}Sports Day 2027 · Manohar Chowdhry & Associates`;
+  document.title = `${{ auction: 'Auction · ', sports: 'Sports · ', admin: 'Admin · ' }[area] || ''}Sports Day 2027 · MCA`;
 }
 
 function subnav(base, items, active) {
@@ -375,7 +375,7 @@ function homeView() {
   return `
     <section class="home">
       <div class="home-hero">
-        <div class="kicker">Manohar Chowdhry &amp; Associates</div>
+        <div class="kicker">MCA</div>
         <h1>${esc(S.settings.eventName || 'Sports Day 2027')}</h1>
         <p>Four teams. Four games. One overall champion. Where would you like to go?</p>
         <div class="home-teams">${S.teams.map((t) => `<span class="team-badge" style="${teamVars(t)}">${esc(t.name)}</span>`).join('')}</div>
