@@ -3,7 +3,7 @@
 // uses the browser's own speech voice: nothing to download, works offline.
 
 const PREF_KEY = 'sd2027_sound';
-const DEFAULTS = { on: true, volume: 0.8, voice: true, voiceName: '', rate: 1 };
+const DEFAULTS = { on: true, volume: 0.8, voice: true, voiceName: '', rate: 0.95, music: true };
 const prefs = (() => {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(PREF_KEY) || '{}') }; }
   catch { return { ...DEFAULTS }; }
@@ -251,6 +251,18 @@ const sounds = {
     trom(293.66, 0, 0.32); trom(277.18, 0.38, 0.32); trom(261.63, 0.76, 0.32); trom(246.94, 1.14, 1.1, [5.5, 40]);
   },
 
+  // "Going once" / "Going twice": a deep cinematic hit and a bell, struck once or twice.
+  going(at, n = 1) {
+    boom(at, 0.9);
+    [55, 82.4, 110].forEach((f) => tone('sawtooth', f * (n === 2 ? 1.06 : 1), at, {
+      peak: 0.1, attack: 0.02, decay: 1.6, wet: 0.5, filter: { type: 'lowpass', freq: 500 + n * 250, q: 2 },
+    }));
+    for (let i = 0; i < n; i++) {
+      const t = at + 0.05 + i * 0.42;
+      [[1, 0.28, 1.6], [2.76, 0.08, 0.7], [5.4, 0.04, 0.3]].forEach(([m, p, d]) => tone('sine', 660 * m, t, { peak: p, decay: d, wet: 0.5 }));
+    }
+  },
+
   // Undo: a quick tape-rewind.
   undo(at) {
     tone('sawtooth', 1200, at, { peak: 0.2, decay: 0.24, toFreq: 180, wet: 0.1, filter: { type: 'lowpass', freq: 2500 } });
@@ -302,26 +314,117 @@ const sounds = {
   test(at) { sounds.bid(at, 2); },
 };
 
+// ── Suspense music ──────────────────────────────────
+// A heartbeat, a pulsing bass line and a dark drone while bids come in.
+// "Going once" adds a ticking clock and speeds up; "going twice" adds
+// trembling strings and speeds up again.
+let want = { level: 0, heat: 0 };
+let music = null;
+const BASS = [55, 55, 65.41, 55, 58.27, 55, 65.41, 61.74]; // A, C, B-flat: dark and uneasy
+
+function startMusic() {
+  const c = audio();
+  if (!c) return;
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.55, ctx.currentTime + 1.2);
+  gain.connect(master);
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass'; lp.frequency.value = 260; lp.Q.value = 3;
+  const drone = ctx.createGain(); drone.gain.value = 0.05;
+  lp.connect(drone).connect(gain);
+  const oscs = [55, 55.3, 110.2].map((f) => { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(lp); o.start(); return o; });
+  music = { gain, lp, oscs, next: ctx.currentTime + 0.1, step: 0, timer: setInterval(scheduleMusic, 90) };
+}
+function stopMusic() {
+  if (!music) return;
+  const m = music; music = null;
+  clearInterval(m.timer);
+  const t = ctx.currentTime;
+  m.gain.gain.cancelScheduledValues(t);
+  m.gain.gain.setTargetAtTime(0.0001, t, 0.25);
+  m.oscs.forEach((o) => o.stop(t + 1.5));
+  setTimeout(() => m.gain.disconnect(), 1600);
+}
+function applyMusic() {
+  const play = prefs.on && prefs.music && want.level > 0;
+  if (!play) return stopMusic();
+  if (!music) startMusic();
+  if (music) music.lp.frequency.setTargetAtTime(260 + want.level * 220 + Math.min(want.heat, 10) * 15, ctx.currentTime, 0.4);
+}
+// a note routed into the music bus (so it fades with the music)
+function mtone(type, f, at, peak, decay, filterFreq) {
+  const o = ctx.createOscillator(); o.type = type; o.frequency.value = f;
+  const g = ctx.createGain();
+  let src = o;
+  if (filterFreq) { const fl = ctx.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = filterFreq; o.connect(fl); src = fl; }
+  src.connect(g).connect(music.gain);
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(peak, at + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + decay);
+  o.start(at); o.stop(at + decay + 0.05);
+}
+function mnoise(at, freq, peak, decay) {
+  const s = ctx.createBufferSource(); s.buffer = noise;
+  const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = freq;
+  const g = ctx.createGain();
+  s.connect(f).connect(g).connect(music.gain);
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(peak, at + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + decay);
+  s.start(at, Math.random()); s.stop(at + decay + 0.05);
+}
+function scheduleMusic() {
+  if (!music) return;
+  const { level, heat } = want;
+  const bpm = [0, 84, 104, 126][level] + Math.min(heat, 10) * 2;
+  const eighth = 30 / bpm;
+  if (music.next < ctx.currentTime) music.next = ctx.currentTime + 0.05; // after the tab was in the background
+  while (music.next < ctx.currentTime + 0.3) {
+    const t = music.next;
+    const i = music.step++;
+    if (i % 2 === 0) { // every beat: the heartbeat, "lub-dub"
+      mtone('sine', 58, t, 0.55, 0.22);
+      mtone('sine', 52, t + eighth * 0.42, 0.32, 0.2);
+    }
+    mtone('sawtooth', BASS[i % 8] * 2, t, 0.09, eighth * 0.9, 380 + level * 120); // pulsing bass
+    if (level >= 2 && i % 2 === 0) { mtone('sine', i % 4 ? 1500 : 2000, t, 0.06, 0.04); mnoise(t, 6000, 0.05, 0.02); } // tick, tock
+    if (level >= 3) { // trembling strings, a semitone apart
+      [220, 233.08].forEach((f) => mtone('sawtooth', f, t, 0.025, eighth * 0.95, 1800));
+      mtone('sawtooth', 440 + (i % 4 < 2 ? 0 : 26), t + eighth / 2, 0.018, eighth * 0.45, 2400);
+    }
+    music.next += eighth;
+  }
+}
+
 // ── The announcer's voice ───────────────────────────
 const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
 let voiceTimers = [];
 
-// English voices on this computer; an Indian English voice is preferred.
+// The announcer is an Indian man. Browsers don't say which voices are male,
+// so we go by the voice's name:
+//   Edge: "Microsoft Prabhat Online (Natural) - English (India)"
+//   Windows with the English (India) speech pack: "Microsoft Ravi"
+//   Mac / iPhone: "Rishi"
+const INDIAN_MALE = /prabhat|ravi|rishi|madhur|hemant|kunal|aarav|arjun/i;
+const MALE = /\bmale\b|david|mark|george|ryan|guy|christopher|eric|roger|brian|andrew|thomas|william|daniel|arthur|oliver|james|liam|steffan|connor|mitchell/i;
+const natural = (v) => /natural|online|neural/i.test(v.name); // these sound like a real person
+const isIndian = (v) => /[-_]IN$/i.test(v.lang);
 function englishVoices() {
-  return (synth?.getVoices() || []).filter((v) => /^en[-_]/i.test(v.lang));
+  return (synth?.getVoices() || []).filter((v) => /^(en|hi)[-_]/i.test(v.lang));
+}
+function rank(v) { // lower is better
+  if (isIndian(v) && INDIAN_MALE.test(v.name)) return (/^en/i.test(v.lang) ? 0 : 2) + (natural(v) ? 0 : 1);
+  if (/^en/i.test(v.lang) && MALE.test(v.name) && !/female/i.test(v.name)) return 10 + (natural(v) ? 0 : 1) + (/GB/i.test(v.lang) ? 0 : 1);
+  if (/^en[-_]IN/i.test(v.lang)) return 20 + (natural(v) ? 0 : 1);
+  return /^en/i.test(v.lang) ? 30 + (natural(v) ? 0 : 1) : 99;
 }
 function pickVoice() {
   const list = englishVoices();
   if (!list.length) return null;
-  const natural = (v) => /natural|online|neural/i.test(v.name); // Edge's natural voices sound like a real person
-  return list.find((v) => v.name === prefs.voiceName)
-    || list.find((v) => /en[-_]IN/i.test(v.lang) && natural(v))
-    || list.find((v) => /en[-_]IN/i.test(v.lang))
-    || list.find((v) => /en[-_]GB/i.test(v.lang) && natural(v))
-    || list.find(natural)
-    || list.find((v) => /en[-_]GB/i.test(v.lang))
-    || list.find((v) => v.default) || list[0];
+  return list.find((v) => v.name === prefs.voiceName) || list.slice().sort((a, b) => rank(a) - rank(b))[0];
 }
+const isIndianMale = (v) => !!v && isIndian(v) && INDIAN_MALE.test(v.name);
 
 // Lower the sound effects while the announcer is talking, so every word is clear.
 function duck(on) {
@@ -369,11 +472,16 @@ export const sfx = {
   get voice() { return prefs.voice; },
   get rate() { return prefs.rate; },
   get voiceName() { return pickVoice()?.name || ''; },
+  get indianMale() { return isIndianMale(pickVoice()); },
+  get music() { return prefs.music; },
+  setMusic(on) { prefs.music = !!on; savePrefs(); if (!on) stopMusic(); else applyMusic(); changed(); },
+  // Suspense music while a player is on the block: 0 off, 1 bidding, 2 going once, 3 going twice.
+  setMusicLevel(level, heat = 0) { want = { level, heat }; applyMusic(); },
   get canSpeak() { return !!synth; },
-  voices: () => englishVoices().map((v) => ({ name: v.name, lang: v.lang })),
+  voices: () => englishVoices().sort((a, b) => rank(a) - rank(b)).map((v) => ({ name: v.name, lang: v.lang, indianMale: isIndianMale(v) })),
   setOn(on) {
     prefs.on = !!on; savePrefs();
-    if (!on) { synth?.cancel(); voiceTimers.forEach(clearTimeout); voiceTimers = []; }
+    if (!on) { synth?.cancel(); voiceTimers.forEach(clearTimeout); voiceTimers = []; stopMusic(); } else applyMusic();
     changed();
     if (on) sfx.play('test');
   },

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { defaultState, actions as A, teamStats, nextBid, checkBid, inAuction } from '../js/auction.js?v=20261209c';
+import { defaultState, actions as A, teamStats, nextBid, checkBid, inAuction } from '../js/auction.js?v=20261209e';
 
 const s = defaultState();
 assert.equal(s.settings.purse, 700);
@@ -82,4 +82,21 @@ A.saveSettings(t2, { ...t2.settings, jumpBids: 'off' }, {});
 assert.equal(t2.settings.jumpBids, false);
 A.saveSettings(t2, { ...t2.settings, jumpBids: 'on' }, {});
 assert.equal(t2.settings.jumpBids, true);
+// Going once, going twice: needs a bid; a new bid or an undo stops it
+{
+  const g = structuredClone(t2);
+  g.auction = { ...g.auction, status: 'idle', playerId: null, bids: [], team: null };
+  Object.assign(g.settings, { minFemale: 0, maxFemale: 0 }); // this check is about the countdown only
+  const pl = g.players.find((p) => !p.role && p.gender !== 'F' && (p.status === 'available' || p.status === 'unsold'));
+  A.bring(g, pl.id);
+  assert.throws(() => A.going(g), /No bids/);
+  A.bid(g, 'red');
+  A.going(g); assert.equal(g.auction.call, 1);
+  A.going(g); assert.equal(g.auction.call, 2);
+  assert.throws(() => A.going(g), /Already going twice/);
+  A.bid(g, 'blue'); assert.equal(g.auction.call, 0, 'a new bid stops the countdown');
+  A.going(g); A.undoBid(g); assert.equal(g.auction.call, 0, 'undo stops it too');
+  A.going(g); A.stopGoing(g); assert.equal(g.auction.call, 0);
+  A.going(g); A.going(g); A.sold(g); assert.equal(g.auction.status, 'sold');
+}
 console.log('ALL TESTS PASSED');

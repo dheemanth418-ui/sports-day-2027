@@ -74,6 +74,7 @@ export const idleAuction = () => ({
   team: null,
   bids: [],
   resultId: null,
+  call: 0, // 1 = "going once", 2 = "going twice"
 });
 
 export function defaultState() {
@@ -217,6 +218,7 @@ export const actions = {
     s.auction.bids.push({ team: teamId, amount: value, t: Date.now() });
     s.auction.bid = value;
     s.auction.team = teamId;
+    s.auction.call = 0; // a new bid stops "going once, going twice"
   },
 
   undoBid(s) {
@@ -226,6 +228,18 @@ export const actions = {
     const last = a.bids[a.bids.length - 1];
     a.bid = last ? last.amount : getPlayer(s, a.playerId).basePrice;
     a.team = last ? last.team : null;
+    a.call = 0;
+  },
+  // "Going once…", then "Going twice…"; after that the auctioneer sells.
+  going(s) {
+    const a = s.auction;
+    if (a.status !== 'live') throw new Error('No player is on the block');
+    if (!a.team) throw new Error('No bids yet: record a bid or mark Unsold');
+    if ((a.call || 0) >= 2) throw new Error('Already going twice: press SOLD');
+    a.call = (a.call || 0) + 1;
+  },
+  stopGoing(s) {
+    s.auction.call = 0;
   },
 
   sold(s) {

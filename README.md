@@ -43,6 +43,8 @@ Every moment has its own sound, designed in code with the Web Audio API (no file
 |---|---|---|
 | Player taken up | drum roll, boom, brass chord | "Next on the block, *name*. Favourite game, Chess, Pro level. Base price, 20 points. Let the bidding begin!" |
 | Bid | two marimba notes, each team in its own key | "Team Red, 45 points!" (always the latest bid) |
+| Going once | deep hit + one bell; the music speeds up and a clock ticks | "Going once! Team Red, at 45 points." |
+| Going twice | deep hit + two bells; trembling strings join the music | "Going twice! Last chance... Team Red, 45 points." |
 | SOLD | build-up, gavel slam, air horn, crowd cheering | "Sold! *name* goes to Team Red, for 55 points!" |
 | Unsold | sad trombone | "*name* goes unsold." |
 | Bid undone | tape rewind | "Bid withdrawn. Team Blue leads at 40 points." |
@@ -50,6 +52,12 @@ Every moment has its own sound, designed in code with the Web Audio API (no file
 | Result | boom, air horn, cheer | "Chess, Match 1. Team Red wins!" |
 | Game champions | cymbal, "Charge!" on the organ, fireworks | "Team Red are the Chess champions!" |
 | Overall Champions | timpani roll, double "Charge!", fireworks, long ovation | "And the Overall Champions of Sports Day 2027 are... Team Red!" |
+
+**Going once, going twice:** the auctioneer presses **SOLD** (or `S`) as usual. The screens then show *Going once…*, then *Going twice…* (about 3½ seconds each), and the player is sold. A new bid stops the countdown; **✋ Stop** cancels it; pressing SOLD again during the countdown sells at once.
+
+**Suspense music** (a heartbeat, a dark pulsing bass and drone) plays on every screen showing the auction stage while a player is on the block. It builds as bids come in, speeds up with a ticking clock at *Going once*, adds trembling strings at *Going twice*, and stops on SOLD or UNSOLD.
+
+**The announcer is an Indian man.** The app picks, in order: *Microsoft Prabhat (Natural), English (India)* (in Microsoft Edge), *Microsoft Ravi* (Windows English (India) speech pack), *Rishi* (Mac/iPhone). If none is on the computer, Admin → Data & sound shows how to get one; until then a male English voice is used.
 
 Sound effects go quieter while the announcer speaks. Use the 🔊 button in the header to mute everything. **Admin → Data & sound** has volume, previews, and the announcer settings (on/off, voice, speed). These settings apply **to that screen only**: keep the voice on the projector and turn it off on the auctioneer's laptop if both are in the same room. Browsers stay silent until the page is clicked once, so each screen shows a "Click anywhere to turn on sound" tip. For the most natural voice, run the projector screen in **Microsoft Edge** (it has natural Indian English voices, chosen automatically).
 

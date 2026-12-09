@@ -815,3 +815,27 @@ body.projector .area-tag { display: none; }
   animation: up 0.4s ease both, blink 2.4s 1s infinite;
 }
 .voice-head { margin: 22px 0 8px; font-size: 18px; font-weight: 900; }
+
+/* ── Going once… going twice… ── */
+.going-banner {
+  position: absolute; top: 18px; right: 18px; z-index: 3;
+  padding: 10px 22px; border-radius: 14px; transform: rotate(-4deg);
+  background: var(--ink); color: var(--gold-hi); border: 3px solid var(--gold-hi);
+  font-size: clamp(26px, 3.6vw, 46px); font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase;
+  box-shadow: 0 10px 30px rgba(17, 36, 36, 0.35);
+  animation: stamp 0.45s cubic-bezier(.2, 1.6, .4, 1) both, goingpulse 1s 0.45s ease-in-out infinite;
+}
+.stage.going-2 .going-banner { background: var(--bad); color: #fff; border-color: #fff; animation-duration: 0.45s, 0.6s; }
+.stage.going-1, .stage.going-2 { box-shadow: 0 0 0 4px var(--gold-hi), var(--shadow); }
+.stage.going-2 { box-shadow: 0 0 0 5px var(--bad), var(--shadow); animation: shake 0.5s ease-in-out infinite; }
+@keyframes goingpulse { 50% { transform: rotate(-4deg) scale(1.07); } }
+@keyframes shake { 25% { transform: translateX(-1px); } 75% { transform: translateX(1px); } }
+.sold-btn.counting { animation: blink 1s infinite; }
+.voice-ok { color: var(--good); font-weight: 800; margin: 0 0 10px; }
+@media (max-width: 680px) { .going-banner { position: static; transform: none; align-self: flex-start; margin-bottom: 10px; } }
+/* the banner sits as a strip across the top of the stage, so it never covers the player's name */
+.going-banner { position: relative; top: auto; right: auto; transform: none; text-align: center; align-self: stretch; padding: 12px 18px; }
+@keyframes goingpulse { 50% { transform: scale(1.025); } }
+@keyframes stamp-in { from { transform: scale(1.4); opacity: 0; } }
+.going-banner { animation: stamp-in 0.35s cubic-bezier(.2, 1.6, .4, 1) both, goingpulse 1s 0.35s ease-in-out infinite; }
+.stage.going-2 .going-banner { animation-duration: 0.35s, 0.55s; }

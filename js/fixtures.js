@@ -6,7 +6,7 @@
 // filled in once it is known:  W:<matchId> winner of a match,
 // L:<matchId> loser of a match,  R:<n> team ranked n in the league table.
 
-import { GAMES, uid } from './auction.js?v=20261209c';
+import { GAMES, uid } from './auction.js?v=20261209e';
 
 export const FORMATS = {
   league_final: { label: 'League + Final', help: 'Every team plays every other team once (6 matches). The top two in the table play the Final.' },

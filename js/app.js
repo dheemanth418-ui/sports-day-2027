@@ -1,16 +1,16 @@
-import { createStore } from './store.js?v=20261209c';
-import { sfx } from './sfx.js?v=20261209c';
+import { createStore } from './store.js?v=20261209e';
+import { sfx } from './sfx.js?v=20261209e';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText,
-} from './auction.js?v=20261209c';
+} from './auction.js?v=20261209e';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261209c';
+} from './fixtures.js?v=20261209e';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261209c';
+} from './points.js?v=20261209e';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -160,8 +160,9 @@ function liveView(dock = '') {
       ? '<span class="pulse"></span> On the block'
       : a.status === 'sold' ? 'Sold' : 'Unsold: may return later';
     stage = `
-      <div class="stage card ${a.status}" style="--lead:${leader?.color || 'var(--gold)'}">
+      <div class="stage card ${a.status}${a.status === 'live' && a.call ? ` going-${a.call}` : ''}" style="--lead:${leader?.color || 'var(--gold)'}">
         ${stamp}
+        ${a.status === 'live' && a.call ? `<div class="going-banner" aria-live="assertive">${a.call === 1 ? 'Going once…' : 'Going twice…'}</div>` : ''}
         <div class="kicker">${label}</div>
         <div class="player-hero">
           ${avatar(p, 'xl')}
@@ -948,7 +949,9 @@ function auctioneerDock() {
       </div>
       <div class="dock-row">
         <span class="dock-step">3</span>
-        <button class="btn gold lg sold-btn" data-act="sold" ${live && a.team ? '' : 'disabled'}>🔨 SOLD${leader && live ? ` to ${esc(leader.name)} · ${fmt(a.bid)}` : ''} <kbd>S</kbd></button>
+        ${live && a.call ? `<button class="btn gold lg sold-btn counting" data-act="sold">⚡ ${a.call === 1 ? 'Going once…' : 'Going twice…'} Sell now <kbd>S</kbd></button>
+          <button class="btn lg" data-act="stop-going">✋ Stop</button>`
+          : `<button class="btn gold lg sold-btn" data-act="sold" ${live && a.team ? '' : 'disabled'} title="Going once, going twice, then SOLD. A new bid stops it.">🔨 SOLD${leader && live ? ` to ${esc(leader.name)} · ${fmt(a.bid)}` : ''} <kbd>S</kbd></button>`}
         <button class="btn danger lg" data-act="unsold" ${live ? '' : 'disabled'}>Unsold <kbd>U</kbd></button>
         <button class="btn ghost" data-act="undo-bid" ${live && a.bids.length ? '' : 'disabled'}>↶ Undo bid <kbd>Z</kbd></button>
         <button class="btn ghost sm" data-act="clear" ${a.status === 'idle' ? 'disabled' : ''}>Clear stage</button>
@@ -1187,7 +1190,7 @@ function adminTeams() {
 
 function adminData() {
   const previews = [
-    ['spotlight', '🥁 Player taken up (drum roll + boom)'], ['bid', '🎵 Bid (each team its own notes)'], ['sold', '🔨 SOLD (gavel + air horn + crowd)'],
+    ['spotlight', '🥁 Player taken up (drum roll + boom)'], ['bid', '🎵 Bid (each team its own notes)'], ['going', '🔔 Going once'], ['sold', '🔨 SOLD (gavel + air horn + crowd)'],
     ['unsold', '🎺 Unsold (sad trombone)'], ['undo', '⏪ Undo'], ['error', '⛔ Bid refused'],
     ['kickoff', '📣 Match starts (whistle)'], ['result', '🏁 Result saved'], ['champion', '🏆 Game champions (Charge!)'], ['overall', '👑 Overall Champions (fireworks)'],
   ];
@@ -1214,16 +1217,26 @@ function adminData() {
       <p class="muted" style="margin-top:0">The announcer calls out each player, every bid (team and points), SOLD and UNSOLD, and the match results. These settings are for <b>this screen only</b>: turn the voice on for the projector and off on the auctioneer's laptop if both are in the same room.</p>
       <div class="row" style="margin-bottom:12px">
         <label class="check"><input type="checkbox" id="voice-on" ${sfx.voice ? 'checked' : ''}> Announcer voice on</label>
+        <label class="check"><input type="checkbox" id="music-on" ${sfx.music ? 'checked' : ''}> Suspense music while bidding</label>
         <label class="field" style="flex-direction:row;align-items:center;gap:10px">Voice
           <select class="input" id="voice-name" style="width:auto;min-width:220px">${voices.length
-            ? voices.map((v) => `<option value="${esc(v.name)}" ${v.name === sfx.voiceName ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')
+            ? voices.map((v) => `<option value="${esc(v.name)}" ${v.name === sfx.voiceName ? 'selected' : ''}>${v.indianMale ? '🇮🇳 ' : ''}${esc(v.name)} (${esc(v.lang)})</option>`).join('')
             : '<option value="">Default voice</option>'}</select>
         </label>
         <label class="field" style="flex-direction:row;align-items:center;gap:10px">Speed
           <input type="range" id="voice-rate" min="70" max="140" value="${Math.round(sfx.rate * 100)}" style="width:140px">
         </label>
       </div>
-      <div class="row">${lines.map(([t, l]) => `<button class="btn sm" data-act="preview-voice" data-text="${esc(t)}">${l}</button>`).join('')}</div>`
+      ${sfx.indianMale ? `<p class="voice-ok">✓ Indian male voice: <b>${esc(sfx.voiceName)}</b></p>`
+        : `<div class="notice"><b>No Indian male voice on this computer${voices.length ? ` (using ${esc(sfx.voiceName)})` : ''}.</b> To get one:
+          <ol style="margin:6px 0 0">
+            <li><b>Easiest:</b> open this site in <b>Microsoft Edge</b>. It has <b>Microsoft Prabhat (Natural), English (India)</b>, chosen automatically (needs internet).</li>
+            <li>Or in Windows: <b>Settings → Time &amp; language → Speech → Add voices → English (India)</b>. This adds <b>Microsoft Ravi</b>, which works in every browser and offline. Then reload this page.</li>
+          </ol></div>`}
+      <div class="row">${lines.map(([t, l]) => `<button class="btn sm" data-act="preview-voice" data-text="${esc(t)}">${l}</button>`).join('')}
+        <button class="btn sm" data-act="preview-voice" data-text="Going once! Team Red, at 45 points.">🎙️ Going once</button>
+        <button class="btn sm" data-act="preview-voice" data-text="Going twice! Last chance... Team Red, 45 points.">🎙️ Going twice</button>
+        <button class="btn sm" data-act="preview-music">🎻 Suspense music (8 s)</button></div>`
         : '<p class="muted">This browser has no speech voice. Use Chrome or Edge on the projector screen to hear the announcer.</p>'}
     </section>
     <section class="panel card">
@@ -1429,6 +1442,30 @@ function fixturesCsv() {
   return lines.join('\r\n');
 }
 
+// ── SOLD: "Going once… going twice… SOLD!" ──────────
+// The auctioneer's screen runs the countdown; every screen sees each step.
+// A new bid (or undo, or Unsold) stops it. Pressing SOLD again sells at once.
+const GOING_MS = 3400; // longer than the screens' update check, so none misses a step
+let goingTimer = null;
+function startGoing() {
+  const a = S.auction;
+  if (a.status !== 'live') return toast('No player is on the block', 'error');
+  if (!a.team) return toast('No bids yet: record a bid or mark Unsold', 'error');
+  const counting = goingTimer && (a.call || 0) > 0;
+  clearTimeout(goingTimer); goingTimer = null; // a countdown a new bid stopped is finished with
+  if (counting) return run((s) => actions.sold(s)); // pressed again while counting: sell now
+  const key = () => `${S.auction.playerId}:${S.auction.bids.length}:${S.auction.status}`;
+  const k0 = key();
+  const step = async () => {
+    goingTimer = null;
+    if (key() !== k0 || S.auction.status !== 'live') return; // a new bid came in: the countdown stops
+    if ((S.auction.call || 0) < 2) {
+      if (await run((s) => actions.going(s))) goingTimer = setTimeout(step, GOING_MS);
+    } else run((s) => actions.sold(s));
+  };
+  step();
+}
+
 // ── Actions (clicks) ───────────────────────────────
 const handlers = {
   projector: () => {
@@ -1445,7 +1482,8 @@ const handlers = {
   random: () => run((s) => actions.random(s)),
   bid: (el) => placeBid(el.dataset.team),
   'undo-bid': () => run((s) => actions.undoBid(s)),
-  sold: () => run((s) => actions.sold(s)),
+  sold: () => startGoing(),
+  'stop-going': () => { clearTimeout(goingTimer); goingTimer = null; run((s) => actions.stopGoing(s)); },
   unsold: () => run((s) => actions.unsold(s)),
   clear: () => run((s) => actions.clearStage(s)),
   revert: (el) => {
@@ -1482,6 +1520,10 @@ const handlers = {
   import: () => importModal(),
   'preview-sound': (el) => sfx.preview(el.dataset.sound, 1),
   'preview-voice': (el) => sfx.sayPreview(el.dataset.text),
+  'preview-music': () => {
+    if (!sfx.on || !sfx.music) return toast('Turn on sound and suspense music first', 'error');
+    [[0, 1], [3000, 2], [5500, 3], [8000, 0]].forEach(([ms, lv]) => setTimeout(() => sfx.setMusicLevel(lv), ms));
+  },
   sample: () => run((s) => actions.importPlayers(s, SAMPLE_PLAYERS), (r) => `${r.added.length} sample players added`),
   export: () => download(`sports-day-2027-backup-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`, JSON.stringify(S, null, 2), 'application/json'),
   'export-points': () => download('sports-day-2027-points-table.csv', '\ufeff' + pointsCsv(), 'text/csv'),
@@ -1547,6 +1589,7 @@ view.addEventListener('change', async (e) => {
   if (map[e.target.id]) { ui[map[e.target.id]] = e.target.value; render(); }
   if (e.target.id === 'snd-on') sfx.setOn(e.target.checked);
   if (e.target.id === 'voice-on') sfx.setVoice(e.target.checked);
+  if (e.target.id === 'music-on') sfx.setMusic(e.target.checked);
   if (e.target.id === 'voice-name') { sfx.setVoiceName(e.target.value); sfx.sayPreview('Team Blue, 30 points!'); }
   if (e.target.classList.contains('form-email')) {
     const id = e.target.dataset.id;
@@ -1621,7 +1664,8 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   const team = KEY_TEAM[k];
-  const shortcut = { s: () => actions.sold, u: () => actions.unsold, z: () => actions.undoBid, n: () => actions.random }[k];
+  if (k === 's') { e.preventDefault(); startGoing(); return; }
+  const shortcut = { u: () => actions.unsold, z: () => actions.undoBid, n: () => actions.random }[k];
   if (!team && !shortcut) return;
   e.preventDefault();
   if (team) placeBid(team);
@@ -1694,6 +1738,10 @@ function render() {
 
   updateBidPreview();
 
+  // Suspense music while a player is on the block (only on screens showing the stage).
+  const onBlock = view.querySelector('.stage.live') && S.auction.status === 'live';
+  sfx.setMusicLevel(onBlock ? 1 + Math.min(2, S.auction.call || 0) : 0, S.auction.bids.length);
+
   // A player just sold: the whole screen takes the buying team's colour.
   const soldTo = view.querySelector('.stage.sold') && S.auction.status === 'sold' ? teamById(S.auction.team) : null;
   document.body.classList.toggle('sold-wash', !!soldTo);
@@ -1722,7 +1770,8 @@ const say = {
     return `Next on the block, ${pr?.name || p.name}.${fav} Base price, ${p.basePrice ?? S.auction.bid} points. Let the bidding begin!`;
   },
   bid: (b) => `${teamName(b.team)}, ${b.amount} points!`,
-  sold: (p, a) => `Sold! ${p?.name || 'The player'} goes to ${teamName(a.team)}, for ${a.bid} points!`,
+  sold: (p, a, before) => `${['Going once, going twice... ', 'Going twice... ', ''][Math.min(2, before?.call || 0)]}Sold! ${p?.name || 'The player'} goes to ${teamName(a.team)}, for ${a.bid} points!`,
+  going: (n, from) => (n === 2 && !from ? 'Going once... going twice!' : n === 2 ? `Going twice! Last chance... ${teamName(S.auction.team)}, ${S.auction.bid} points.` : `Going once! ${teamName(S.auction.team)}, at ${S.auction.bid} points.`),
   unsold: (p) => `${p?.name || 'The player'} goes unsold.`,
   undo: (a) => {
     const last = a.bids[a.bids.length - 1];
@@ -1737,7 +1786,7 @@ function soundFor(before, a) {
   const newResult = a.resultId && a.resultId !== before.resultId;
   if (newResult && a.status === 'sold') {
     sfx.play('sold');
-    return sfx.say(say.sold(p, a), { delay: 900, interrupt: true }); // straight after the gavel
+    return sfx.say(say.sold(p, a, before), { delay: (before.call || 0) >= 2 ? 900 : 300, interrupt: true }); // straight after the gavel
   }
   if (newResult && a.status === 'unsold') {
     sfx.play('unsold');
@@ -1756,6 +1805,10 @@ function soundFor(before, a) {
     if (a.bids.length < before.bids.length) {
       sfx.play('undo');
       return sfx.say(say.undo(a), { interrupt: true });
+    }
+    if ((a.call || 0) > (before.call || 0)) {
+      sfx.play('going', a.call);
+      return sfx.say(say.going(a.call, before.call || 0), { delay: 250, interrupt: true });
     }
   }
 }

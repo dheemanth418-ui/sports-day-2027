@@ -3,8 +3,8 @@
 // LocalStore  → this browser only (tabs on the same computer stay in sync)
 // FirebaseStore → Firestore real-time document, shared with every viewer
 
-import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261209c';
-import { defaultState } from './auction.js?v=20261209c';
+import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261209e';
+import { defaultState } from './auction.js?v=20261209e';
 
 const KEY = 'sd2027_state';
 const PW_KEY = 'sd2027_admin_hash';
@@ -95,6 +95,7 @@ class LocalStore extends Emitter {
 // data back. The browser keeps a backup copy, and other screens poll for updates.
 const TOKEN_KEY = 'sd2027_token';
 const POLL_MS = 2500;
+const POLL_LIVE_MS = 1200;
 
 async function api(path, options = {}) {
   // Never wait forever: a hung request must fail visibly, not look saved.
@@ -128,7 +129,12 @@ class ServerStore extends Emitter {
     this.backup();
     this.sync = 'saved';
     await this.loadPhotos(r.json.photosRev);
-    setInterval(() => this.poll(), POLL_MS);
+    // Check for updates faster while a player is on the block, so every screen hears each bid promptly.
+    const tick = async () => {
+      await this.poll();
+      setTimeout(tick, this.state?.auction?.status === 'live' ? POLL_LIVE_MS : POLL_MS);
+    };
+    setTimeout(tick, POLL_MS);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.poll(); });
   }
 
