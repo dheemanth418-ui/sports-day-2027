@@ -1,16 +1,16 @@
-import { createStore } from './store.js?v=20261209i';
-import { sfx } from './sfx.js?v=20261209i';
+import { createStore } from './store.js?v=20261209j';
+import { sfx } from './sfx.js?v=20261209j';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText,
-} from './auction.js?v=20261209i';
+} from './auction.js?v=20261209j';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261209i';
+} from './fixtures.js?v=20261209j';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261209i';
+} from './points.js?v=20261209j';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -375,7 +375,7 @@ function homeView() {
   return `
     <section class="home">
       <div class="home-hero">
-        <div class="kicker">MCA</div>
+        <svg class="mca-logo" viewBox="0 0 390 200" role="img" aria-label="MCA Consulting"><g fill="none" stroke="currentColor" stroke-width="7"><path d="M22 132V30l55 82 55-82v102"/><path d="M251 48A52 52 0 1 0 251 114"/><path class="apex" d="M302 74L321 30L340 74"/><path d="M297 86L278 132M345 86L364 132"/></g><text x="22" y="186" fill="currentColor" font-family="Montserrat, Urbanist, sans-serif" font-size="33" font-weight="500" textLength="342" lengthAdjust="spacing">CONSULTING</text></svg>
         <h1>${esc(S.settings.eventName || 'Sports Day 2027')}</h1>
         <p>Four teams. Four games. One overall champion. Where would you like to go?</p>
         <div class="home-teams">${S.teams.map((t) => `<span class="team-badge" style="${teamVars(t)}">${esc(t.name)}</span>`).join('')}</div>
