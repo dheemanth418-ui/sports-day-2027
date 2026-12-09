@@ -59,6 +59,8 @@ Every moment has its own sound, designed in code with the Web Audio API (no file
 
 **The announcer is an Indian man.** The app picks, in order: *Microsoft Prabhat (Natural), English (India)* (in Microsoft Edge), *Microsoft Ravi* (Windows English (India) speech pack), *Rishi* (Mac/iPhone). If none is on the computer, Admin → Data & sound shows how to get one; until then a male English voice is used.
 
+The announcer speaks in a lively **cricket-commentary style** ("Team Blue come straight back, 45! This is heating up!", "SOLD! … What a signing!") at **1.2× speed** by default; the Speed slider in Admin → Data & sound goes from 0.8× to 1.8×.
+
 Sound effects go quieter while the announcer speaks. Use the 🔊 button in the header to mute everything. **Admin → Data & sound** has volume, previews, and the announcer settings (on/off, voice, speed). These settings apply **to that screen only**: keep the voice on the projector and turn it off on the auctioneer's laptop if both are in the same room. Browsers stay silent until the page is clicked once, so each screen shows a "Click anywhere to turn on sound" tip. For the most natural voice, run the projector screen in **Microsoft Edge** (it has natural Indian English voices, chosen automatically).
 
 ## Site layout

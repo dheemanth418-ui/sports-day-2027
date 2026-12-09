@@ -3,8 +3,8 @@
 // game), optionally for every match won or drawn, plus any bonus or penalty
 // the Sports Committee awards. Every number is editable by the admin.
 
-import { GAMES, uid } from './auction.js?v=20261209e';
-import { gameOutcome, matchesFor } from './fixtures.js?v=20261209e';
+import { GAMES, uid } from './auction.js?v=20261209f';
+import { gameOutcome, matchesFor } from './fixtures.js?v=20261209f';
 
 export const PLACES = ['1st', '2nd', '3rd', '4th'];
 export const PLACE_MEDAL = ['🥇', '🥈', '🥉', '4th'];

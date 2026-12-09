@@ -3,10 +3,13 @@
 // uses the browser's own speech voice: nothing to download, works offline.
 
 const PREF_KEY = 'sd2027_sound';
-const DEFAULTS = { on: true, volume: 0.8, voice: true, voiceName: '', rate: 0.95, music: true };
+const DEFAULTS = { on: true, volume: 0.8, voice: true, voiceName: '', rate: 1.2, music: true, v: 2 };
 const prefs = (() => {
-  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(PREF_KEY) || '{}') }; }
-  catch { return { ...DEFAULTS }; }
+  try {
+    const saved = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
+    if (saved.v !== DEFAULTS.v) { delete saved.rate; delete saved.voiceName; } // new faster announcer, and pick the Indian voice afresh
+    return { ...DEFAULTS, ...saved, v: DEFAULTS.v };
+  } catch { return { ...DEFAULTS }; }
 })();
 const savePrefs = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch { /* private mode */ } };
 
@@ -488,7 +491,7 @@ export const sfx = {
   setVolume(v) { prefs.volume = Math.max(0, Math.min(1, v)); savePrefs(); if (master) master.gain.value = prefs.volume; changed(); },
   setVoice(on) { prefs.voice = !!on; savePrefs(); if (!on) synth?.cancel(); changed(); },
   setVoiceName(name) { prefs.voiceName = name; savePrefs(); changed(); },
-  setRate(r) { prefs.rate = Math.max(0.7, Math.min(1.4, Number(r) || 1)); savePrefs(); changed(); },
+  setRate(r) { prefs.rate = Math.max(0.8, Math.min(1.8, Number(r) || 1.2)); savePrefs(); changed(); },
   onChange(fn) { listeners.add(fn); },
   render: renderOffline,
 };

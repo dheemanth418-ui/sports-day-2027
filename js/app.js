@@ -1,16 +1,16 @@
-import { createStore } from './store.js?v=20261209e';
-import { sfx } from './sfx.js?v=20261209e';
+import { createStore } from './store.js?v=20261209f';
+import { sfx } from './sfx.js?v=20261209f';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText,
-} from './auction.js?v=20261209e';
+} from './auction.js?v=20261209f';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261209e';
+} from './fixtures.js?v=20261209f';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261209e';
+} from './points.js?v=20261209f';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -1196,10 +1196,10 @@ function adminData() {
   ];
   const voices = sfx.voices();
   const lines = [
-    ['Next on the block, Leo Jose. Favourite game, Chess, Pro level. Base price, 20 points. Let the bidding begin!', '🎙️ Player taken up'],
-    ['Team Red, 45 points!', '🎙️ A bid'],
-    ['Sold! Leo Jose goes to Team Red, for 55 points!', '🎙️ Sold'],
-    ['Leo Jose goes unsold.', '🎙️ Unsold'],
+    ['Here comes Leo Jose! Loves Chess, and plays it at Pro level. Base price, 20. Who is going to make the first move?', '🎙️ Player taken up'],
+    ['Team Blue come straight back, 45! This is heating up!', '🎙️ A bid'],
+    ['SOLD! Leo Jose goes to Team Red, for 55 points! What a signing!', '🎙️ Sold'],
+    ['No takers for Leo Jose. Unsold, for now.', '🎙️ Unsold'],
   ];
   return `
     <section class="panel card">
@@ -1224,7 +1224,8 @@ function adminData() {
             : '<option value="">Default voice</option>'}</select>
         </label>
         <label class="field" style="flex-direction:row;align-items:center;gap:10px">Speed
-          <input type="range" id="voice-rate" min="70" max="140" value="${Math.round(sfx.rate * 100)}" style="width:140px">
+          <input type="range" id="voice-rate" min="80" max="180" value="${Math.round(sfx.rate * 100)}" style="width:160px">
+          <span class="muted small" id="voice-rate-val">${sfx.rate.toFixed(2)}×</span>
         </label>
       </div>
       ${sfx.indianMale ? `<p class="voice-ok">✓ Indian male voice: <b>${esc(sfx.voiceName)}</b></p>`
@@ -1234,8 +1235,8 @@ function adminData() {
             <li>Or in Windows: <b>Settings → Time &amp; language → Speech → Add voices → English (India)</b>. This adds <b>Microsoft Ravi</b>, which works in every browser and offline. Then reload this page.</li>
           </ol></div>`}
       <div class="row">${lines.map(([t, l]) => `<button class="btn sm" data-act="preview-voice" data-text="${esc(t)}">${l}</button>`).join('')}
-        <button class="btn sm" data-act="preview-voice" data-text="Going once! Team Red, at 45 points.">🎙️ Going once</button>
-        <button class="btn sm" data-act="preview-voice" data-text="Going twice! Last chance... Team Red, 45 points.">🎙️ Going twice</button>
+        <button class="btn sm" data-act="preview-voice" data-text="Going once... 45, with Team Red. Any more?">🎙️ Going once</button>
+        <button class="btn sm" data-act="preview-voice" data-text="Going twice! The hammer is up... Team Red, 45.">🎙️ Going twice</button>
         <button class="btn sm" data-act="preview-music">🎻 Suspense music (8 s)</button></div>`
         : '<p class="muted">This browser has no speech voice. Use Chrome or Edge on the projector screen to hear the announcer.</p>'}
     </section>
@@ -1582,7 +1583,11 @@ view.addEventListener('input', (e) => {
   if (map[e.target.id]) { ui[map[e.target.id]] = e.target.value; render(); }
   if (e.target.id === 'pts') updateBidPreview();
   if (e.target.id === 'snd-vol') sfx.setVolume(e.target.value / 100);
-  if (e.target.id === 'voice-rate') sfx.setRate(e.target.value / 100);
+  if (e.target.id === 'voice-rate') {
+    sfx.setRate(e.target.value / 100);
+    const v = document.getElementById('voice-rate-val');
+    if (v) v.textContent = `${sfx.rate.toFixed(2)}×`;
+  }
 });
 view.addEventListener('change', async (e) => {
   const map = { 'f-status': 'status', 'f-game': 'game', 'f-team': 'team' };
@@ -1591,6 +1596,7 @@ view.addEventListener('change', async (e) => {
   if (e.target.id === 'voice-on') sfx.setVoice(e.target.checked);
   if (e.target.id === 'music-on') sfx.setMusic(e.target.checked);
   if (e.target.id === 'voice-name') { sfx.setVoiceName(e.target.value); sfx.sayPreview('Team Blue, 30 points!'); }
+  if (e.target.id === 'voice-rate') sfx.sayPreview('Team Red come in at 45! Going once...');
   if (e.target.classList.contains('form-email')) {
     const id = e.target.dataset.id;
     try {
@@ -1762,20 +1768,56 @@ let prevAuction = null;
 
 // What the announcer says. Short and clear, like a real auctioneer.
 const teamName = (id) => `Team ${teamById(id)?.name || ''}`;
+// Lively, cricket-commentary style. Each moment has a few ways of saying it, so it never sounds repeated.
+let lineNo = 0;
+const pick = (list) => list[(lineNo++) % list.length];
 const say = {
   intro(p) {
     if (!p) return '';
     const pr = profileOf(p);
-    const fav = pr?.favourite ? ` Favourite game, ${pr.favourite}${pr.levels?.[pr.favourite] ? `, ${pr.levels[pr.favourite]} level` : ''}.` : '';
-    return `Next on the block, ${pr?.name || p.name}.${fav} Base price, ${p.basePrice ?? S.auction.bid} points. Let the bidding begin!`;
+    const name = pr?.name || p.name;
+    const lvl = pr?.favourite && pr.levels?.[pr.favourite];
+    const fav = pr?.favourite ? pick([
+      ` Loves ${pr.favourite}${lvl ? `, and plays it at ${lvl} level` : ''}.`,
+      ` ${pr.favourite} is the favourite game${lvl ? `, ${lvl} level` : ''}.`,
+    ]) : '';
+    const base = p.basePrice ?? S.auction.bid;
+    return pick([
+      `Here comes ${name}!${fav} Base price, ${base}. Who's going to make the first move?`,
+      `Next up on the block, ${name}!${fav} Starting at ${base} points. Let's see who wants this one!`,
+      `And now, ${name}!${fav} Base price ${base}. The floor is open!`,
+    ]);
   },
-  bid: (b) => `${teamName(b.team)}, ${b.amount} points!`,
-  sold: (p, a, before) => `${['Going once, going twice... ', 'Going twice... ', ''][Math.min(2, before?.call || 0)]}Sold! ${p?.name || 'The player'} goes to ${teamName(a.team)}, for ${a.bid} points!`,
-  going: (n, from) => (n === 2 && !from ? 'Going once... going twice!' : n === 2 ? `Going twice! Last chance... ${teamName(S.auction.team)}, ${S.auction.bid} points.` : `Going once! ${teamName(S.auction.team)}, at ${S.auction.bid} points.`),
-  unsold: (p) => `${p?.name || 'The player'} goes unsold.`,
+  bid(b, a) {
+    const t = teamName(b.team);
+    const n = a?.bids?.length || 1;
+    if (n === 1) return pick([`${t} open the bidding at ${b.amount}!`, `And ${t} get us going, ${b.amount}!`]);
+    const prev = a.bids[n - 2];
+    const hot = n >= 6 ? pick([' This is heating up!', ' What a contest!', ' Nobody backing down!']) : '';
+    if (prev && prev.team !== b.team && n >= 3 && n % 4 === 3 && a.bids[n - 3]?.team === b.team) {
+      return `${t} come straight back, ${b.amount}!${hot}`;
+    }
+    return pick([`${t}, ${b.amount}!${hot}`, `${b.amount} from ${t}!${hot}`, `${t} go to ${b.amount}!${hot}`]);
+  },
+  going(n, from) {
+    const a = S.auction;
+    const t = teamName(a.team);
+    if (n === 2 && !from) return `Going once... going twice! ${t}, ${a.bid}.`;
+    if (n === 2) return pick([`Going twice! Last chance, anyone? ${t}, at ${a.bid}...`, `Going twice! The hammer is up... ${t}, ${a.bid}.`]);
+    return pick([`Going once! ${t}, at ${a.bid}.`, `Going once... ${a.bid}, with ${t}. Any more?`]);
+  },
+  sold(p, a, before) {
+    const name = p?.name || 'The player';
+    const lead = ['Going once, going twice... ', 'Going twice... ', ''][Math.min(2, before?.call || 0)];
+    const big = p?.basePrice && a.bid >= p.basePrice * 2;
+    const tail = big ? pick(['What a price!', 'They really wanted this one!', 'Big money!'])
+      : pick(['What a signing!', 'Lovely pick-up!', 'Great bit of business!', 'Smart buy!']);
+    return `${lead}SOLD! ${name} goes to ${teamName(a.team)}, for ${a.bid} points! ${tail}`;
+  },
+  unsold: (p) => pick([`No takers for ${p?.name || 'this player'}. Unsold, for now.`, `${p?.name || 'The player'} goes unsold. We'll see them again later.`]),
   undo: (a) => {
     const last = a.bids[a.bids.length - 1];
-    return last ? `Bid withdrawn. ${teamName(last.team)} leads at ${last.amount} points.` : `Bid withdrawn. Back to the base price, ${a.bid} points.`;
+    return last ? `That bid is withdrawn. ${teamName(last.team)} back in front, ${last.amount}.` : `That bid is withdrawn. Back to the base price, ${a.bid}.`;
   },
 };
 
@@ -1800,7 +1842,7 @@ function soundFor(before, a) {
     if (a.bids.length > before.bids.length) {
       const b = a.bids[a.bids.length - 1];
       sfx.play('bid', Math.max(0, S.teams.findIndex((t) => t.id === b?.team)));
-      return sfx.say(say.bid(b), { delay: 120, interrupt: true }); // always the latest bid, never a backlog
+      return sfx.say(say.bid(b, a), { delay: 120, interrupt: true }); // always the latest bid, never a backlog
     }
     if (a.bids.length < before.bids.length) {
       sfx.play('undo');
@@ -1835,9 +1877,9 @@ function matchEvents(before, after, quiet = false) {
   sfx.play(event.type);
   const m = event.m;
   const side = (s) => teamName(sideTeam(S, m, s));
-  if (event.type === 'kickoff') sfx.say(`${m.game}, ${m.label}. ${side('a')} versus ${side('b')}. The match is on!`, { delay: 1300, interrupt: true });
-  if (event.type === 'result') sfx.say(`${m.game}, ${m.label}. ${m.winner === 'draw' ? 'The match is drawn.' : `${side(m.winner)} wins!`}`, { delay: 900, interrupt: true });
-  if (event.type === 'champion') sfx.say(`${teamName(event.team)} are the ${m.game} champions!`, { delay: 1300, interrupt: true });
+  if (event.type === 'kickoff') sfx.say(`${m.game}, ${m.label}. ${side('a')} take on ${side('b')}... and we are underway!`, { delay: 1300, interrupt: true });
+  if (event.type === 'result') sfx.say(`${m.game}, ${m.label}. ${m.winner === 'draw' ? 'Honours even! The match is drawn.' : `${side(m.winner)} win it! ${pick(['Well played!', 'What a performance!', 'Superb!'])}`}`, { delay: 900, interrupt: true });
+  if (event.type === 'champion') sfx.say(`${teamName(event.team)} are the ${m.game} champions! Take a bow!`, { delay: 1300, interrupt: true });
   if (event.type === 'champion') {
     const t = teamById(event.team);
     setTimeout(() => confetti([t?.color || '#C29537', '#C29537', '#ffffff', t?.color || '#025B6A']), 300);
@@ -1859,7 +1901,7 @@ function onState(state) {
   prevMatches = structuredClone(S.matches || []);
   if (crowned) {
     sfx.play('overall');
-    sfx.say(`And the Overall Champions of ${S.settings.eventName || 'Sports Day 2027'} are... ${teamName(overall)}!`, { delay: 1900, interrupt: true });
+    sfx.say(`Ladies and gentlemen... the Overall Champions of ${S.settings.eventName || 'Sports Day 2027'} are... ${teamName(overall)}! What a day, what a team!`, { delay: 1900, interrupt: true });
     const t = teamById(overall);
     const colors = [t?.color || '#C29537', '#C29537', '#E0B55A', '#ffffff', t?.color || '#025B6A'];
     [300, 1500, 2700].forEach((ms) => setTimeout(() => confetti(colors), ms));
