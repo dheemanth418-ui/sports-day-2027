@@ -77,26 +77,22 @@ try {
   // sending again keeps the photo already on file
   assert.equal((await call('POST', 'form', { token: link, answers: { ...answers, favourite: 'Cricket' } })).status, 200);
   assert.equal((await call('GET', 'photos')).json.profiles.p9.favourite, 'Cricket');
-  // ── Common link: pick your name, confirm your e-mail ──
+  // ── Common link: just pick your name ──
   const names = (await call('POST', 'form', { list: true })).json.players;
   assert.deepEqual(names.map((p) => p.name), ['Asha', 'Bina']);
   assert.ok(!JSON.stringify(names).includes('@'), 'no e-mails in the public list');
-  assert.equal((await call('POST', 'form', { pick: 'p1', email: 'someone@example.com' })).status, 403, 'e-mail on file must match');
-  let c = await call('POST', 'form', { pick: 'p1', email: ' ASHA@example.com ' });
-  assert.equal(c.status, 200);
-  assert.equal((await call('POST', 'form', { token: c.json.token })).json.name, 'Asha');
-  assert.equal((await call('POST', 'form', { token: c.json.token.replace(/.$/, (x) => (x === 'A' ? 'B' : 'A')) })).status, 404, 'forged code refused');
-  assert.equal((await call('POST', 'form', { token: c.json.token.replace('.p1.', '.p9.') })).status, 404, 'code only works for its own player');
-  // a player with no e-mail on file: the first e-mail is saved, then it must match
+  assert.equal((await call('POST', 'form', { pick: 'p1' })).status, 409, 'a sent form cannot be reopened from the common link');
   await store.set('sd2027:state', JSON.stringify({ players: [{ id: 'p1', name: 'Asha' }, { id: 'p9', name: 'Bina' }, { id: 'p5', name: 'Chetan' }], teams: [] }));
-  assert.equal((await call('POST', 'form', { pick: 'p5', email: 'asha@example.com' })).status, 403, "can't use another player's e-mail");
-  assert.equal((await call('POST', 'form', { pick: 'p5', email: 'nope' })).status, 400);
-  c = await call('POST', 'form', { pick: 'p5', email: 'chetan@example.com' });
+  assert.equal((await call('POST', 'form', { pick: 'ghost' })).status, 404);
+  const c = await call('POST', 'form', { pick: 'p5' });
   assert.equal(c.status, 200);
-  assert.equal((await call('POST', 'form', { pick: 'p5', email: 'other@example.com' })).status, 403);
+  assert.equal((await call('POST', 'form', { token: c.json.token })).json.name, 'Chetan');
+  assert.equal((await call('POST', 'form', { token: c.json.token.replace(/.$/, (x) => (x === 'A' ? 'B' : 'A')) })).status, 404, 'forged code refused');
+  assert.equal((await call('POST', 'form', { token: c.json.token.replace('.p5.', '.p9.') })).status, 404, 'code only works for its own player');
   assert.equal((await call('POST', 'form', { token: c.json.token, answers, photo: jpeg })).status, 200);
   assert.equal((await call('GET', 'photos')).json.profiles.p5.jerseyName, 'BINA');
-  assert.equal((await call('GET', 'forms', {}, admin)).json.emails.p5, 'chetan@example.com', 'admin sees the typed e-mail');
+  assert.equal((await call('POST', 'form', { pick: 'p5' })).status, 409, 'now locked to the common link');
+  assert.equal((await call('POST', 'form', { token: c.json.token, answers: { ...answers, favourite: 'Carrom' } })).status, 200, 'same device can still change it');
   console.log('ALL TESTS PASSED');
 } finally {
   await rm(dir, { recursive: true, force: true });

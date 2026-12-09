@@ -3,7 +3,8 @@
 
 const main = document.getElementById('main');
 const who = document.getElementById('who');
-// Opened from the common link (no code)? The player picks their name and confirms their e-mail first.
+// Opened from the common link (no code)? The player picks their name first. The code is kept on this
+// device, so the same player can come back and change their answers.
 let token = (location.hash.slice(1) || new URLSearchParams(location.search).get('t') || '').trim();
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ICON = { Chess: '♞', Carrom: '◎', Badminton: '🏸', Cricket: '🏏' }; // same as the app
@@ -26,8 +27,12 @@ async function photoData(file) {
 
 const fail = (msg) => { who.textContent = 'Form not available'; main.innerHTML = `<div class="err">${esc(msg)}</div>`; };
 
+const CODES = 'sd2027_form_codes';
+const savedCodes = () => { try { return JSON.parse(localStorage.getItem(CODES) || '{}'); } catch { return {}; } };
+const saveCode = (id, code) => { try { localStorage.setItem(CODES, JSON.stringify({ ...savedCodes(), [id]: code })); } catch { /* private window */ } };
+
 async function chooser() {
-  who.textContent = 'Find your name and enter your office e-mail to open your form.';
+  who.textContent = 'Find your name to open your form.';
   let r;
   try { r = await post({ list: true }); } catch { return fail('No internet connection. Please check it and open the link again.'); }
   if (!r.ok) return fail(r.json.error || 'The form could not be opened.');
@@ -40,9 +45,6 @@ async function chooser() {
       <p class="hint">Choose yourself from the list.</p>
       <input id="who-find" type="text" placeholder="🔍 Type to search…" autocomplete="off" style="margin-bottom:8px">
       <select id="who-sel" required><option value="">Choose your name…</option>${players.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>
-      <h2 style="margin-top:18px"><label for="who-mail">Your office e-mail <span class="req">*</span></label></h2>
-      <p class="hint">To make sure only you can fill in your form.</p>
-      <input id="who-mail" type="text" inputmode="email" autocomplete="email" placeholder="name@company.com" required>
       <button class="btn gold" id="go" style="margin-top:18px">Open my form</button>
     </form>`;
   const sel = document.getElementById('who-sel');
@@ -56,14 +58,14 @@ async function chooser() {
   });
   document.getElementById('pick').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const email = document.getElementById('who-mail').value.trim();
     if (!sel.value) { msg.innerHTML = '<div class="err">Please choose your name.</div>'; return; }
-    if (!email) { msg.innerHTML = '<div class="err">Please enter your office e-mail.</div>'; return; }
+    const saved = savedCodes()[sel.value];
+    if (saved) { token = saved; main.innerHTML = '<div class="loading">Loading…</div>'; return start(); }
     const btn = document.getElementById('go');
     btn.disabled = true;
     btn.textContent = 'Opening…';
     let r2;
-    try { r2 = await post({ pick: sel.value, email }); } catch { r2 = { ok: false, json: { error: 'No internet connection. Please try again.' } }; }
+    try { r2 = await post({ pick: sel.value }); } catch { r2 = { ok: false, json: { error: 'No internet connection. Please try again.' } }; }
     if (!r2.ok) {
       btn.disabled = false;
       btn.textContent = 'Open my form';
@@ -71,6 +73,7 @@ async function chooser() {
       return;
     }
     token = r2.json.token;
+    saveCode(sel.value, token);
     main.innerHTML = '<div class="loading">Loading…</div>';
     window.scrollTo(0, 0);
     start();
