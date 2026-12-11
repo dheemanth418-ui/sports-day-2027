@@ -879,3 +879,38 @@ body.projector .area-tag { display: none; }
 .dock .team-bid.chosen { background: var(--c); color: var(--on, #fff); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 45%, transparent); }
 .dock .team-bid.cannot { opacity: 0.45; }
 #pts::placeholder { color: var(--muted); opacity: 0.45; }
+
+/* Live auction: 2 teams on the left, the player in the middle, 2 teams on the right */
+.live-grid.three { grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.live-grid.three .purses { gap: 10px; }
+.live-grid.three .stage { padding: 18px 22px; gap: 12px; min-height: 0; }
+.live-grid.three .player-hero { gap: 14px; }
+.live-grid.three .player-hero h1 { font-size: clamp(18px, 1.9vw, 26px); }
+.live-grid.three .player-hero .meta { font-size: 14px; margin: 2px 0 6px; }
+.live-grid.three .player-hero .base { font-size: 13px; margin-top: 4px; }
+.live-grid.three .avatar.xl { width: 76px; height: 76px; font-size: 28px; border-width: 3px; }
+.live-grid.three .chips.levels.big .chip { font-size: 12px; padding: 4px 8px; }
+.live-grid.three .achieve { font-size: 13px; }
+.live-grid.three .bidbox { padding: 10px 16px; }
+.live-grid.three .bidbox .label { font-size: 11px; }
+.live-grid.three .bid { font-size: clamp(36px, 4.2vw, 56px); }
+.live-grid.three .stamp { top: 12px; right: 12px; font-size: 30px; }
+.live-grid.three .stage.idle h1 { font-size: clamp(24px, 2.8vw, 38px); }
+.live-grid.three .counts { gap: 8px; }
+.live-grid.three .count { padding: 8px 12px; }
+.live-grid.three .count b { font-size: 20px; }
+.live-grid.three .kicker { font-size: 11px; }
+.live-grid.three .purse { padding: 10px 12px; }
+.live-grid.three .purse .name { font-size: 15px; }
+.live-grid.three .purse .left { font-size: 18px; }
+.live-grid.three .purse .left small { font-size: 10px; }
+.live-grid.three .purse .sub { font-size: 11px; }
+.live-grid.three .bar { margin-top: 5px; }
+.live-grid.three .roster h4 { font-size: 10px; }
+.live-grid.three .rp { font-size: 11.5px; line-height: 1.4; }
+@media (max-width: 1000px) {
+  .live-grid.three { grid-template-columns: 1fr; }
+  .live-grid.three .stage { order: -1; }
+  .live-grid.three .purses { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) { .live-grid.three .purses { grid-template-columns: 1fr; } }

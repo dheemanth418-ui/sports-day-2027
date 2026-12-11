@@ -188,13 +188,14 @@ function liveView(dock = '') {
       </div>`;
   }
 
-  const purses = stats.map((t) => `
+  const purseCards = stats.map((t) => `
     <div class="purse card" style="${teamVars(t)}">
       <div class="top"><span class="name">${esc(t.name)}</span><span class="left">${fmt(t.left)} <small>pts left</small></span></div>
       <div class="sub">${t.squad.length}/${S.settings.maxSquad} players · spent ${fmt(t.spent)} · max bid ${fmt(t.maxBid)}</div>
       <div class="bar"><i style="width:${Math.max(0, (t.left / S.settings.purse) * 100)}%"></i></div>
       ${roster(t)}
-    </div>`).join('');
+    </div>`);
+  const half = Math.ceil(purseCards.length / 2);
 
   const recent = S.log.slice(0, 12).map((l) => {
     const pl = playerById(l.playerId);
@@ -205,9 +206,10 @@ function liveView(dock = '') {
   }).join('');
 
   return `
-    <div class="live-grid">
+    <div class="live-grid three">
+      <aside class="purses left" aria-label="Team purses">${purseCards.slice(0, half).join('')}</aside>
       ${stage}
-      <aside class="purses"><h2>Team purses</h2>${purses}</aside>
+      <aside class="purses right" aria-label="Team purses">${purseCards.slice(half).join('')}</aside>
     </div>
     ${dock}
     <section class="recent card">
