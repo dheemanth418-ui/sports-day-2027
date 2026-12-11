@@ -193,11 +193,11 @@ function liveView(dock = '') {
   const purseCards = stats.map((t) => `
     <div class="purse card" style="${teamVars(t)}">
       <div class="top"><span class="name">${esc(t.name)}</span><span class="left">${fmt(t.left)} <small>pts left</small></span></div>
-      <div class="sub">${t.squad.length}/${S.settings.maxSquad} players · spent ${fmt(t.spent)} · max bid ${fmt(t.maxBid)}</div>
+      <div class="sub"><b>${t.squad.length}/${S.settings.maxSquad} players</b>${slotText(t)}</div>
+      <div class="sub">spent ${fmt(t.spent)} · max bid ${fmt(t.maxBid)}</div>
       <div class="bar"><i style="width:${Math.max(0, (t.left / S.settings.purse) * 100)}%"></i></div>
       ${roster(t)}
     </div>`);
-  const half = Math.ceil(purseCards.length / 2);
 
   const recent = S.log.slice(0, 12).map((l) => {
     const pl = playerById(l.playerId);
@@ -209,9 +209,8 @@ function liveView(dock = '') {
 
   return `
     <div class="live-grid three">
-      <aside class="purses left" aria-label="Team purses">${purseCards.slice(0, half).join('')}</aside>
       ${stage}
-      <aside class="purses right" aria-label="Team purses">${purseCards.slice(half).join('')}</aside>
+      <aside class="purses all" aria-label="Team purses">${purseCards.join('')}</aside>
     </div>
     ${dock}
     <section class="recent card">
@@ -222,11 +221,21 @@ function liveView(dock = '') {
 
 // A team's players on the purse card, male and female apart, with what each cost.
 const BY_PRICE = (x, y) => (y.price || 0) - (x.price || 0) || x.name.localeCompare(y.name);
+// Places in a squad: female players needed (min) and what is left for male players.
+function genderSlots() {
+  const st = S.settings;
+  const f = st.minFemale || 0;
+  return { f, m: Math.max(0, st.maxSquad - f) };
+}
+const maleCount = (t) => t.squad.filter((p) => p.gender !== 'F').length;
+const slotText = (t) => {
+  const g = genderSlots();
+  return g.f ? ` · Male ${maleCount(t)}/${g.m} · Female ${t.female}/${g.f}` : ` · Male ${maleCount(t)} · Female ${t.female}`;
+};
 function roster(t) {
-  if (!t.squad.length) return '<div class="roster-empty">No players yet</div>';
   const item = (p) => `<li><button type="button" class="rp" data-act="player-info" data-id="${p.id}" title="${esc(p.name)}"><span>${esc(p.name)}</span><b>${p.price ? fmt(p.price) : esc(ROLE_LABEL[p.role] || '')}</b></button></li>`;
-  const group = (label, list) => `<div class="rg"><h4>${label} <span>${list.length}</span></h4>${list.length ? `<ul>${list.sort(BY_PRICE).map(item).join('')}</ul>` : '<p>—</p>'}</div>`;
-  return `<div class="roster">${group('Male', t.squad.filter((p) => p.gender !== 'F'))}${group('Female', t.squad.filter((p) => p.gender === 'F'))}</div>`;
+  const group = (label, list, max) => `<div class="rg"><h4>${label} <span>${list.length}${max ? `/${max}` : ''}</span></h4>${list.length ? `<ul>${list.sort(BY_PRICE).map(item).join('')}</ul>` : '<p>—</p>'}</div>`;
+  return `<div class="roster">${group('Male', t.squad.filter((p) => p.gender !== 'F'), genderSlots().f && genderSlots().m)}${group('Female', t.squad.filter((p) => p.gender === 'F'), genderSlots().f)}</div>`;
 }
 
 // ── Player info (click any player) ─────────────────

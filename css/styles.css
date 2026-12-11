@@ -937,3 +937,11 @@ body.projector .view:not(:has(.auctioneer)) .live-grid.three .stamp { font-size:
 body.projector .view:not(:has(.auctioneer)) .recent { margin-top: 0; flex-shrink: 0; padding: 12px 18px; }
 body.projector .view:not(:has(.auctioneer)) .recent h2 { margin-bottom: 8px; font-size: 13px; }
 body.projector .view:not(:has(.auctioneer)) .live-grid.three .stage [data-act="projector"] { position: absolute; bottom: 12px; right: 12px; opacity: 0.35; }
+
+/* All four teams on one side (2 × 2), the player on the other */
+.live-grid.three { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
+.live-grid.three .purses.all { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-content: start; }
+.live-grid.three .purse .sub b { color: var(--text); font-weight: 800; }
+body.projector .view:not(:has(.auctioneer)) .live-grid.three .purses.all { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); align-content: stretch; }
+@media (max-width: 1000px) { .live-grid.three { grid-template-columns: 1fr; } }
+@media (max-width: 680px) { .live-grid.three .purses.all { grid-template-columns: 1fr; } }
