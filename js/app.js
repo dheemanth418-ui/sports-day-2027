@@ -221,11 +221,13 @@ function liveView(dock = '') {
 
 // A team's players on the purse card, male and female apart, with what each cost.
 const BY_PRICE = (x, y) => (y.price || 0) - (x.price || 0) || x.name.localeCompare(y.name);
-// Places in a squad: female players needed (min) and what is left for male players.
+// Places in a squad: female players needed (min–max) and what is left for male players.
 function genderSlots() {
   const st = S.settings;
-  const f = st.minFemale || 0;
-  return { f, m: Math.max(0, st.maxSquad - f) };
+  const lo = st.minFemale || 0;
+  const hi = Math.max(lo, st.maxFemale || lo);
+  const range = (a, b) => (a === b ? `${a}` : `${a}–${b}`);
+  return lo ? { f: range(lo, hi), m: range(Math.max(0, st.maxSquad - hi), Math.max(0, st.maxSquad - lo)) } : { f: '', m: '' };
 }
 const maleCount = (t) => t.squad.filter((p) => p.gender !== 'F').length;
 const slotText = (t) => {
@@ -235,7 +237,7 @@ const slotText = (t) => {
 function roster(t) {
   const item = (p) => `<li><button type="button" class="rp" data-act="player-info" data-id="${p.id}" title="${esc(p.name)}"><span>${esc(p.name)}</span><b>${p.price ? fmt(p.price) : esc(ROLE_LABEL[p.role] || '')}</b></button></li>`;
   const group = (label, list, max) => `<div class="rg"><h4>${label} <span>${list.length}${max ? `/${max}` : ''}</span></h4>${list.length ? `<ul>${list.sort(BY_PRICE).map(item).join('')}</ul>` : '<p>—</p>'}</div>`;
-  return `<div class="roster">${group('Male', t.squad.filter((p) => p.gender !== 'F'), genderSlots().f && genderSlots().m)}${group('Female', t.squad.filter((p) => p.gender === 'F'), genderSlots().f)}</div>`;
+  return `<div class="roster">${group('Male', t.squad.filter((p) => p.gender !== 'F'), genderSlots().m)}${group('Female', t.squad.filter((p) => p.gender === 'F'), genderSlots().f)}</div>`;
 }
 
 // ── Player info (click any player) ─────────────────
