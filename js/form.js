@@ -1,6 +1,6 @@
 // A player's own form, opened from the common link (pick your name) or a personal e-mail link (form.html#<link code>).
 // The player's date of birth is the password: it is asked every time the form is opened.
-// Every field is required: photo, name, level in each sport, favourite sport, achievements.
+// Required: photo, name, level in each sport, favourite sports (one or more). Achievements are optional.
 
 const main = document.getElementById('main');
 const who = document.getElementById('who');
@@ -120,9 +120,10 @@ async function start() {
   if (!r.ok && r.json.needDob) return dobPrompt(r.json.name, dob ? r.json.error : '');
   if (!r.ok) return fail(r.json.error || 'This form could not be opened.');
   const { name, profile, photo, games, levels } = r.json;
-  who.textContent = profile ? `Hi ${name}, you have already sent this form. You can change your answers and send it again.` : `Hi ${name}, please fill in every field. It takes about 2 minutes.`;
+  who.textContent = profile ? `Hi ${name}, you have already sent this form. You can change your answers and send it again.` : `Hi ${name}, please fill in the form. It takes about 2 minutes.`;
   let newPhoto = null;
   const p = profile || {};
+  const favs = p.favourites || (p.favourite ? [p.favourite] : []);
   const radios = (group, values, current, cls = '') => `<div class="opts ${cls}" role="radiogroup">${values.map((v) => `
     <label><input type="radio" name="${group}" value="${v}" ${current === v ? 'checked' : ''} required><span>${group === 'favourite' ? `${ICON[v] || ''} ` : ''}${v}</span></label>`).join('')}</div>`;
 
@@ -152,12 +153,14 @@ async function start() {
       </section>
       <section class="card" id="sec-fav">
         <h2>Favourite sport <span class="req">*</span></h2>
-        ${radios('favourite', games, p.favourite, 'four')}
+        <p class="hint">Choose one or more.</p>
+        <div class="opts four">${games.map((g) => `
+          <label><input type="checkbox" name="favourites" value="${g}" ${favs.includes(g) ? 'checked' : ''}><span>${ICON[g] || ''} ${g}</span></label>`).join('')}</div>
       </section>
       <section class="card" id="sec-ach">
-        <h2><label for="ach">Previous achievements in sports <span class="req">*</span></label></h2>
-        <p class="hint">Medals, tournaments, teams you played for. If none yet, write "None yet".</p>
-        <textarea id="ach" maxlength="600" required>${esc(p.achievements || '')}</textarea>
+        <h2><label for="ach">Previous achievements in sports <span class="opt">(optional)</span></label></h2>
+        <p class="hint">Medals, tournaments, teams you played for.</p>
+        <textarea id="ach" maxlength="600">${esc(p.achievements || '')}</textarea>
       </section>
       <button class="btn gold" id="send">${profile ? 'Send my updated form' : 'Send my form'}</button>
     </form>`;
@@ -183,15 +186,14 @@ async function start() {
     const answers = {
       name: document.getElementById('name').value.trim(),
       levels: Object.fromEntries(games.map((g) => [g, val(`level-${g}`)])),
-      favourite: val('favourite'),
+      favourites: [...form.querySelectorAll('input[name="favourites"]:checked')].map((x) => x.value),
       achievements: document.getElementById('ach').value.trim(),
     };
     const missing = [];
     if (!newPhoto && !photo) missing.push(['sec-photo', 'your photo']);
     if (!answers.name) missing.push(['sec-name', 'your name']);
     games.forEach((g) => { if (!answers.levels[g]) missing.push([`lvl-${g}`, `your level in ${g}`]); });
-    if (!answers.favourite) missing.push(['sec-fav', 'your favourite sport']);
-    if (!answers.achievements) missing.push(['sec-ach', 'your previous achievements (or "None yet")']);
+    if (!answers.favourites.length) missing.push(['sec-fav', 'your favourite sport']);
     if (missing.length) {
       missing.forEach(([id]) => document.getElementById(id).classList.add('missing'));
       msg.innerHTML = `<div class="err">Please add ${missing.map(([, l]) => l).join(', ')}.</div>`;

@@ -80,8 +80,8 @@ try {
   assert.match(r2.json.error, /photo/, 'photo is compulsory');
   r2 = await call('POST', 'form', { token: link, dob: dob9, answers: { ...answers, levels: { ...answers.levels, Cricket: '' } }, photo: jpeg });
   assert.match(r2.json.error, /Cricket/);
-  r2 = await call('POST', 'form', { token: link, dob: dob9, answers: { ...answers, achievements: ' ' }, photo: jpeg });
-  assert.match(r2.json.error, /achievements/);
+  r2 = await call('POST', 'form', { token: link, dob: dob9, answers: { ...answers, favourite: '' }, photo: jpeg });
+  assert.match(r2.json.error, /favourite/);
   r2 = await call('POST', 'form', { token: link, dob: dob9, answers: { ...answers, jerseyName: 'b@d' }, photo: jpeg });
   assert.match(r2.json.error, /jersey/i);
   r2 = await call('POST', 'form', { token: link, dob: dob9, answers: { ...answers, jerseyNumber: '100' }, photo: jpeg });
@@ -105,6 +105,9 @@ try {
   // sending again keeps the photo already on file
   assert.equal((await call('POST', 'form', { token: link, dob: dob9, answers: { ...answers, favourite: 'Cricket' } })).status, 200);
   assert.equal((await call('GET', 'photos')).json.profiles.p9.favourite, 'Cricket');
+  // several favourite sports, and achievements are optional
+  assert.equal((await call('POST', 'form', { token: link, dob: dob9, answers: { ...answers, favourite: undefined, favourites: ['Cricket', 'Chess', 'Golf'], achievements: '' } })).status, 200);
+  { const pr = (await call('GET', 'photos')).json.profiles.p9; assert.deepEqual(pr.favourites, ['Chess', 'Cricket']); assert.equal(pr.achievements, ''); }
 
   // ── Common link: pick your name, type your date of birth ──
   const names = (await call('POST', 'form', { list: true })).json.players;

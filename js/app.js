@@ -20,8 +20,10 @@ const fmt = (n) => Number(n || 0).toLocaleString('en-IN');
 // The player's own form answers: level in each sport, favourite, achievements.
 const LEVEL_MARK = { Beginner: '●○○', Intermediate: '●●○', Pro: '●●●' };
 const profileOf = (p) => store?.profiles?.[p?.id] || null;
+const favsOf = (pr) => pr?.favourites || (pr?.favourite ? [pr.favourite] : []);
+const favText = (pr) => favsOf(pr).map((g) => `${GAME_ICON[g] || ''} ${esc(g)}`).join(' · ');
 const levelChips = (pr, big = false) => pr?.levels
-  ? `<div class="chips levels${big ? ' big' : ''}">${Object.entries(pr.levels).map(([g, l]) => `<span class="chip lvl-${l.toLowerCase()}${pr.favourite === g ? ' fav' : ''}" title="${esc(g)}: ${esc(l)}${pr.favourite === g ? ' (favourite)' : ''}">${GAME_ICON[g] || ''} ${esc(g)} <b>${esc(l)}</b>${pr.favourite === g ? ' ⭐' : ''}</span>`).join('')}</div>`
+  ? `<div class="chips levels${big ? ' big' : ''}">${Object.entries(pr.levels).map(([g, l]) => { const f = favsOf(pr).includes(g); return `<span class="chip lvl-${l.toLowerCase()}${f ? ' fav' : ''}" title="${esc(g)}: ${esc(l)}${f ? ' (favourite)' : ''}">${GAME_ICON[g] || ''} ${esc(g)} <b>${esc(l)}</b>${f ? ' ⭐' : ''}</span>`; }).join('')}</div>`
   : '';
 
 // Player photo if there is one, otherwise their initials.
@@ -247,7 +249,7 @@ function playerInfoModal(p) {
       </div>
     </div>
     ${pr ? levelChips(pr) : p.games?.length ? gameChips(p.games) : '<p class="muted" style="margin:0">The player form is not filled in yet.</p>'}
-    ${pr?.favourite ? `<div><div class="muted small">Favourite sport</div><b>${GAME_ICON[pr.favourite] || ''} ${esc(pr.favourite)}</b></div>` : ''}
+    ${favsOf(pr).length ? `<div><div class="muted small">Favourite sport${favsOf(pr).length > 1 ? 's' : ''}</div><b>${favText(pr)}</b></div>` : ''}
     ${ach ? `<div><div class="muted small">Previous achievements</div><div style="white-space:pre-wrap">🏆 ${esc(ach)}</div></div>` : ''}
     ${inAuction(p) ? `<div class="muted small">Base price ${fmt(p.basePrice)} pts${p.note ? ` · ${esc(p.note)}` : ''}</div>` : ''}
     <div class="foot"><button type="button" class="btn" data-close>Close</button></div>`, () => true);
@@ -1047,10 +1049,10 @@ let formsBusy = false;
 const formUrl = (token) => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}form.html#${token}`;
 const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || 'there';
 const MAIL_SUBJECT = 'Sports Day 2027: please fill in your player form';
-const mailBody = (p, token) => `Hi ${firstName(p.name)},\n\nSports Day 2027 is coming! Before the player auction, please fill in your player form. It takes about 2 minutes:\n\n${formUrl(token)}\n\nTo open it, enter your date of birth (DD-MM-YYYY) as the password. Then please add:\n- a clear photo of your face (it will be shown on the big screen)\n- your name\n- your level in Chess, Carrom, Badminton and Cricket (Beginner, Intermediate or Pro)\n- your favourite sport\n- your previous achievements in sports\n\nAll fields are required. This link is only for you, so please do not forward it.\n\nThank you,\nSports Day 2027 team`;
+const mailBody = (p, token) => `Hi ${firstName(p.name)},\n\nSports Day 2027 is coming! Before the player auction, please fill in your player form. It takes about 2 minutes:\n\n${formUrl(token)}\n\nTo open it, enter your date of birth (DD-MM-YYYY) as the password. Then please add:\n- a clear photo of your face (it will be shown on the big screen)\n- your name\n- your level in Chess, Carrom, Badminton and Cricket (Beginner, Intermediate or Pro)\n- your favourite sports (one or more)\n- your previous achievements in sports (optional)\n\nEverything except achievements is required. This link is only for you, so please do not forward it.\n\nThank you,\nSports Day 2027 team`;
 const commonFormUrl = () => formUrl('').slice(0, -1);
 const dobText = (iso) => (iso ? iso.split('-').reverse().join('-') : ''); // 'YYYY-MM-DD' → 'DD-MM-YYYY'
-const commonMessage = () => `Hi everyone,\n\nSports Day 2027 is coming! Before the player auction, please fill in your player form. It takes about 2 minutes:\n\n${commonFormUrl()}\n\nFind your name and enter your date of birth (DD-MM-YYYY) as the password, then add:\n- a clear photo of your face (it will be shown on the big screen)\n- your name\n- your level in Chess, Carrom, Badminton and Cricket (Beginner, Intermediate or Pro)\n- your favourite sport\n- your previous achievements in sports\n\nAll fields are required.\n\nThank you,\nSports Day 2027 team`;
+const commonMessage = () => `Hi everyone,\n\nSports Day 2027 is coming! Before the player auction, please fill in your player form. It takes about 2 minutes:\n\n${commonFormUrl()}\n\nFind your name and enter your date of birth (DD-MM-YYYY) as the password, then add:\n- a clear photo of your face (it will be shown on the big screen)\n- your name\n- your level in Chess, Carrom, Badminton and Cricket (Beginner, Intermediate or Pro)\n- your favourite sports (one or more)\n- your previous achievements in sports (optional)\n\nEverything except achievements is required.\n\nThank you,\nSports Day 2027 team`;
 const outlookHref = (p, token, email) => `mailto:${encodeURIComponent(email || '')}?subject=${encodeURIComponent(MAIL_SUBJECT)}&body=${encodeURIComponent(mailBody(p, token).replace(/\n/g, '\r\n'))}`;
 
 async function loadForms() {
@@ -1114,7 +1116,7 @@ function adminForms() {
           <a class="btn sm teal" href="mailto:?subject=${encodeURIComponent(MAIL_SUBJECT)}&body=${encodeURIComponent(commonMessage().replace(/\n/g, '\r\n'))}">✉️ Outlook</a>
         </div>
       </div>
-      <p class="muted" style="margin:0 0 14px">Or use private links: each player has a private link to their own form (photo, name, jersey name and number, level in each sport, favourite sport, achievements; all required).
+      <p class="muted" style="margin:0 0 14px">Or use private links: each player has a private link to their own form (photo, name, level in each sport, favourite sports; achievements optional).
         <b>✉️ Outlook</b> opens the e-mail ready to send. To send to everyone at once, download the <b>mail merge file</b> and use Word → Mailings (see the help in that button).
         Answers and photos appear on the auction screens as soon as they are sent.</p>
       <input class="input" id="admin-search" placeholder="Search players…" value="${esc(ui.adminSearch)}" style="margin-bottom:12px">
@@ -1209,8 +1211,8 @@ function answersModal(p) {
       ${pr.name !== p.name ? `<div><button type="button" class="btn sm teal" data-act="form-use-name" data-id="${p.id}" style="margin-top:8px">Use this name in the app</button></div>` : ''}</div></div>
     <div><div class="muted small">Jersey</div><b>${pr.jerseyName ? `👕 ${esc(pr.jerseyName)} · #${esc(pr.jerseyNumber)}` : '<span class="muted">Not given yet</span>'}</b></div>
     ${levelChips(pr)}
-    <div><div class="muted small">Favourite sport</div><b>${GAME_ICON[pr.favourite] || ''} ${esc(pr.favourite)}</b></div>
-    <div><div class="muted small">Previous achievements</div><div style="white-space:pre-wrap">${esc(pr.achievements)}</div></div>
+    <div><div class="muted small">Favourite sport${favsOf(pr).length > 1 ? 's' : ''}</div><b>${favText(pr)}</b></div>
+    <div><div class="muted small">Previous achievements</div><div style="white-space:pre-wrap">${pr.achievements ? esc(pr.achievements) : '<span class="muted">Not given</span>'}</div></div>
     <p class="muted small" style="margin:0">Sent ${new Date(pr.at).toLocaleString('en-IN')}</p>
     <div class="foot"><button type="button" class="btn" data-close>Close</button></div>`, () => true);
 }
