@@ -1,7 +1,7 @@
 import { createStore } from './store.js?v=20261209k';
 import { sfx } from './sfx.js?v=20261209k';
 import {
-  GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, nextBid, checkBid, systemRules,
+  GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText,
 } from './auction.js?v=20261209k';
 import {
@@ -53,7 +53,7 @@ let S; // current state
 let lastResult; // last sold/unsold result id seen (for confetti)
 let lastBidKey = '';
 const ui = {
-  search: '', status: 'all', game: 'all', team: 'all', adminSearch: '',
+  search: '', status: 'all', game: 'all', team: 'all', adminSearch: '', sellTeam: '',
   adminSection: 'auction', // auction | fixtures | data
   adminTab: 'auction', // inside Auction: auction | players | teams
   fxGame: GAMES[0], // inside Fixtures
@@ -167,7 +167,7 @@ function liveView(dock = '') {
         <div class="player-hero">
           ${avatar(p, 'xl')}
           <div>
-            <h1>${esc(p.name)}</h1>
+            <h1><button type="button" class="hero-name" data-act="player-info" data-id="${p.id}">${esc(p.name)}</button></h1>
             ${p.dept ? `<div class="meta">${esc(p.dept)}</div>` : ''}
             ${profileOf(p)?.jerseyName ? `<div class="meta">👕 ${esc(profileOf(p).jerseyName)} · #${esc(profileOf(p).jerseyNumber)}</div>` : ''}
             ${profileOf(p) ? levelChips(profileOf(p), true) : p.games?.length ? gameChips(p.games) : ''}
@@ -177,34 +177,31 @@ function liveView(dock = '') {
         </div>
         <div class="bidbox">
           <div>
-            <div class="label">${a.status === 'sold' ? 'Final price' : a.status === 'unsold' ? 'Base price' : 'Current bid'}</div>
+            <div class="label">${a.status === 'sold' ? 'Final price' : 'Base price'}</div>
             <div class="bid" id="bid-amount">${fmt(a.bid)}<small>pts</small></div>
           </div>
           <div class="leader">
-            ${leader ? `${teamBadge(leader)} ${a.status === 'sold' ? 'wins' : 'leading'}` : `<span class="muted">${a.status === 'unsold' ? 'No bids' : 'Awaiting first bid…'}</span>`}
+            ${leader && a.status === 'sold' ? `${teamBadge(leader)} wins` : `<span class="muted">${a.status === 'unsold' ? 'No bids' : 'Bidding open…'}</span>`}
           </div>
         </div>
-        ${a.bids.length ? `<ol class="bidlog">${a.bids.slice(-8).reverse().map((b) => {
-          const t = teamById(b.team);
-          return `<li style="--c:${t?.color}">${esc(t?.name)} · ${fmt(b.amount)}</li>`;
-        }).join('')}</ol>` : ''}
         ${dock ? '' : '<button class="btn ghost sm" data-act="projector" style="align-self:flex-start">⛶ Projector mode</button>'}
       </div>`;
   }
 
   const purses = stats.map((t) => `
-    <div class="purse card ${a.status === 'live' && a.team === t.id ? 'leading' : ''}" style="${teamVars(t)}">
+    <div class="purse card" style="${teamVars(t)}">
       <div class="top"><span class="name">${esc(t.name)}</span><span class="left">${fmt(t.left)} <small>pts left</small></span></div>
-      <div class="sub">${t.squad.length}/${S.settings.maxSquad} players · max bid ${fmt(t.maxBid)}</div>
+      <div class="sub">${t.squad.length}/${S.settings.maxSquad} players · spent ${fmt(t.spent)} · max bid ${fmt(t.maxBid)}</div>
       <div class="bar"><i style="width:${Math.max(0, (t.left / S.settings.purse) * 100)}%"></i></div>
+      ${roster(t)}
     </div>`).join('');
 
   const recent = S.log.slice(0, 12).map((l) => {
     const pl = playerById(l.playerId);
     const t = teamById(l.team);
     return l.type === 'sold'
-      ? `<div class="tick" style="--c:${t?.color}"><b>${esc(pl?.name)}</b><span>${esc(t?.name)} · ${fmt(l.price)} pts</span></div>`
-      : `<div class="tick"><b>${esc(pl?.name)}</b><span>Unsold</span></div>`;
+      ? `<div class="tick" style="--c:${t?.color}" data-act="player-info" data-id="${l.playerId}"><b>${esc(pl?.name)}</b><span>${esc(t?.name)} · ${fmt(l.price)} pts</span></div>`
+      : `<div class="tick" data-act="player-info" data-id="${l.playerId}"><b>${esc(pl?.name)}</b><span>Unsold</span></div>`;
   }).join('');
 
   return `
@@ -217,6 +214,41 @@ function liveView(dock = '') {
       <h2>Latest results</h2>
       ${recent ? `<div class="ticker">${recent}</div>` : '<p class="muted" style="margin:0">Results appear here as players are sold.</p>'}
     </section>`;
+}
+
+// A team's players on the purse card, male and female apart, with what each cost.
+const BY_PRICE = (x, y) => (y.price || 0) - (x.price || 0) || x.name.localeCompare(y.name);
+function roster(t) {
+  if (!t.squad.length) return '<div class="roster-empty">No players yet</div>';
+  const item = (p) => `<li><button type="button" class="rp" data-act="player-info" data-id="${p.id}" title="${esc(p.name)}"><span>${esc(p.name)}</span><b>${p.price ? fmt(p.price) : esc(ROLE_LABEL[p.role] || '')}</b></button></li>`;
+  const group = (label, list) => `<div class="rg"><h4>${label} <span>${list.length}</span></h4>${list.length ? `<ul>${list.sort(BY_PRICE).map(item).join('')}</ul>` : '<p>—</p>'}</div>`;
+  return `<div class="roster">${group('Male', t.squad.filter((p) => p.gender !== 'F'))}${group('Female', t.squad.filter((p) => p.gender === 'F'))}</div>`;
+}
+
+// ── Player info (click any player) ─────────────────
+function playerInfoModal(p) {
+  if (!p) return;
+  const pr = profileOf(p);
+  const t = teamById(p.team);
+  const where = p.status === 'sold' ? `Sold to ${teamBadge(t)} for <b>${fmt(p.price)} pts</b>`
+    : p.status === 'assigned' ? `${esc(ROLE_LABEL[p.role] || 'In team')} · ${teamBadge(t)}${p.price ? ` · <b>${fmt(p.price)} pts</b>` : ''}`
+      : p.role === 'mentor' ? 'Mentor · team to be announced'
+        : p.status === 'unsold' ? 'Unsold: may return later' : 'Yet to be auctioned';
+  const ach = pr?.achievements && !/^(none|nil|na|n\/a|-)\b/i.test(pr.achievements) ? pr.achievements : '';
+  openModal(`
+    <div class="pinfo">
+      ${avatar(p, 'xl')}
+      <div>
+        <h2>${esc(p.name)}</h2>
+        <div class="muted">${[GENDER_LABEL[p.gender], p.dept].filter(Boolean).map(esc).join(' · ')}</div>
+        <div class="pinfo-where">${where}</div>
+      </div>
+    </div>
+    ${pr ? levelChips(pr) : p.games?.length ? gameChips(p.games) : '<p class="muted" style="margin:0">The player form is not filled in yet.</p>'}
+    ${pr?.favourite ? `<div><div class="muted small">Favourite sport</div><b>${GAME_ICON[pr.favourite] || ''} ${esc(pr.favourite)}</b></div>` : ''}
+    ${ach ? `<div><div class="muted small">Previous achievements</div><div style="white-space:pre-wrap">🏆 ${esc(ach)}</div></div>` : ''}
+    ${inAuction(p) ? `<div class="muted small">Base price ${fmt(p.basePrice)} pts${p.note ? ` · ${esc(p.note)}` : ''}</div>` : ''}
+    <div class="foot"><button type="button" class="btn" data-close>Close</button></div>`, () => true);
 }
 
 // ── Teams view ──────────────────────────────────────
@@ -235,7 +267,7 @@ function teamsView() {
       </div>
       <div class="games chips">${GAMES.map((g) => `<span class="chip" title="${g} players">${GAME_ICON[g]} ${g} <b>${t.games[g]}</b></span>`).join('')}</div>
       ${t.squad.length ? `<ul class="squad">${[...t.squad].sort((x, y) => ROLE_ORDER(x) - ROLE_ORDER(y) || y.price - x.price).map((p) => `
-        <li>
+        <li class="clickable" data-act="player-info" data-id="${p.id}">
           ${avatar(p)}
           <span class="grow"><b>${esc(p.name)} ${roleTag(p)}</b><span>${(p.games || []).map((g) => GAME_ICON[g]).join(' ')} ${esc(pMeta(p))}</span></span>
           <span class="price">${p.status === 'assigned' && !p.price ? '' : fmt(p.price)}</span>
@@ -266,7 +298,7 @@ function playersView() {
   const card = (p) => {
     const t = teamById(p.team);
     return `
-      <article class="pcard card">
+      <article class="pcard card clickable" data-act="player-info" data-id="${p.id}">
         <div class="top">
           ${avatar(p)}
           <span class="grow"><b>${esc(p.name)}</b><span>${esc(pMeta(p))}</span></span>
@@ -919,6 +951,8 @@ function auctioneerDock() {
       <button class="btn sm ghost" data-act="revert" data-id="${l.playerId}" title="Put back into the pool">Undo</button></li>`;
   }).join('');
 
+  const stats = teamStats(S);
+  const shown = a.playerId ? playerById(a.playerId) : null;
   return `
     <section class="dock card" aria-label="Auctioneer controls">
       <div class="dock-row">
@@ -937,28 +971,26 @@ function auctioneerDock() {
         <span class="dock-step">2</span>
         <label class="pts-field">Points
           <input id="pts" data-keep type="number" inputmode="numeric" min="0" step="1"
-            placeholder="${live ? nextBid(S) : '—'}" ${live ? '' : 'disabled'} autocomplete="off">
+            placeholder="${live && shown ? shown.basePrice : '—'}" ${live ? '' : 'disabled'} autocomplete="off">
         </label>
-        <div class="bid-buttons">
-          ${S.teams.map((t) => `
-            <button class="team-bid" style="${teamVars(t)}" data-act="bid" data-team="${t.id}" disabled>
+        <div class="bid-buttons" role="radiogroup" aria-label="Sold to team">
+          ${stats.map((t) => `
+            <button type="button" class="team-bid${ui.sellTeam === t.id ? ' chosen' : ''}" style="${teamVars(t)}" data-act="sell-team" data-team="${t.id}" role="radio" aria-checked="${ui.sellTeam === t.id}" ${live ? '' : 'disabled'}>
               <span class="t">${esc(t.name)} <kbd>${TEAM_KEY[t.id] || ''}</kbd></span>
-              <span class="a">—</span>
-              <span class="r"></span>
+              <span class="a">${fmt(t.left)} <small>left</small></span>
+              <span class="r">max ${fmt(t.maxBid)}</span>
             </button>`).join('')}
         </div>
       </div>
       <div class="dock-row">
         <span class="dock-step">3</span>
-        ${live && a.call ? `<button class="btn gold lg sold-btn counting" data-act="sold">⚡ ${a.call === 1 ? 'Going once…' : 'Going twice…'} Sell now <kbd>S</kbd></button>
-          <button class="btn lg" data-act="stop-going">✋ Stop</button>`
-          : `<button class="btn gold lg sold-btn" data-act="sold" ${live && a.team ? '' : 'disabled'} title="Going once, going twice, then SOLD. A new bid stops it.">🔨 SOLD${leader && live ? ` to ${esc(leader.name)} · ${fmt(a.bid)}` : ''} <kbd>S</kbd></button>`}
+        <button class="btn gold lg sold-btn" data-act="sell" ${live ? '' : 'disabled'}>🔨 SOLD <span id="sell-what"></span> <kbd>Enter</kbd></button>
         <button class="btn danger lg" data-act="unsold" ${live ? '' : 'disabled'}>Unsold <kbd>U</kbd></button>
-        <button class="btn ghost" data-act="undo-bid" ${live && a.bids.length ? '' : 'disabled'}>↶ Undo bid <kbd>Z</kbd></button>
+        <button class="btn teal" data-act="bring-back" ${a.status === 'unsold' ? '' : 'disabled'} title="Put the unsold player on the stage back on the block">↺ Bring back</button>
+        <button class="btn ghost" data-act="undo-last" ${S.log.length ? '' : 'disabled'} title="Undo the latest Sold or Unsold">↶ Undo <kbd>Z</kbd></button>
         <button class="btn ghost sm" data-act="clear" ${a.status === 'idle' ? 'disabled' : ''}>Clear stage</button>
       </div>
-      <div class="kbd-help">${S.settings.jumpBids ? 'Type the points (or leave blank for the next raise' : 'Leave the points blank for the next raise (no jump bids'}: ${raiseText(S.settings)}), then click the team or press
-        <kbd>R</kbd> Red · <kbd>B</kbd> Blue · <kbd>P</kbd> Purple · <kbd>Y</kbd> Yellow.</div>
+      <div class="kbd-help">Type the points the player went for, choose the team (or press <kbd>R</kbd> Red · <kbd>B</kbd> Blue · <kbd>P</kbd> Purple · <kbd>Y</kbd> Yellow), then <b>SOLD</b> or <kbd>Enter</kbd>.</div>
       <details class="dock-log">
         <summary>Results log &amp; undo (${S.log.length})</summary>
         ${log ? `<ul class="loglist">${log}</ul>` : '<p class="muted" style="margin:8px 0 0">Nothing sold yet.</p>'}
@@ -966,31 +998,45 @@ function auctioneerDock() {
     </section>`;
 }
 
-// Refresh the team buttons for the amount typed in the Points box.
+// Check the typed points against each team and show what SOLD will do.
 function updateBidPreview() {
   const input = document.getElementById('pts');
   if (!input) return;
   const live = S.auction.status === 'live';
   const typed = parseInt(input.value, 10);
-  const amount = Number.isFinite(typed) ? typed : nextBid(S);
-  const stats = teamStats(S);
   document.querySelectorAll('.dock .team-bid').forEach((btn) => {
-    const t = stats.find((x) => x.id === btn.dataset.team);
-    const err = live ? checkBid(S, t.id, amount) : 'No player on the block';
-    btn.disabled = !!err;
-    btn.title = err || `${t.name} bids ${amount}`;
-    btn.querySelector('.a').textContent = live ? fmt(amount) : '—';
-    btn.querySelector('.r').textContent = live && err ? err : `max ${fmt(t.maxBid)}`;
+    const err = live && Number.isFinite(typed) ? sellCheck(S, btn.dataset.team, typed) : null;
+    btn.classList.toggle('cannot', !!err);
+    btn.title = err || '';
+    const t = teamStats(S).find((x) => x.id === btn.dataset.team);
+    btn.querySelector('.r').textContent = err || `max ${fmt(t.maxBid)}`;
   });
+  const what = document.getElementById('sell-what');
+  const team = teamById(ui.sellTeam);
+  if (what) what.textContent = live && team ? `to ${team.name}${Number.isFinite(typed) ? ` · ${fmt(typed)}` : ''}` : '';
 }
 
-async function placeBid(teamId) {
-  const input = document.getElementById('pts');
-  const typed = parseInt(input?.value, 10);
-  const ok = await run((s) => actions.bid(s, teamId, Number.isFinite(typed) ? typed : undefined));
-  const el = document.getElementById('pts');
-  if (ok && el) { el.value = ''; updateBidPreview(); }
-  el?.focus();
+function chooseTeam(teamId) {
+  if (S.auction.status !== 'live') return;
+  ui.sellTeam = teamId;
+  document.querySelectorAll('.dock .team-bid').forEach((b) => {
+    b.classList.toggle('chosen', b.dataset.team === teamId);
+    b.setAttribute('aria-checked', String(b.dataset.team === teamId));
+  });
+  updateBidPreview();
+}
+
+async function sellNow() {
+  if (S.auction.status !== 'live') return toast('No player is on the block', 'error');
+  const typed = parseInt(document.getElementById('pts')?.value, 10);
+  if (!Number.isFinite(typed)) { toast('Type the points first', 'error'); document.getElementById('pts')?.focus(); return; }
+  if (!ui.sellTeam) return toast('Choose the team', 'error');
+  const ok = await run((s) => actions.sellTo(s, ui.sellTeam, typed));
+  if (ok) {
+    ui.sellTeam = '';
+    const el = document.getElementById('pts');
+    if (el) el.value = '';
+  }
 }
 
 // ── Player forms: one private link per player, sent by Outlook ──
@@ -1032,7 +1078,7 @@ function adminForms() {
     const email = formsData.emails[p.id] || '';
     const pr = profiles[p.id];
     return `<tr>
-      <td><div class="row" style="gap:10px;flex-wrap:nowrap">${avatar(p, 'sm')}<div><b>${esc(p.name)}</b> ${roleTag(p)}${pr && pr.name !== p.name ? `<div class="muted small">Form says: ${esc(pr.name)}</div>` : ''}</div></div></td>
+      <td><div class="row clickable" style="gap:10px;flex-wrap:nowrap" data-act="player-info" data-id="${p.id}" title="Player info">${avatar(p, 'sm')}<div><b>${esc(p.name)}</b> ${roleTag(p)}${pr && pr.name !== p.name ? `<div class="muted small">Form says: ${esc(pr.name)}</div>` : ''}</div></div></td>
       <td><input class="input sm form-dob" type="text" inputmode="numeric" maxlength="10" id="fd-${p.id}" data-id="${p.id}" value="${esc(dobText(dobs[p.id]))}" placeholder="DD-MM-YYYY" aria-label="Date of birth for ${esc(p.name)}" style="min-width:118px"></td>
       <td><input class="input sm form-email" type="email" id="fe-${p.id}" data-id="${p.id}" value="${esc(email)}" placeholder="name@mca.co.in" aria-label="E-mail for ${esc(p.name)}"></td>
       <td>${pr ? `<span class="status sold">✓ Received</span><div class="muted small">${new Date(pr.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>` : '<span class="status available">Waiting</span>'}</td>
@@ -1492,29 +1538,6 @@ function fixturesCsv() {
 }
 
 // ── SOLD: "Going once… going twice… SOLD!" ──────────
-// The auctioneer's screen runs the countdown; every screen sees each step.
-// A new bid (or undo, or Unsold) stops it. Pressing SOLD again sells at once.
-const GOING_MS = 3400; // longer than the screens' update check, so none misses a step
-let goingTimer = null;
-function startGoing() {
-  const a = S.auction;
-  if (a.status !== 'live') return toast('No player is on the block', 'error');
-  if (!a.team) return toast('No bids yet: record a bid or mark Unsold', 'error');
-  const counting = goingTimer && (a.call || 0) > 0;
-  clearTimeout(goingTimer); goingTimer = null; // a countdown a new bid stopped is finished with
-  if (counting) return run((s) => actions.sold(s)); // pressed again while counting: sell now
-  const key = () => `${S.auction.playerId}:${S.auction.bids.length}:${S.auction.status}`;
-  const k0 = key();
-  const step = async () => {
-    goingTimer = null;
-    if (key() !== k0 || S.auction.status !== 'live') return; // a new bid came in: the countdown stops
-    if ((S.auction.call || 0) < 2) {
-      if (await run((s) => actions.going(s))) goingTimer = setTimeout(step, GOING_MS);
-    } else run((s) => actions.sold(s));
-  };
-  step();
-}
-
 // ── Actions (clicks) ───────────────────────────────
 const handlers = {
   projector: () => {
@@ -1526,13 +1549,15 @@ const handlers = {
   bring: () => {
     const id = document.getElementById('pick')?.value;
     if (!id) return toast('Choose a player first', 'error');
+    ui.sellTeam = '';
     run((s) => actions.bring(s, id));
   },
-  random: () => run((s) => actions.random(s)),
-  bid: (el) => placeBid(el.dataset.team),
-  'undo-bid': () => run((s) => actions.undoBid(s)),
-  sold: () => startGoing(),
-  'stop-going': () => { clearTimeout(goingTimer); goingTimer = null; run((s) => actions.stopGoing(s)); },
+  random: () => { ui.sellTeam = ''; run((s) => actions.random(s)); },
+  'sell-team': (el) => chooseTeam(el.dataset.team),
+  sell: () => sellNow(),
+  'bring-back': () => { ui.sellTeam = ''; run((s) => actions.bringBack(s)); },
+  'undo-last': () => run((s) => actions.undoLast(s), (name) => `Undone: ${name}`),
+  'player-info': (el) => playerInfoModal(playerById(el.dataset.id)),
   unsold: () => run((s) => actions.unsold(s)),
   clear: () => run((s) => actions.clearStage(s)),
   revert: (el) => {
@@ -1729,7 +1754,7 @@ view.addEventListener('submit', async (e) => {
 });
 
 // Keyboard shortcuts for the auctioneer.
-// Digits go into the Points box; R/B/P/Y place the bid for that team.
+// Digits go into the Points box; R/B/P/Y choose the team; Enter sells.
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { modalRoot.innerHTML = ''; if (document.body.classList.contains('projector')) handlers.projector(); return; }
   if (route() !== 'admin' || ui.adminSection !== 'auction' || ui.adminTab !== 'auction' || !store?.isAdmin() || modalRoot.innerHTML) return;
@@ -1744,13 +1769,14 @@ document.addEventListener('keydown', (e) => {
     if (pts && !pts.disabled) { e.preventDefault(); pts.focus(); pts.value += k; updateBidPreview(); }
     return;
   }
+  if (k === 'enter' && inPts) { e.preventDefault(); sellNow(); return; }
   const team = KEY_TEAM[k];
-  if (k === 's') { e.preventDefault(); startGoing(); return; }
-  const shortcut = { u: () => actions.unsold, z: () => actions.undoBid, n: () => actions.random }[k];
-  if (!team && !shortcut) return;
+  if (team) { e.preventDefault(); chooseTeam(team); return; }
+  const shortcut = { u: () => actions.unsold, z: () => actions.undoLast, n: () => actions.random }[k];
+  if (!shortcut) return;
   e.preventDefault();
-  if (team) placeBid(team);
-  else run((s) => shortcut()(s)).then(() => { if (k === 'n' || k === 'z') document.getElementById('pts')?.focus(); });
+  if (k === 'n') ui.sellTeam = '';
+  run((s) => shortcut()(s)).then(() => { if (k === 'n' || k === 'z') document.getElementById('pts')?.focus(); });
 });
 
 // ── Sold flash: a full-screen burst of the team's colour ──

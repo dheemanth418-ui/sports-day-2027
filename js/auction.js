@@ -174,6 +174,25 @@ export function checkBid(s, teamId, amount) {
   return null;
 }
 
+// Selling straight at a price (the bidding happens in the room): why `teamId`
+// may not buy the player on the block for `amount`, or null if it may.
+export function sellCheck(s, teamId, amount) {
+  const a = s.auction;
+  if (a.status !== 'live') return 'No player is on the block';
+  const stats = teamStats(s);
+  const st = stats.find((t) => t.id === teamId);
+  if (!st) return 'Choose the team';
+  if (st.slots <= 0) return 'Squad is full';
+  const p = s.players.find((x) => x.id === a.playerId);
+  const g = genderCheck(s, stats, st, p);
+  if (g) return g;
+  if (!Number.isInteger(amount)) return 'Type the points';
+  if (p && amount < p.basePrice) return `At least the base price (${p.basePrice})`;
+  if (amount > st.maxBid) return `Max possible is ${st.maxBid}`;
+  if (s.settings.maxBidCap > 0 && amount > s.settings.maxBidCap) return `Player price cap is ${s.settings.maxBidCap}`;
+  return null;
+}
+
 // ── Helpers ─────────────────────────────────────────────────
 const getPlayer = (s, id) => {
   const p = s.players.find((x) => x.id === id);
@@ -251,6 +270,33 @@ export const actions = {
     a.status = 'sold';
     a.resultId = uid();
     s.log.unshift({ id: a.resultId, type: 'sold', playerId: p.id, team: a.team, price: a.bid, t: Date.now() });
+  },
+
+  // The auctioneer types the final points and the team: sold in one step.
+  sellTo(s, teamId, points) {
+    const amount = typeof points === 'number' ? points : parseInt(points, 10);
+    const err = sellCheck(s, teamId, Number.isFinite(amount) ? amount : NaN);
+    if (err) throw new Error(err);
+    Object.assign(s.auction, { bids: [{ team: teamId, amount, t: Date.now() }], bid: amount, team: teamId, call: 0 });
+    actions.sold(s);
+  },
+
+  // Undo the latest Sold/Unsold: the player goes back on the block (or to the pool
+  // if another player is on the block now) and any points go back to the team.
+  undoLast(s) {
+    const last = s.log[0];
+    if (!last) throw new Error('Nothing to undo');
+    const busy = s.auction.status === 'live' && s.auction.playerId !== last.playerId;
+    actions.revert(s, last.playerId);
+    if (!busy) actions.bring(s, last.playerId);
+    return getPlayer(s, last.playerId).name;
+  },
+
+  // An unsold player on the stage goes straight back on the block.
+  bringBack(s) {
+    const a = s.auction;
+    if (a.status !== 'unsold' || !a.playerId) throw new Error('No unsold player on the stage');
+    actions.bring(s, a.playerId);
   },
 
   unsold(s) {

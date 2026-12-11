@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { defaultState, actions as A, teamStats, nextBid, checkBid, inAuction } from '../js/auction.js?v=20261209k';
+import { defaultState, actions as A, teamStats, nextBid, checkBid, sellCheck, inAuction } from '../js/auction.js?v=20261209k';
 
 const s = defaultState();
 assert.equal(s.settings.purse, 700);
@@ -98,5 +98,36 @@ assert.equal(t2.settings.jumpBids, true);
   A.going(g); A.undoBid(g); assert.equal(g.auction.call, 0, 'undo stops it too');
   A.going(g); A.stopGoing(g); assert.equal(g.auction.call, 0);
   A.going(g); A.going(g); A.sold(g); assert.equal(g.auction.status, 'sold');
+}
+// Selling at typed points to a team (no bid clicks), Undo and Bring back
+{
+  const h = defaultState();
+  A.importPlayers(h, ['Asha, F', 'Bina, F', 'Hari, M', 'Ishan, M'].join('\n'));
+  const P = (n) => h.players.find((p) => p.name === n);
+  A.bring(h, P('Hari').id);
+  assert.throws(() => A.sellTo(h, '', 40), /Choose the team/);
+  assert.throws(() => A.sellTo(h, 'red', ''), /Type the points/);
+  assert.throws(() => A.sellTo(h, 'red', 10), /base price/);
+  assert.throws(() => A.sellTo(h, 'red', 999), /Max possible/);
+  assert.equal(sellCheck(h, 'red', 47), null);
+  A.sellTo(h, 'red', '47');
+  assert.equal(P('Hari').status, 'sold'); assert.equal(P('Hari').price, 47); assert.equal(P('Hari').team, 'red');
+  assert.equal(h.auction.status, 'sold'); assert.equal(h.auction.bid, 47);
+  assert.equal(teamStats(h).find((t) => t.id === 'red').left, 653);
+  // Undo: Hari back on the block, points back to Red
+  assert.equal(A.undoLast(h), 'Hari');
+  assert.equal(h.auction.status, 'live'); assert.equal(h.auction.playerId, P('Hari').id);
+  assert.equal(P('Hari').status, 'available'); assert.equal(teamStats(h).find((t) => t.id === 'red').left, 700);
+  A.sellTo(h, 'blue', 50);
+  // Unsold, then bring back
+  A.bring(h, P('Ishan').id); A.unsold(h);
+  A.bringBack(h); assert.equal(h.auction.status, 'live'); assert.equal(h.auction.playerId, P('Ishan').id);
+  assert.throws(() => A.bringBack(h), /No unsold player/);
+  // Undo while another player is on the block: the last result just goes back to the pool
+  A.sellTo(h, 'red', 30);
+  A.bring(h, P('Asha').id);
+  A.undoLast(h);
+  assert.equal(P('Ishan').status, 'available'); assert.equal(h.auction.playerId, P('Asha').id);
+  assert.throws(() => A.undoLast(defaultState()), /Nothing to undo/);
 }
 console.log('ALL TESTS PASSED');

@@ -173,7 +173,7 @@ textarea.input { min-height: 180px; font-family: ui-monospace, Consolas, monospa
 .avatar.photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 /* ── Live auction ─────────────────────────────────── */
-.live-grid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 22px; }
+.live-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 22px; }
 .stage {
   position: relative; overflow: hidden; padding: 34px;
   min-height: 460px; display: flex; flex-direction: column; gap: 26px;
@@ -192,7 +192,7 @@ textarea.input { min-height: 180px; font-family: ui-monospace, Consolas, monospa
 .count b { display: block; font-size: 30px; font-weight: 900; }
 .count span { color: var(--muted); font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; }
 .player-hero { display: flex; gap: 26px; align-items: center; }
-.player-hero h1 { font-size: clamp(34px, 5vw, 58px); font-weight: 900; }
+.player-hero h1 { font-size: clamp(26px, 3.2vw, 40px); font-weight: 900; line-height: 1.1; }
 .player-hero .meta { color: var(--muted); font-size: 18px; font-weight: 600; margin: 6px 0 12px; }
 .player-hero .base { margin-top: 12px; color: var(--muted); font-weight: 600; }
 .bidbox {
@@ -334,7 +334,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .auctioneer .live-grid { gap: 14px; }
 .auctioneer .stage { min-height: 0; padding: 18px 26px; gap: 12px; }
 .auctioneer .player-hero { gap: 20px; }
-.auctioneer .player-hero h1 { font-size: clamp(30px, 4vw, 48px); }
+.auctioneer .player-hero h1 { font-size: clamp(24px, 2.8vw, 34px); }
 .auctioneer .player-hero .meta { font-size: 16px; margin: 2px 0 8px; }
 .auctioneer .player-hero .base { margin-top: 6px; }
 .auctioneer .avatar.xl { width: 92px; height: 92px; font-size: 34px; border-width: 3px; }
@@ -852,3 +852,30 @@ body.projector .area-tag { display: none; }
 .brand-text .mca-logo .apex { stroke: var(--gold-hi); }
 .home-hero .mca-logo { height: 76px; margin: 0 auto 14px; color: var(--teal); }
 @media (max-width: 1000px) { .brand-text .mca-logo { display: none; } }
+
+/* Purse cards: each team's players, male and female apart */
+.roster { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+.roster h4 { margin: 0 0 3px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); font-weight: 800; }
+.roster h4 span { color: var(--c); }
+.roster ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.roster p { margin: 0; color: var(--muted); font-size: 12px; }
+.rp { all: unset; box-sizing: border-box; display: flex; width: 100%; gap: 6px; justify-content: space-between; font-size: 12.5px; line-height: 1.45; cursor: pointer; border-radius: 4px; padding: 0 3px; }
+.rp:hover, .rp:focus-visible { background: color-mix(in srgb, var(--c) 18%, transparent); }
+.rp span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rp b { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.roster-empty { margin-top: 6px; font-size: 12px; color: var(--muted); }
+.auctioneer .roster { margin-top: 6px; }
+/* Click a player for their info */
+.clickable, .tick[data-act] { cursor: pointer; }
+.pcard.clickable:hover { outline: 2px solid var(--gold); }
+.team-card .squad li.clickable:hover { background: var(--tint, rgba(0, 0, 0, 0.05)); }
+.hero-name { all: unset; cursor: pointer; }
+.hero-name:focus-visible { outline: 3px solid var(--gold); }
+.pinfo { display: flex; gap: 18px; align-items: center; }
+.pinfo h2 { margin: 0 0 4px; }
+.pinfo-where { margin-top: 8px; font-weight: 600; }
+/* Sold to team: choose one, then SOLD */
+.dock .team-bid .a small { font-size: 11px; opacity: 0.75; }
+.dock .team-bid.chosen { background: var(--c); color: var(--on, #fff); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 45%, transparent); }
+.dock .team-bid.cannot { opacity: 0.45; }
+#pts::placeholder { color: var(--muted); opacity: 0.45; }
