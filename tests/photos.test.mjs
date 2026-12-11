@@ -82,7 +82,7 @@ try {
   assert.match(r2.json.error, /Cricket/);
   r2 = await call('POST', 'form', { token: link, dob: dob9, answers: { ...answers, achievements: ' ' }, photo: jpeg });
   assert.match(r2.json.error, /achievements/);
-  r2 = await call('POST', 'form', { token: link, dob: dob9, answers: { ...answers, jerseyName: '' }, photo: jpeg });
+  r2 = await call('POST', 'form', { token: link, dob: dob9, answers: { ...answers, jerseyName: 'b@d' }, photo: jpeg });
   assert.match(r2.json.error, /jersey/i);
   r2 = await call('POST', 'form', { token: link, dob: dob9, answers: { ...answers, jerseyNumber: '100' }, photo: jpeg });
   assert.match(r2.json.error, /jersey number/i);
@@ -96,6 +96,9 @@ try {
   const pub = (await call('GET', 'photos')).json;
   assert.equal(pub.profiles.p9.name, 'Bina K');
   assert.equal(pub.profiles.p9.jerseyName, 'BINA');
+  // Jersey is optional for now (collected after the auction).
+  { const { jerseyName, jerseyNumber, ...noJersey } = answers; const r3 = await call('POST', 'form', { token: link, dob: dob9, answers: noJersey, photo: jpeg }); assert.equal(r3.status, 200, JSON.stringify(r3.json)); }
+  r2 = await call('POST', 'form', { token: link, dob: dob9, answers, photo: jpeg });
   assert.equal(pub.profiles.p9.jerseyNumber, '7');
   assert.equal(pub.profiles.p1.name, 'Asha');
   assert.ok(pub.photos.p9 && pub.photos.p1);

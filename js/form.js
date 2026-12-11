@@ -1,6 +1,6 @@
 // A player's own form, opened from the common link (pick your name) or a personal e-mail link (form.html#<link code>).
 // The player's date of birth is the password: it is asked every time the form is opened.
-// Every field is required: photo, name, jersey name and number, level in each sport, favourite sport, achievements.
+// Every field is required: photo, name, level in each sport, favourite sport, achievements.
 
 const main = document.getElementById('main');
 const who = document.getElementById('who');
@@ -145,17 +145,6 @@ async function start() {
         <p class="hint">As you would like it shown on the screen.</p>
         <input id="name" type="text" maxlength="80" autocomplete="name" value="${esc(p.name || name)}" required>
       </section>
-      <section class="card" id="sec-jersey">
-        <h2>Your jersey <span class="req">*</span></h2>
-        <p class="hint">The name and number printed on the back of your jersey.</p>
-        <div class="jersey">
-          <label for="jname"><b>Jersey name</b>
-            <input id="jname" type="text" maxlength="15" autocomplete="off" placeholder="e.g. LEO" value="${esc(p.jerseyName || '')}" required></label>
-          <label for="jno"><b>Jersey number</b>
-            <input id="jno" type="text" inputmode="numeric" maxlength="2" placeholder="0–99" value="${esc(p.jerseyNumber ?? '')}" required></label>
-        </div>
-        <div class="shirt" aria-hidden="true"><span id="shirt-name">${esc(p.jerseyName || 'NAME')}</span><strong id="shirt-no">${esc(p.jerseyNumber ?? '00')}</strong></div>
-      </section>
       <section class="card" id="sec-levels">
         <h2>Your level in each sport <span class="req">*</span></h2>
         <p class="hint">Choose one for every sport.</p>
@@ -176,18 +165,6 @@ async function start() {
   const form = document.getElementById('f');
   const msg = document.getElementById('msg');
   const pic = document.getElementById('pic');
-  const jname = document.getElementById('jname');
-  const jno = document.getElementById('jno');
-  jname.addEventListener('input', () => {
-    const v = jname.value.toUpperCase().replace(/[^A-Z0-9 .'-]/g, '');
-    if (v !== jname.value) jname.value = v;
-    document.getElementById('shirt-name').textContent = v.trim() || 'NAME';
-  });
-  jno.addEventListener('input', () => {
-    const v = jno.value.replace(/\D/g, '').slice(0, 2);
-    if (v !== jno.value) jno.value = v;
-    document.getElementById('shirt-no').textContent = v || '00';
-  });
   document.getElementById('file').addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -208,14 +185,10 @@ async function start() {
       levels: Object.fromEntries(games.map((g) => [g, val(`level-${g}`)])),
       favourite: val('favourite'),
       achievements: document.getElementById('ach').value.trim(),
-      jerseyName: jname.value.trim(),
-      jerseyNumber: jno.value.trim(),
     };
     const missing = [];
     if (!newPhoto && !photo) missing.push(['sec-photo', 'your photo']);
     if (!answers.name) missing.push(['sec-name', 'your name']);
-    if (!answers.jerseyName) missing.push(['sec-jersey', 'your jersey name']);
-    if (!/^\d{1,2}$/.test(answers.jerseyNumber)) missing.push(['sec-jersey', 'your jersey number (0 to 99)']);
     games.forEach((g) => { if (!answers.levels[g]) missing.push([`lvl-${g}`, `your level in ${g}`]); });
     if (!answers.favourite) missing.push(['sec-fav', 'your favourite sport']);
     if (!answers.achievements) missing.push(['sec-ach', 'your previous achievements (or "None yet")']);
