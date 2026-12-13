@@ -167,7 +167,7 @@ textarea.input { min-height: 180px; font-family: ui-monospace, Consolas, monospa
   background: linear-gradient(140deg, var(--teal), var(--surface-3));
   border: 2px solid var(--gold); color: var(--gold-hi); font-weight: 900;
 }
-.avatar.xl { width: 128px; height: 128px; font-size: 46px; border-width: 4px; }
+.avatar.xl { width: 160px; height: 160px; font-size: 56px; border-width: 4px; }
 .avatar.sm { width: 36px; height: 36px; font-size: 13px; border-width: 1px; }
 .avatar.photo { overflow: hidden; background: var(--surface-3); }
 .avatar.photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -337,7 +337,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .auctioneer .player-hero h1 { font-size: clamp(24px, 2.8vw, 34px); }
 .auctioneer .player-hero .meta { font-size: 16px; margin: 2px 0 8px; }
 .auctioneer .player-hero .base { margin-top: 6px; }
-.auctioneer .avatar.xl { width: 92px; height: 92px; font-size: 34px; border-width: 3px; }
+.auctioneer .avatar.xl { width: 130px; height: 130px; font-size: 44px; border-width: 4px; flex-shrink: 0; }
 .auctioneer .bidbox { padding: 10px 20px; }
 .auctioneer .bid { font-size: clamp(44px, 6vw, 72px); }
 .auctioneer .stamp { top: 16px; font-size: 44px; }
@@ -488,7 +488,7 @@ body.projector .stage { min-height: calc(100vh - 230px); }
   .view { padding: 18px 16px 36px; }
   .stage { padding: 22px; min-height: 0; }
   .player-hero { flex-direction: column; align-items: flex-start; gap: 14px; }
-  .avatar.xl { width: 84px; height: 84px; font-size: 30px; }
+  .avatar.xl { width: 120px; height: 120px; font-size: 42px; }
   .stamp { position: static; align-self: flex-start; font-size: 38px; }
   .purses { grid-template-columns: 1fr; }
   .bid-buttons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -888,7 +888,7 @@ body.projector .area-tag { display: none; }
 .live-grid.three .player-hero h1 { font-size: clamp(18px, 1.9vw, 26px); }
 .live-grid.three .player-hero .meta { font-size: 14px; margin: 2px 0 6px; }
 .live-grid.three .player-hero .base { font-size: 13px; margin-top: 4px; }
-.live-grid.three .avatar.xl { width: 76px; height: 76px; font-size: 28px; border-width: 3px; }
+.live-grid.three .avatar.xl { width: 150px; height: 150px; font-size: 52px; border-width: 4px; flex-shrink: 0; }
 .live-grid.three .chips.levels.big .chip { font-size: 12px; padding: 4px 8px; }
 .live-grid.three .achieve { font-size: 13px; }
 .live-grid.three .bidbox { padding: 10px 16px; }
@@ -930,7 +930,7 @@ body.projector .view:not(:has(.auctioneer)) .live-grid.three .roster h4 { font-s
 body.projector .view:not(:has(.auctioneer)) .live-grid.three .rp { font-size: 14px; line-height: 1.55; }
 body.projector .view:not(:has(.auctioneer)) .live-grid.three .stage { min-height: 0; height: 100%; justify-content: center; gap: 22px; padding: 24px 28px; }
 body.projector .view:not(:has(.auctioneer)) .live-grid.three .player-hero h1 { font-size: clamp(24px, 2.4vw, 36px); }
-body.projector .view:not(:has(.auctioneer)) .live-grid.three .avatar.xl { width: 110px; height: 110px; font-size: 40px; }
+body.projector .view:not(:has(.auctioneer)) .live-grid.three .avatar.xl { width: 210px; height: 210px; font-size: 72px; }
 body.projector .view:not(:has(.auctioneer)) .live-grid.three .bid { font-size: clamp(56px, 6vw, 88px); }
 body.projector .view:not(:has(.auctioneer)) .live-grid.three .bidbox { padding: 16px 22px; }
 body.projector .view:not(:has(.auctioneer)) .live-grid.three .stamp { font-size: 38px; }
