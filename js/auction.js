@@ -10,22 +10,28 @@ export const uid = () =>
 
 // House rules shown on the Rules page. The admin can edit these any time.
 export const DEFAULT_RULES = [
-  'Mentors and captains are assigned to their teams before the auction and are not auctioned.',
-  'A team can retain at most 1 player, for 100 points. The retained player may decline the retention.',
-  'The order of players is decided by chit picking. The auction is held in 2 sets: Set 1 has 23 players (8 female and 15 male, by chit picking); Set 2 has the rest plus the unsold players.',
-  'By the end of Set 1 each team should have at least 2 female players (counting retained players, captains and mentors). Only 1 team may have 3 female players at the end of Set 1.',
-  'Each team must have at least 4 female players. Only 1 team may have 5 (first come, first served).',
-  'Every team should end the auction with 14 players.',
-  'If all teams have 12 players and only 1 player is left, the team with the highest wallet balance takes that player as its 13th, at its option (it must have at least the base value). If no team has the base value, the player goes by chit picking. Any other situation is decided by the captains.',
-  'Jump bids are not allowed. No trade-offs between teams.',
-  'Mandatory release: if a team runs out of purse, or cannot afford its remaining players at the base value, its highest-bid player goes back into the pool. The releasing team cannot bid for that player and gets that bid price back.',
-  'Optional release: once all mandatory releases are done, a team may secretly tell the auctioneer to release one player of its choice and gets the bid price back. The releasing team may bid for that player again.',
-  'If 2 or more teams have the same balance at the end and players are still unpicked, those players go by chit picking.',
-  'Anyone who joins the firm after the auction is allotted by chit draw, only when all teams have the same number of players. Otherwise the draw is among the teams with fewer players until all are equal again.',
-  'Any player unsold in the auction is re-auctioned at the end.',
-  'If a team that picked 14 players loses a player to illness or any other unavoidable reason, it gets first choice of a new joinee as a replacement, ahead of a team that picked 13.',
-  'Captains and teams must make sure the auction closes fairly and smoothly. Participation is mandatory.',
+  'Arun and Hemasundar will be the auctioneers.',
+  'The order of players is decided at random, in 2 sets (see the next rule).',
+  'The auction is held in 2 sets. Set 1 has 21 players: 8 female and 13 male, chosen by chit picking. Set 2 has the rest of the players plus the unsold players.',
+  'By the end of Set 1, each team should have at least 2 female players (counting captains and mentors). Only 2 teams can have 3 female players at the end of Set 1.',
+  'Each team must have at least 4 female players.',
+  'By the end of the auction each team should have at least 13 players. Only 2 teams can have 14 players. At least 4 female players are compulsory in each team.',
+  'The 13th player: this applies only when all teams have 12 players and only 1 player is left. The team with the highest wallet balance takes that player, at its option (it must have at least the base value). If no team has the base value, the player is chosen by chit picking. Any other situation will be discussed and decided by the captains.',
+  'A team can retain at most 1 player, at its option. The retained player has the option to decline the retention.',
+  'The base value for all players is 20 points.',
+  'Total purse: 600 points per team.',
+  'Bids go up by 3 points until 50, and by 5 points after that.',
+  'Jump bids are not allowed.',
+  'No trade-offs between teams (subject to rules 14 and 15).',
+  'Mandatory release (defaulting team): if a team\'s purse is exhausted and it does not have the required number of players, or in any situation it does not have the base value in its wallet to buy its remaining players (out of 13), its player with the highest bid automatically goes back into the bidding pool. The releasing team cannot bid for that player. The bid price paid for the released player is credited back to the releasing team.',
+  'Optional release: once all mandatory releases under rule 14 are done, the other teams may release a player of their choice to the pool and get back the bid price paid for that player. The release is not announced to the other teams; it is told to the auctioneer by secret chit. In an optional release, even the releasing team can bid for the released player.',
+  'If at the end of the auction 2 or more teams have the same balance and any players are still unpicked, those players will be allotted by chit picking.',
+  'Anyone who joins the firm after the auction is allotted to a team by chit draw, only when all teams have the same number of players. If some teams have 13 players, the new joiner goes by chit draw to one of the teams with 13. If more than one person joins after the auction, the first is allotted by chit draw among all teams; the team that gets them is left out of the next draw(s), and each next joiner is drawn only among the teams with fewer players, until all teams have the same number again. After that, any new joiner is drawn among all teams.',
+  'Any player unsold in the auction will be re-auctioned at the end.',
+  'If one team ends the auction with 13 players and another with 14, and a player from the team with 14 is later unable to take part in Sports Day because of illness or any other unavoidable reason, the team that picked 13 players gets the first right to choose a new joinee as a replacement, ahead of the team that picked 14.',
+  'Every sport must have female participation from each team.',
   'Any problem in the auction will be decided by CODE.',
+  'To make sure everyone takes part, all captains and teams must see that the auction closes fairly and smoothly.',
 ];
 
 export const ROLE_LABEL = { mentor: 'Mentor', captain: 'Captain', retained: 'Retained' };
@@ -39,6 +45,35 @@ export function stepAt(s, bid) {
   const st = s.settings;
   return st.incrementFrom > 0 && bid >= st.incrementFrom ? (st.increment2 || st.increment) : st.increment;
 }
+// Every price the bidding can stop at, starting from the base price:
+// 20, 23, 26 … 50, 55, 60 … (no jump bids). Returns [below, above] when
+// `amount` is not one of them, or null when it is.
+export function offLadder(s, base, amount) {
+  if (s.settings.jumpBids || amount <= base) return null;
+  let v = base;
+  for (let i = 0; i < 2000 && v < amount; i++) v += stepAt(s, v);
+  if (v === amount) return null;
+  let lo = base;
+  for (let i = 0; i < 2000; i++) { const nx = lo + stepAt(s, lo); if (nx >= amount) break; lo = nx; }
+  return [lo, v];
+}
+
+// Set 1 is on while any of its players is still waiting to be auctioned.
+export const set1Active = (s) =>
+  s.players.some((p) => inAuction(p) && p.set === 1 && p.status === 'available');
+
+// Squad size: at least `minSquad`, and only `maxBigTeams` teams may go up to `maxSquad`.
+export const squadMin = (st) => Math.min(st.minSquad || st.maxSquad, st.maxSquad);
+export const squadText = (st) => (squadMin(st) < st.maxSquad ? `${squadMin(st)}–${st.maxSquad}` : `${st.maxSquad}`);
+
+// The female-player limits that apply right now (Set 1 has its own).
+export function femaleRule(s) {
+  const st = s.settings;
+  if (st.set1Female > 0 && set1Active(s))
+    return { min: st.set1MinFemale || 0, max: st.set1MaxFemale || 0, maxTeams: st.set1MaxFemaleTeams || 1, set1: true };
+  return { min: st.minFemale || 0, max: st.maxFemale || 0, maxTeams: st.maxFemaleTeams || 1, set1: false };
+}
+
 const raiseText = (st) => (st.incrementFrom > 0 && st.increment2 && st.increment2 !== st.increment
   ? `+${st.increment} up to ${st.incrementFrom} points, then +${st.increment2}`
   : `+${st.increment}`);
@@ -47,22 +82,27 @@ export { raiseText };
 // Rules the software enforces automatically, worded from the current settings.
 export function systemRules(s) {
   const st = s.settings;
-  const reserve = Math.max(0, st.maxSquad - 1) * st.basePrice;
+  const lo = squadMin(st);
+  const reserve = Math.max(0, lo - 1) * st.basePrice;
   const fem = st.minFemale > 0 || st.maxFemale > 0;
   return [
     `Each team has a purse of ${st.purse} points for the whole auction.${st.retainPrice ? ` A retained player costs ${st.retainPrice} points from it.` : ''}`,
     `Bidding for a player starts at the player's base price (${st.basePrice} points).`,
     st.jumpBids
       ? `Each raise must be at least ${raiseText(st).replace(/\+/g, '')} points above the current bid.`
-      : `Each bid goes up by exactly ${raiseText(st)} points. Jump bids are not allowed.`,
+      : `Each bid goes up by exactly ${raiseText(st)} points. Jump bids are not allowed, so a player can only be sold at ${st.basePrice}, ${st.basePrice + st.increment}, ${st.basePrice + 2 * st.increment} … points.`,
     'A team cannot raise its own bid. Another team must bid in between.',
-    `A squad has ${st.maxSquad} players, counting the mentor, captain and retained player. A team with a full squad cannot bid.`,
-    ...(fem ? [`Each team needs at least ${st.minFemale} female players${st.maxFemale ? `, and at most ${st.maxFemale}` : ''}${st.maxFemale > st.minFemale ? ` (only ${st.maxFemaleTeams || 1} team may go above ${st.minFemale}, first come first served)` : ''}. A team that still needs female players cannot fill those places with male players.`] : []),
+    lo < st.maxSquad
+      ? `A squad has at least ${lo} players, counting mentors, captains and retained players. Only ${st.maxBigTeams || 0} team${st.maxBigTeams === 1 ? '' : 's'} may have ${st.maxSquad}; the others stop at ${lo}.`
+      : `A squad has ${st.maxSquad} players, counting the mentor, captain and retained player. A team with a full squad cannot bid.`,
+    ...(fem ? [`Each team needs at least ${st.minFemale} female players${st.maxFemale ? `, and at most ${st.maxFemale}` : ''}${st.maxFemale > st.minFemale ? ` (only ${st.maxFemaleTeams || 1} team may go above ${st.minFemale}, first come first served)` : ''}. A team that still needs female players cannot fill those places with male players, and a team cannot take an extra female player while the other teams still need theirs.`] : []),
+    ...(st.set1Female > 0 ? [`Set 1 has ${st.set1Female} female and ${st.set1Male} male players, drawn at random. During Set 1 each team must reach at least ${st.set1MinFemale} female players, and only ${st.set1MaxFemaleTeams} team${st.set1MaxFemaleTeams === 1 ? '' : 's'} may have ${st.set1MaxFemale}.`] : []),
     `A team must keep enough points to fill its remaining squad places at the base price. Its "max bid" is its purse left minus ${st.basePrice} points for every other empty place (at the start: ${st.purse} − ${reserve} = ${Math.max(0, st.purse - reserve)}).`,
     st.maxBidCap > 0
       ? `No single player can be bought for more than ${st.maxBidCap} points.`
       : 'There is no upper limit on a single player\'s price, other than the team\'s max bid.',
     'A player with no bids is marked UNSOLD and goes back into the pool for a later round.',
+    'A released player goes back into the pool and the bid price is credited back to the team. After a mandatory release that team cannot buy the player again.',
     'The admin can undo a wrongly recorded bid or sale. Points are refunded to the team automatically.',
   ];
 }
@@ -82,18 +122,26 @@ export function defaultState() {
     version: 1,
     settings: {
       eventName: 'Sports Day 2027',
-      purse: 700,
+      purse: 600,
       basePrice: 20,
       increment: 3, // raise below `incrementFrom`
       increment2: 5, // raise from `incrementFrom` upwards
       incrementFrom: 50,
       jumpBids: false, // false = every bid must be exactly the next raise
       maxSquad: 14,
+      minSquad: 13, // every team needs this many…
+      maxBigTeams: 2, // …and only this many teams may go up to maxSquad
       maxBidCap: 0, // 0 = no cap on a single player's price
       retainPrice: 100,
       minFemale: 4,
-      maxFemale: 5,
+      maxFemale: 0, // 0 = no maximum
       maxFemaleTeams: 1, // how many teams may go above minFemale
+      // Set 1: drawn at random, with its own female-player limits.
+      set1Female: 8,
+      set1Male: 13,
+      set1MinFemale: 2,
+      set1MaxFemale: 3,
+      set1MaxFemaleTeams: 2,
     },
     rules: DEFAULT_RULES.slice(),
     teams: [
@@ -118,19 +166,25 @@ export function defaultState() {
 
 // ── Derived numbers ─────────────────────────────────────────
 export function teamStats(s) {
-  const { purse, maxSquad, basePrice } = s.settings;
+  const { purse, maxSquad, basePrice, maxBigTeams = 0 } = s.settings;
+  const lo = squadMin(s.settings);
+  const sizes = Object.fromEntries(s.teams.map((t) => [t.id, s.players.filter((p) => inTeam(p) && p.team === t.id).length]));
   return s.teams.map((t) => {
     const squad = s.players.filter((p) => inTeam(p) && p.team === t.id);
     const spent = squad.reduce((sum, p) => sum + (p.price || 0), 0);
     const left = purse - spent;
-    const slots = maxSquad - squad.length;
-    // A team must keep enough to buy the rest of its squad at base price.
-    const maxBid = slots <= 0 ? 0 : Math.max(0, left - (slots - 1) * basePrice);
+    // Only `maxBigTeams` teams may grow past the minimum squad.
+    const big = s.teams.filter((o) => o.id !== t.id && sizes[o.id] > lo).length;
+    const cap = lo < maxSquad && squad.length <= lo && big >= maxBigTeams ? lo : maxSquad;
+    const slots = cap - squad.length;
+    const need = Math.max(0, lo - squad.length); // places still needed to reach the minimum
+    // A team must keep enough to buy the rest of its minimum squad at base price.
+    const maxBid = slots <= 0 ? 0 : Math.max(0, left - Math.max(0, need - 1) * basePrice);
     const games = Object.fromEntries(
       GAMES.map((g) => [g, squad.filter((p) => (p.games || []).includes(g)).length]),
     );
     const female = squad.filter((p) => p.gender === 'F').length;
-    return { ...t, squad, spent, left, slots, maxBid, games, female };
+    return { ...t, squad, spent, left, slots, need, maxBid, games, female };
   });
 }
 
@@ -141,13 +195,23 @@ export function nextBid(s) {
 
 // Female-player limits: why `team` may not buy `player` (or null if it may).
 export function genderCheck(s, stats, team, player) {
-  const { minFemale = 0, maxFemale = 0, maxFemaleTeams = 1 } = s.settings;
+  const { minFemale = 0 } = s.settings;
   if (!player || !player.gender) return null;
   if (player.gender === 'F') {
-    if (maxFemale > 0 && team.female >= maxFemale) return `Already has ${team.female} female players (max ${maxFemale})`;
-    if (maxFemale > minFemale && minFemale > 0 && team.female >= minFemale) {
-      const above = stats.filter((t) => t.id !== team.id && t.female > minFemale).length;
-      if (above >= maxFemaleTeams) return `Only ${maxFemaleTeams} team may have more than ${minFemale} female players`;
+    const { min, max, maxTeams, set1 } = femaleRule(s);
+    const when = set1 ? ' in Set 1' : '';
+    if (max > 0 && team.female >= max) return `Already has ${team.female} female players (max ${max}${when})`;
+    if (max > min && min > 0 && team.female >= min) {
+      const above = stats.filter((t) => t.id !== team.id && t.female > min).length;
+      if (above >= maxTeams) return `Only ${maxTeams} team${maxTeams === 1 ? '' : 's'} may have more than ${min} female players${when}`;
+    }
+    // Leave enough female players for the other teams to reach their minimum.
+    if (min > 0 && team.female >= min) {
+      const pool = s.players.filter((p) => inAuction(p) && p.gender === 'F' && (set1
+        ? p.set === 1 && p.status === 'available'
+        : p.status === 'available' || p.status === 'unsold')).length;
+      const others = stats.filter((t) => t.id !== team.id).reduce((n, t) => n + Math.max(0, min - t.female), 0);
+      if (others > pool - 1) return `Other teams still need ${others} female player${others === 1 ? '' : 's'}${when}`;
     }
     return null;
   }
@@ -182,14 +246,17 @@ export function sellCheck(s, teamId, amount) {
   const stats = teamStats(s);
   const st = stats.find((t) => t.id === teamId);
   if (!st) return 'Choose the team';
-  if (st.slots <= 0) return 'Squad is full';
+  if (st.slots <= 0) return st.squad.length < s.settings.maxSquad ? `Only ${s.settings.maxBigTeams} teams may have ${s.settings.maxSquad} players` : 'Squad is full';
   const p = s.players.find((x) => x.id === a.playerId);
+  if (p?.blockedTeam === teamId) return 'Released by this team (mandatory release): cannot buy back';
   const g = genderCheck(s, stats, st, p);
   if (g) return g;
   if (!Number.isInteger(amount)) return 'Type the points';
   if (p && amount < p.basePrice) return `At least the base price (${p.basePrice})`;
   if (amount > st.maxBid) return `Max possible is ${st.maxBid}`;
   if (s.settings.maxBidCap > 0 && amount > s.settings.maxBidCap) return `Player price cap is ${s.settings.maxBidCap}`;
+  const off = p ? offLadder(s, p.basePrice, amount) : null;
+  if (off) return `Not a valid bid: ${off[0]} or ${off[1]}`;
   return null;
 }
 
@@ -224,7 +291,8 @@ export const actions = {
   },
 
   random(s) {
-    let pool = s.players.filter((p) => inAuction(p) && p.status === 'available');
+    let pool = s.players.filter((p) => inAuction(p) && p.status === 'available' && p.set === 1);
+    if (!pool.length) pool = s.players.filter((p) => inAuction(p) && p.status === 'available');
     if (!pool.length) pool = s.players.filter((p) => inAuction(p) && p.status === 'unsold');
     if (!pool.length) throw new Error('No players left to auction');
     actions.bring(s, pool[Math.floor(Math.random() * pool.length)].id);
@@ -267,6 +335,7 @@ export const actions = {
     if (!a.team) throw new Error('No bids yet: record a bid or mark Unsold');
     const p = getPlayer(s, a.playerId);
     Object.assign(p, { status: 'sold', team: a.team, price: a.bid });
+    delete p.blockedTeam;
     a.status = 'sold';
     a.resultId = uid();
     s.log.unshift({ id: a.resultId, type: 'sold', playerId: p.id, team: a.team, price: a.bid, t: Date.now() });
@@ -286,6 +355,7 @@ export const actions = {
   undoLast(s) {
     const last = s.log[0];
     if (!last) throw new Error('Nothing to undo');
+    if (last.type === 'released') return actions.undoRelease(s, last.id);
     const busy = s.auction.status === 'live' && s.auction.playerId !== last.playerId;
     actions.revert(s, last.playerId);
     if (!busy) actions.bring(s, last.playerId);
@@ -299,11 +369,57 @@ export const actions = {
     actions.bring(s, a.playerId);
   },
 
+  // Rules 14 & 15: a bought player goes back into the pool and the team gets
+  // the price back. After a mandatory release the team cannot buy them again.
+  release(s, playerId, mandatory) {
+    const p = getPlayer(s, playerId);
+    if (p.status !== 'sold') throw new Error('Only a player bought in the auction can be released');
+    if (s.auction.status === 'live') throw new Error('Finish the player on the block first');
+    const team = p.team, price = p.price;
+    Object.assign(p, { status: 'available', team: null, price: null });
+    if (mandatory) p.blockedTeam = team; else delete p.blockedTeam;
+    if (p.set === 1) p.set = 2; // released players are auctioned with the rest
+    s.log.unshift({ id: uid(), type: 'released', playerId: p.id, team, price, mandatory: !!mandatory, t: Date.now() });
+    return p.name;
+  },
+
+  undoRelease(s, logId) {
+    const l = s.log.find((x) => x.id === logId && x.type === 'released');
+    if (!l) throw new Error('Release not found');
+    const p = getPlayer(s, l.playerId);
+    if (p.status !== 'available' || (s.auction.status === 'live' && s.auction.playerId === p.id))
+      throw new Error(`${p.name} has been auctioned again since: undo that first`);
+    Object.assign(p, { status: 'sold', team: l.team, price: l.price });
+    delete p.blockedTeam;
+    s.log = s.log.filter((x) => x !== l);
+    return p.name;
+  },
+
+  // Rule 3: pick Set 1 by chit (random): set1Female female + set1Male male players.
+  drawSet1(s) {
+    if (s.auction.status === 'live') throw new Error('Finish the player on the block first');
+    if (s.players.some((p) => inAuction(p) && p.status !== 'available'))
+      throw new Error('The auction has started: Set 1 can only be drawn before the first sale');
+    const { set1Female = 0, set1Male = 0 } = s.settings;
+    const pool = s.players.filter((p) => inAuction(p) && p.status === 'available');
+    const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const f = shuffle(pool.filter((p) => p.gender === 'F')).slice(0, set1Female);
+    const m = shuffle(pool.filter((p) => p.gender !== 'F')).slice(0, set1Male);
+    const pick = new Set([...f, ...m].map((p) => p.id));
+    pool.forEach((p) => { p.set = pick.has(p.id) ? 1 : 2; });
+    return { female: f.length, male: m.length };
+  },
+
+  clearSets(s) {
+    s.players.forEach((p) => { delete p.set; });
+  },
+
   unsold(s) {
     const a = s.auction;
     if (a.status !== 'live') throw new Error('No player is on the block');
     const p = getPlayer(s, a.playerId);
     Object.assign(p, { status: 'unsold', team: null, price: null });
+    if (p.set === 1) p.set = 2; // rule 3: unsold players go to Set 2
     a.status = 'unsold';
     a.team = null;
     a.resultId = uid();
@@ -432,12 +548,20 @@ export const actions = {
       incrementFrom: toInt(settings.incrementFrom, cur.incrementFrom || 0),
       jumpBids: 'jumpBids' in settings ? settings.jumpBids === true || settings.jumpBids === 'on' : !!cur.jumpBids,
       maxSquad: Math.max(1, toInt(settings.maxSquad, cur.maxSquad)),
+      minSquad: Math.max(1, toInt(settings.minSquad, cur.minSquad || cur.maxSquad)),
+      maxBigTeams: toInt(settings.maxBigTeams, cur.maxBigTeams ?? 0),
       maxBidCap: toInt(settings.maxBidCap, 0),
       retainPrice: toInt(settings.retainPrice, cur.retainPrice || 0),
       minFemale: toInt(settings.minFemale, cur.minFemale || 0),
       maxFemale: toInt(settings.maxFemale, cur.maxFemale || 0),
       maxFemaleTeams: Math.max(1, toInt(settings.maxFemaleTeams, cur.maxFemaleTeams || 1)),
+      set1Female: toInt(settings.set1Female, cur.set1Female || 0),
+      set1Male: toInt(settings.set1Male, cur.set1Male || 0),
+      set1MinFemale: toInt(settings.set1MinFemale, cur.set1MinFemale || 0),
+      set1MaxFemale: toInt(settings.set1MaxFemale, cur.set1MaxFemale || 0),
+      set1MaxFemaleTeams: Math.max(1, toInt(settings.set1MaxFemaleTeams, cur.set1MaxFemaleTeams || 1)),
     };
+    if (next.minSquad > next.maxSquad) throw new Error('Minimum squad cannot be more than the maximum');
     if (next.maxFemale && next.maxFemale < next.minFemale)
       throw new Error('Max female players must be at least the minimum (or 0 for no limit)');
     if (next.maxBidCap && next.maxBidCap < next.basePrice)
@@ -456,7 +580,7 @@ export const actions = {
   },
 
   resetAuction(s) {
-    s.players.forEach((p) => Object.assign(p, { status: 'available', team: null, price: null }));
+    s.players.forEach((p) => { if (p.status !== 'assigned') Object.assign(p, { status: 'available', team: null, price: null }); delete p.blockedTeam; delete p.set; });
     s.auction = idleAuction();
     s.log = [];
   },

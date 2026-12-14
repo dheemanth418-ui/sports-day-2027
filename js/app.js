@@ -1,17 +1,17 @@
-import { createStore } from './store.js?v=20261209k';
-import { sfx } from './sfx.js?v=20261209k';
-import { readPicture } from './picture.js?v=20261214p';
+import { createStore } from './store.js?v=20261214r';
+import { sfx } from './sfx.js?v=20261214r';
+import { readPicture } from './picture.js?v=20261214r';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
-  ROLE_LABEL, GENDER_LABEL, inAuction, raiseText,
-} from './auction.js?v=20261209k';
+  ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
+} from './auction.js?v=20261214r';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261209k';
+} from './fixtures.js?v=20261214r';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261209k';
+} from './points.js?v=20261214r';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -152,6 +152,7 @@ function liveView(dock = '') {
           <div class="count"><b>${auctionPool.length}</b><span>Players</span></div>
           <div class="count"><b>${sold}</b><span>Sold</span></div>
           <div class="count"><b>${left}</b><span>Remaining</span></div>
+          ${set1Active(S) ? `<div class="count"><b>${auctionPool.filter((x) => x.set === 1 && x.status === 'available').length}</b><span>Left in Set 1</span></div>` : ''}
           <div class="count"><b>${fmt(S.settings.purse)}</b><span>Purse / team</span></div>
         </div>
         ${dock ? '' : '<button class="btn ghost sm" data-act="projector">⛶ Projector mode</button>'}
@@ -160,9 +161,10 @@ function liveView(dock = '') {
     const stamp = a.status === 'sold' && leader
       ? `<div class="stamp" style="--c:${leader.color}">SOLD<span>to ${esc(leader.name)}</span></div>`
       : a.status === 'unsold' ? '<div class="stamp unsold">UNSOLD</div>' : '';
+    const setTag = p.set ? ` · Set ${p.set}` : '';
     const label = a.status === 'live'
-      ? '<span class="pulse"></span> On the block'
-      : a.status === 'sold' ? 'Sold' : 'Unsold: may return later';
+      ? `<span class="pulse"></span> On the block${setTag}`
+      : a.status === 'sold' ? `Sold${setTag}` : 'Unsold: may return later';
     stage = `
       <div class="stage card ${a.status}${a.status === 'live' && a.call ? ` going-${a.call}` : ''}" style="--lead:${leader?.color || 'var(--gold)'}">
         ${stamp}
@@ -195,7 +197,7 @@ function liveView(dock = '') {
   const purseCards = stats.map((t) => `
     <div class="purse card" style="${teamVars(t)}">
       <div class="top"><span class="name">${esc(t.name)}</span><span class="left">${fmt(t.left)} <small>pts left</small></span></div>
-      <div class="sub"><b>${t.squad.length}/${S.settings.maxSquad} players</b>${slotText(t)}</div>
+      <div class="sub"><b>${t.squad.length}/${squadText(S.settings)} players</b>${slotText(t)}</div>
       <div class="sub">spent ${fmt(t.spent)} · max bid ${fmt(t.maxBid)}</div>
       <div class="bar"><i style="width:${Math.max(0, (t.left / S.settings.purse) * 100)}%"></i></div>
       ${roster(t)}
@@ -206,7 +208,9 @@ function liveView(dock = '') {
     const t = teamById(l.team);
     return l.type === 'sold'
       ? `<div class="tick" style="--c:${t?.color}" data-act="player-info" data-id="${l.playerId}"><b>${esc(pl?.name)}</b><span>${esc(t?.name)} · ${fmt(l.price)} pts</span></div>`
-      : `<div class="tick" data-act="player-info" data-id="${l.playerId}"><b>${esc(pl?.name)}</b><span>Unsold</span></div>`;
+      : l.type === 'released'
+        ? `<div class="tick" style="--c:${t?.color}" data-act="player-info" data-id="${l.playerId}"><b>${esc(pl?.name)}</b><span>Released by ${esc(t?.name)} · +${fmt(l.price)} pts</span></div>`
+        : `<div class="tick" data-act="player-info" data-id="${l.playerId}"><b>${esc(pl?.name)}</b><span>Unsold</span></div>`;
   }).join('');
 
   return `
@@ -229,7 +233,7 @@ function genderSlots() {
   const lo = st.minFemale || 0;
   const hi = Math.max(lo, st.maxFemale || lo);
   const range = (a, b) => (a === b ? `${a}` : `${a}–${b}`);
-  return lo ? { f: range(lo, hi), m: range(Math.max(0, st.maxSquad - hi), Math.max(0, st.maxSquad - lo)) } : { f: '', m: '' };
+  return lo ? { f: range(lo, hi), m: range(Math.max(0, squadMin(st) - hi), Math.max(0, st.maxSquad - lo)) } : { f: '', m: '' };
 }
 const maleCount = (t) => t.squad.filter((p) => p.gender !== 'F').length;
 const slotText = (t) => {
@@ -279,7 +283,7 @@ function teamsView() {
       </div>
       <div class="nums">
         <div><b>${fmt(t.left)}</b><span>Purse left</span></div>
-        <div><b>${t.squad.length}<small class="muted">/${S.settings.maxSquad}</small></b><span>Players</span></div>
+        <div><b>${t.squad.length}<small class="muted">/${squadText(S.settings)}</small></b><span>Players</span></div>
         <div><b>${fmt(t.spent)}</b><span>Spent</span></div>
       </div>
       <div class="games chips">${GAMES.map((g) => `<span class="chip" title="${g} players">${GAME_ICON[g]} ${g} <b>${t.games[g]}</b></span>`).join('')}</div>
@@ -293,7 +297,7 @@ function teamsView() {
   return `
     <div class="page-head">
       <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>Teams &amp; squads</h1></div>
-      <span class="muted">Purse ${fmt(S.settings.purse)} pts per team · squad of ${S.settings.maxSquad}</span>
+      <span class="muted">Purse ${fmt(S.settings.purse)} pts per team · squad of ${squadText(S.settings)}</span>
     </div>
     <div class="teams-grid">${cards}</div>`;
 }
@@ -361,9 +365,10 @@ function rulesView() {
     ['Purse per team', `${fmt(st.purse)} pts`],
     ['Base price', `${fmt(st.basePrice)} pts`],
     ['Bid raise', raiseText(st)],
-    ['Squad size', `${st.maxSquad} players`],
+    ['Squad size', squadMin(st) < st.maxSquad ? `${squadMin(st)} players (${st.maxSquad} for ${st.maxBigTeams} teams)` : `${st.maxSquad} players`],
     ...(st.retainPrice ? [['Retained player', `${fmt(st.retainPrice)} pts`]] : []),
-    ...(st.minFemale ? [['Female players', st.maxFemale > st.minFemale ? `${st.minFemale}–${st.maxFemale} per team` : `${st.minFemale}+ per team`]] : []),
+    ...(st.minFemale ? [['Female players', st.maxFemale > st.minFemale ? `${st.minFemale}–${st.maxFemale} per team` : `At least ${st.minFemale} per team`]] : []),
+    ...(st.set1Female ? [['Set 1', `${st.set1Female} female + ${st.set1Male} male, by chit`]] : []),
     ['Price cap per player', st.maxBidCap ? `${fmt(st.maxBidCap)} pts` : 'No cap'],
   ];
   return `
@@ -958,11 +963,21 @@ function auctioneerDock() {
   const leader = a.team ? teamById(a.team) : null;
   const pool = S.players.filter((x) => inAuction(x) && x.status === 'available');
   const unsold = S.players.filter((x) => inAuction(x) && x.status === 'unsold');
-  const option = (x) => `<option value="${x.id}">${esc(x.name)} · base ${x.basePrice}</option>`;
+  const set1 = pool.filter((x) => x.set === 1);
+  const rest = pool.filter((x) => x.set !== 1);
+  const gTag = (x) => (x.gender ? ` · ${x.gender}` : '');
+  const option = (x) => `<option value="${x.id}">${esc(x.name)}${gTag(x)} · base ${x.basePrice}${x.blockedTeam ? ` · not ${esc(teamById(x.blockedTeam)?.name || '')}` : ''}</option>`;
+  const started = S.players.some((x) => inAuction(x) && x.status !== 'available');
+  const hasSets = S.players.some((x) => x.set);
+  const st0 = S.settings;
+  const soldList = S.players.filter((x) => inAuction(x) && x.status === 'sold');
 
   const log = S.log.slice(0, 40).map((l) => {
     const pl = playerById(l.playerId);
     const t = teamById(l.team);
+    if (l.type === 'released') return `<li>${teamBadge(t)}
+      <span class="grow"><b>${esc(pl?.name || '?')}</b> released${l.mandatory ? ' (mandatory)' : ''} · +${fmt(l.price)}</span>
+      <button class="btn sm ghost" data-act="undo-release" data-id="${l.id}" title="Give the player back to the team">Undo</button></li>`;
     return `<li>${l.type === 'sold' ? teamBadge(t) : '<span class="status unsold">Unsold</span>'}
       <span class="grow"><b>${esc(pl?.name || '?')}</b>${l.type === 'sold' ? ` · ${fmt(l.price)}` : ''}</span>
       <button class="btn sm ghost" data-act="revert" data-id="${l.playerId}" title="Put back into the pool">Undo</button></li>`;
@@ -976,11 +991,13 @@ function auctioneerDock() {
         <span class="dock-step">1</span>
         <select class="input" id="pick" data-keep ${live ? 'disabled' : ''}>
           <option value="">${pool.length + unsold.length ? 'Choose the next player…' : 'All players are sold'}</option>
-          ${pool.length ? `<optgroup label="Yet to auction (${pool.length})">${pool.map(option).join('')}</optgroup>` : ''}
+          ${set1.length ? `<optgroup label="Set 1 (${set1.length} left)">${set1.map(option).join('')}</optgroup>` : ''}
+          ${rest.length ? `<optgroup label="${hasSets ? 'Set 2' : 'Yet to auction'} (${rest.length})">${rest.map(option).join('')}</optgroup>` : ''}
           ${unsold.length ? `<optgroup label="Unsold, bring back (${unsold.length})">${unsold.map(option).join('')}</optgroup>` : ''}
         </select>
         <button class="btn teal" data-act="bring" ${live ? 'disabled' : ''}>Bring up</button>
-        <button class="btn" data-act="random" ${live || !(pool.length + unsold.length) ? 'disabled' : ''}>🎲 Random <kbd>N</kbd></button>
+        <button class="btn" data-act="random" ${live || !(pool.length + unsold.length) ? 'disabled' : ''}>🎲 Random${set1.length ? ' (Set 1)' : ''} <kbd>N</kbd></button>
+        ${st0.set1Female > 0 && !started ? `<button class="btn ghost sm" data-act="draw-set1" ${live ? 'disabled' : ''} title="Chit picking: ${st0.set1Female} female + ${st0.set1Male} male players for Set 1">🎟 ${hasSets ? 'Redraw' : 'Draw'} Set 1</button>` : ''}
         <span class="grow"></span>
         <button class="btn ghost sm" data-act="projector">⛶ Projector</button>
       </div>
@@ -1006,6 +1023,15 @@ function auctioneerDock() {
         <button class="btn teal" data-act="bring-back" ${a.status === 'unsold' ? '' : 'disabled'} title="Put the unsold player on the stage back on the block">↺ Bring back</button>
         <button class="btn ghost" data-act="undo-last" ${S.log.length ? '' : 'disabled'} title="Undo the latest Sold or Unsold">↶ Undo <kbd>Z</kbd></button>
         <button class="btn ghost sm" data-act="clear" ${a.status === 'idle' ? 'disabled' : ''}>Clear stage</button>
+      </div>
+      <div class="dock-row release-row">
+        <span class="dock-step" title="Rules 14 and 15">↩</span>
+        <select class="input" id="rel-pick" data-keep ${live || !soldList.length ? 'disabled' : ''}>
+          <option value="">${soldList.length ? 'Release a player back to the pool…' : 'No players to release yet'}</option>
+          ${S.teams.map((t) => { const l = soldList.filter((x) => x.team === t.id).sort((x, y) => y.price - x.price); return l.length ? `<optgroup label="Team ${esc(t.name)}">${l.map((x) => `<option value="${x.id}">${esc(x.name)} · ${fmt(x.price)}</option>`).join('')}</optgroup>` : ''; }).join('')}
+        </select>
+        <button class="btn ghost" data-act="release" data-mode="mandatory" ${live || !soldList.length ? 'disabled' : ''} title="Rule 14: the team gets the points back and cannot buy this player again">Mandatory release</button>
+        <button class="btn ghost" data-act="release" data-mode="optional" ${live || !soldList.length ? 'disabled' : ''} title="Rule 15: the team gets the points back and may bid again">Optional release</button>
       </div>
       <div class="kbd-help">Type the points the player went for, choose the team (or press <kbd>R</kbd> Red · <kbd>B</kbd> Blue · <kbd>P</kbd> Purple · <kbd>Y</kbd> Yellow), then <b>SOLD</b> or <kbd>Enter</kbd>.</div>
       <details class="dock-log">
@@ -1286,7 +1312,9 @@ function adminTeams() {
         <label class="field">Event name<input class="input" name="eventName" value="${esc(st.eventName)}" required></label>
         <label class="field">Purse per team (pts)<input class="input" type="number" min="0" name="purse" value="${st.purse}" required></label>
         <label class="field">Base price<input class="input" type="number" min="0" name="basePrice" value="${st.basePrice}" required></label>
-        <label class="field">Squad size (incl. mentor, captain, retained)<input class="input" type="number" min="1" name="maxSquad" value="${st.maxSquad}" required></label>
+        <label class="field">Min squad size (incl. mentors, captain, retained)<input class="input" type="number" min="1" name="minSquad" value="${st.minSquad || st.maxSquad}" required></label>
+        <label class="field">Max squad size<input class="input" type="number" min="1" name="maxSquad" value="${st.maxSquad}" required></label>
+        <label class="field">Teams allowed the max squad<input class="input" type="number" min="0" name="maxBigTeams" value="${st.maxBigTeams ?? 0}"></label>
         <label class="field">Raise below the switch point<input class="input" type="number" min="1" name="increment" value="${st.increment}" required></label>
         <label class="field">Switch point (pts, 0 = one raise for all)<input class="input" type="number" min="0" name="incrementFrom" value="${st.incrementFrom || 0}"></label>
         <label class="field">Raise from the switch point up<input class="input" type="number" min="1" name="increment2" value="${st.increment2 || st.increment}"></label>
@@ -1295,6 +1323,14 @@ function adminTeams() {
         <label class="field">Max female players per team (0 = no max)<input class="input" type="number" min="0" name="maxFemale" value="${st.maxFemale || 0}"></label>
         <label class="field">Teams allowed above the minimum<input class="input" type="number" min="1" name="maxFemaleTeams" value="${st.maxFemaleTeams || 1}"></label>
         <label class="field">Price cap per player (0 = no cap)<input class="input" type="number" min="0" name="maxBidCap" value="${st.maxBidCap || 0}"></label>
+      </div>
+      <h2 style="margin-top:14px">Set 1</h2>
+      <div class="grid-2">
+        <label class="field">Female players in Set 1 (0 = no sets)<input class="input" type="number" min="0" name="set1Female" value="${st.set1Female || 0}"></label>
+        <label class="field">Male players in Set 1<input class="input" type="number" min="0" name="set1Male" value="${st.set1Male || 0}"></label>
+        <label class="field">Min female per team by the end of Set 1<input class="input" type="number" min="0" name="set1MinFemale" value="${st.set1MinFemale || 0}"></label>
+        <label class="field">Max female per team in Set 1 (0 = no max)<input class="input" type="number" min="0" name="set1MaxFemale" value="${st.set1MaxFemale || 0}"></label>
+        <label class="field">Teams allowed the Set 1 max<input class="input" type="number" min="1" name="set1MaxFemaleTeams" value="${st.set1MaxFemaleTeams || 1}"></label>
       </div>
       <input type="hidden" name="jumpBids" value="off">
       <label class="check" style="margin-top:10px"><input type="checkbox" name="jumpBids" ${st.jumpBids ? 'checked' : ''}> Allow jump bids (typing a higher amount than the next raise)</label>
@@ -1453,7 +1489,7 @@ function assignModal(p) {
   const st = S.settings;
   openModal(`
     <h2>Assign ${esc(p.name)} to a team</h2>
-    <p class="muted" style="margin:0">Mentors, captains and retained players join their team directly, without bidding. They count towards the squad of ${st.maxSquad}${st.minFemale ? ' and the female-player rule' : ''}.</p>
+    <p class="muted" style="margin:0">Mentors, captains and retained players join their team directly, without bidding. They count towards the squad of ${squadText(st)}${st.minFemale ? ' and the female-player rule' : ''}.</p>
     <div class="grid-2">
       <label class="field">Team<select class="input" name="team" required><option value="">Choose…</option>${S.teams.map((t) => `<option value="${t.id}" ${p.team === t.id ? 'selected' : ''}>Team ${esc(t.name)}</option>`).join('')}</select></label>
       <label class="field">As<select class="input" name="role" id="assign-role">${Object.entries(ROLE_LABEL).map(([v, l]) => `<option value="${v}" ${(p.role || (p.status === 'assigned' ? '' : 'captain')) === v ? 'selected' : ''}>${l}${v === 'retained' ? ` (${fmt(st.retainPrice)} pts)` : ''}</option>`).join('')}</select></label>
@@ -1590,6 +1626,22 @@ const handlers = {
   sell: () => sellNow(),
   'bring-back': () => { ui.sellTeam = ''; run((s) => actions.bringBack(s)); },
   'undo-last': () => run((s) => actions.undoLast(s), (name) => `Undone: ${name}`),
+  'undo-release': (el) => run((s) => actions.undoRelease(s, el.dataset.id), (name) => `${name} is back with the team`),
+  'draw-set1': () => {
+    const st = S.settings;
+    confirmModal('Draw Set 1?', `Chit picking: ${st.set1Female} female and ${st.set1Male} male players are picked at random for Set 1. Everyone else is in Set 2.${S.players.some((x) => x.set) ? ' This replaces the current Set 1.' : ''}`, 'Draw Set 1',
+      () => run((s) => actions.drawSet1(s), (r) => `Set 1 drawn: ${r.female} female + ${r.male} male`));
+  },
+  release: (el) => {
+    const id = document.getElementById('rel-pick')?.value;
+    if (!id) return toast('Choose the player to release', 'error');
+    const p = playerById(id);
+    const t = teamById(p?.team);
+    const mandatory = el.dataset.mode === 'mandatory';
+    confirmModal(`${mandatory ? 'Mandatory' : 'Optional'} release?`,
+      `${esc(p.name)} goes back into the pool and ${fmt(p.price)} pts go back to Team ${esc(t?.name)}. ${mandatory ? `Team ${esc(t?.name)} cannot buy ${esc(p.name)} again.` : `Team ${esc(t?.name)} may bid for ${esc(p.name)} again.`}`,
+      'Release', () => run((s) => actions.release(s, id, mandatory), (name) => `${name} released`));
+  },
   'player-info': (el) => playerInfoModal(playerById(el.dataset.id)),
   unsold: () => run((s) => actions.unsold(s)),
   clear: () => run((s) => actions.clearStage(s)),

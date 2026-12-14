@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { defaultState, actions as A, teamStats, nextBid, checkBid, sellCheck, inAuction } from '../js/auction.js?v=20261209k';
+import { defaultState, actions as A, teamStats, nextBid, checkBid, sellCheck, inAuction, offLadder, set1Active } from '../js/auction.js?v=20261214r';
 
 const s = defaultState();
-assert.equal(s.settings.purse, 700);
+assert.equal(s.settings.purse, 600);
+assert.equal(s.settings.minSquad, 13);
 assert.equal(s.settings.maxSquad, 14);
 
 // Import: M/F column, mentors kept out of the auction, notes
@@ -31,10 +32,10 @@ A.assignPlayer(s, P('Ishan').id, { team: 'red', role: 'retained', price: '100' }
 assert.throws(() => A.assignPlayer(s, P('Jay').id, { team: 'red', role: 'retained' }), /already retained/);
 let red = teamStats(s).find((t) => t.id === 'red');
 assert.equal(red.squad.length, 3);
-assert.equal(red.left, 600);
+assert.equal(red.left, 500);
 assert.equal(s.teams[0].captain, 'Hari');
-// 11 places left: keeps 10 × 20 for the rest
-assert.equal(red.maxBid, 600 - 10 * 20);
+// 10 places left to reach 13: keeps 9 × 20 for the rest
+assert.equal(red.maxBid, 500 - 9 * 20);
 
 // Raises: +3 up to 50, then +5; no jump bids
 A.bring(s, P('Jay').id);
@@ -58,8 +59,8 @@ assert.equal(P('Mentor One').team, null);
 
 // Female rules: min 4, max 5, only 1 team above 4
 const t2 = defaultState();
-t2.settings.maxSquad = 6;
-A.importPlayers(t2, Array.from({ length: 12 }, (_, i) => `F${i}, F`).concat(Array.from({ length: 8 }, (_, i) => `M${i}, M`)).join('\n'));
+Object.assign(t2.settings, { maxSquad: 6, minSquad: 6, maxFemale: 5, set1Female: 0 });
+A.importPlayers(t2, Array.from({ length: 24 }, (_, i) => `F${i}, F`).concat(Array.from({ length: 8 }, (_, i) => `M${i}, M`)).join('\n'));
 const sell = (name, team) => { A.bring(t2, t2.players.find((p) => p.name === name).id); A.bid(t2, team); A.sold(t2); };
 // Red: 2 M then must keep 4 places for women in a squad of 6
 sell('M0', 'red'); sell('M1', 'red');
@@ -113,21 +114,125 @@ assert.equal(t2.settings.jumpBids, true);
   A.sellTo(h, 'red', '47');
   assert.equal(P('Hari').status, 'sold'); assert.equal(P('Hari').price, 47); assert.equal(P('Hari').team, 'red');
   assert.equal(h.auction.status, 'sold'); assert.equal(h.auction.bid, 47);
-  assert.equal(teamStats(h).find((t) => t.id === 'red').left, 653);
+  assert.equal(teamStats(h).find((t) => t.id === 'red').left, 553);
   // Undo: Hari back on the block, points back to Red
   assert.equal(A.undoLast(h), 'Hari');
   assert.equal(h.auction.status, 'live'); assert.equal(h.auction.playerId, P('Hari').id);
-  assert.equal(P('Hari').status, 'available'); assert.equal(teamStats(h).find((t) => t.id === 'red').left, 700);
+  assert.equal(P('Hari').status, 'available'); assert.equal(teamStats(h).find((t) => t.id === 'red').left, 600);
   A.sellTo(h, 'blue', 50);
   // Unsold, then bring back
   A.bring(h, P('Ishan').id); A.unsold(h);
   A.bringBack(h); assert.equal(h.auction.status, 'live'); assert.equal(h.auction.playerId, P('Ishan').id);
   assert.throws(() => A.bringBack(h), /No unsold player/);
   // Undo while another player is on the block: the last result just goes back to the pool
-  A.sellTo(h, 'red', 30);
+  A.sellTo(h, 'red', 32);
   A.bring(h, P('Asha').id);
   A.undoLast(h);
   assert.equal(P('Ishan').status, 'available'); assert.equal(h.auction.playerId, P('Asha').id);
   assert.throws(() => A.undoLast(defaultState()), /Nothing to undo/);
+}
+
+// Only the prices the bidding can reach: 20, 23 … 50, 55 …
+{
+  const k = defaultState();
+  assert.equal(offLadder(k, 20, 20), null); assert.equal(offLadder(k, 20, 47), null);
+  assert.equal(offLadder(k, 20, 50), null); assert.equal(offLadder(k, 20, 65), null);
+  assert.deepEqual(offLadder(k, 20, 30), [29, 32]); assert.deepEqual(offLadder(k, 20, 52), [50, 55]);
+  A.importPlayers(k, 'Om, M');
+  A.bring(k, k.players[0].id);
+  assert.match(sellCheck(k, 'red', 30), /Not a valid bid: 29 or 32/);
+}
+// Squads of 13; only 2 teams may have 14
+{
+  const q = defaultState();
+  Object.assign(q.settings, { minSquad: 3, maxSquad: 4, maxBigTeams: 2, minFemale: 0, set1Female: 0 });
+  A.importPlayers(q, Array.from({ length: 16 }, (_, i) => `P${i}, M`).join('\n'));
+  let n = 0;
+  const sellTo = (team) => { A.bring(q, q.players[n++].id); A.sellTo(q, team, 20); };
+  ['red', 'blue', 'purple', 'yellow'].forEach((t) => { sellTo(t); sellTo(t); sellTo(t); });
+  let st = teamStats(q);
+  assert.equal(st[0].need, 0); assert.equal(st[0].slots, 1);
+  sellTo('red'); sellTo('blue');
+  A.bring(q, q.players[n].id);
+  assert.match(sellCheck(q, 'purple', 20), /Only 2 teams may have 4 players/);
+  assert.match(sellCheck(q, 'red', 20), /Squad is full/);
+  // max bid keeps base price only for the places needed to reach the minimum
+  const r2 = defaultState();
+  assert.equal(teamStats(r2)[0].maxBid, 600 - 12 * 20);
+}
+// Female supply: a team can't take an extra woman while others still need theirs
+{
+  const f = defaultState();
+  Object.assign(f.settings, { set1Female: 0 });
+  A.importPlayers(f, Array.from({ length: 16 }, (_, i) => `W${i}, F`).join('\n'));
+  let n = 0;
+  const sellTo = (team) => { A.bring(f, f.players[n++].id); A.sellTo(f, team, 20); };
+  ['red', 'blue', 'purple', 'yellow'].forEach((t) => { for (let i = 0; i < 3; i++) sellTo(t); });
+  sellTo('red'); // red now 4; 3 women left, others need 3
+  A.bring(f, f.players[n].id);
+  assert.match(sellCheck(f, 'red', 20), /Other teams still need 3 female players/);
+  assert.equal(sellCheck(f, 'blue', 20), null);
+}
+// Set 1: 8 women + 13 men by chit; at most 3 women, only 2 teams with 3
+{
+  const g = defaultState();
+  A.importPlayers(g, Array.from({ length: 14 }, (_, i) => `G${i}, F`).concat(Array.from({ length: 30 }, (_, i) => `B${i}, M`)).join('\n'));
+  // like the real teams: a female captain and a female mentor already count
+  A.assignPlayer(g, g.players.find((p) => p.name === 'G12').id, { team: 'purple', role: 'captain' });
+  A.assignPlayer(g, g.players.find((p) => p.name === 'G13').id, { team: 'yellow', role: 'mentor' });
+  const res = A.drawSet1(g);
+  assert.deepEqual(res, { female: 8, male: 13 });
+  assert.equal(g.players.filter((p) => p.set === 1).length, 21);
+  assert.equal(set1Active(g), true);
+  // Random picks Set 1 first
+  for (let i = 0; i < 10; i++) { A.random(g); assert.equal(g.players.find((p) => p.id === g.auction.playerId).set, 1); A.clearStage(g); }
+  const women = g.players.filter((p) => p.set === 1 && p.gender === 'F');
+  const sellW = (i, team) => { A.bring(g, women[i].id); A.sellTo(g, team, 20); };
+  sellW(0, 'red'); sellW(1, 'red');
+  A.bring(g, women[2].id);
+  assert.equal(sellCheck(g, 'red', 20), null, 'a 3rd woman is fine while others can still reach 2');
+  A.sellTo(g, 'red', 20);
+  A.bring(g, women[3].id);
+  assert.match(sellCheck(g, 'red', 20), /max 3 in Set 1/);
+  A.sellTo(g, 'blue', 20); sellW(4, 'blue'); sellW(5, 'blue');
+  A.bring(g, women[6].id);
+  assert.match(sellCheck(g, 'blue', 20), /max 3 in Set 1/);
+  assert.equal(sellCheck(g, 'purple', 20), null);
+  assert.throws(() => A.drawSet1(g), /block|started/);
+  // Unsold Set-1 players move to Set 2
+  A.unsold(g);
+  assert.equal(women[6].set, 2);
+}
+// Releases: mandatory (team can't buy back) and optional; undo
+{
+  const r = defaultState();
+  Object.assign(r.settings, { set1Female: 0, minFemale: 0 });
+  A.importPlayers(r, 'Ravi, M\nSam, M');
+  const P = (n) => r.players.find((p) => p.name === n);
+  A.bring(r, P('Ravi').id); A.sellTo(r, 'red', 50);
+  assert.equal(teamStats(r)[0].left, 550);
+  assert.equal(A.release(r, P('Ravi').id, true), 'Ravi');
+  assert.equal(P('Ravi').status, 'available'); assert.equal(teamStats(r)[0].left, 600);
+  A.bring(r, P('Ravi').id);
+  assert.match(sellCheck(r, 'red', 20), /mandatory release/);
+  assert.equal(sellCheck(r, 'blue', 20), null);
+  A.clearStage(r);
+  assert.equal(A.undoLast(r), 'Ravi');
+  assert.equal(P('Ravi').team, 'red'); assert.equal(P('Ravi').price, 50); assert.equal(P('Ravi').blockedTeam, undefined);
+  A.release(r, P('Ravi').id, false);
+  A.bring(r, P('Ravi').id);
+  assert.equal(sellCheck(r, 'red', 20), null, 'optional release: the same team may bid again');
+  A.sellTo(r, 'red', 20);
+  assert.throws(() => A.release(r, P('Sam').id), /Only a player bought/);
+}
+// Restarting the auction keeps mentors and captains in their teams
+{
+  const z = defaultState();
+  A.importPlayers(z, 'Cap, M\nPl, M');
+  A.assignPlayer(z, z.players[0].id, { team: 'red', role: 'captain' });
+  A.bring(z, z.players[1].id); A.sellTo(z, 'blue', 20);
+  A.resetAuction(z);
+  assert.equal(z.players[0].status, 'assigned'); assert.equal(z.players[0].team, 'red');
+  assert.equal(z.players[1].status, 'available');
 }
 console.log('ALL TESTS PASSED');
