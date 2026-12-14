@@ -1,5 +1,6 @@
 import { createStore } from './store.js?v=20261209k';
 import { sfx } from './sfx.js?v=20261209k';
+import { readPicture } from './picture.js?v=20261214p';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText,
@@ -1405,7 +1406,7 @@ function playerModal(p) {
       <label class="field">Base price<input class="input" type="number" min="0" name="basePrice" value="${p?.basePrice ?? S.settings.basePrice}"></label>
       <label class="field">Note (optional)<input class="input" name="note" value="${esc(p?.note)}" placeholder="e.g. Left-arm spinner"></label>
     </div>
-    ${p ? `<div class="field">Photo<div class="row" style="gap:12px">${avatar(p)}<input class="input" type="file" name="photo" accept="image/*" style="flex:1">
+    ${p ? `<div class="field">Photo<div class="row" style="gap:12px">${avatar(p)}<input class="input" type="file" name="photo" accept="image/*,.heic,.heif" style="flex:1">
       ${store.photos[p.id] ? '<label class="check"><input type="checkbox" name="removePhoto"> Remove photo</label>' : ''}</div></div>` : ''}
     <div class="foot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn gold">${p ? 'Save' : 'Add player'}</button></div>`,
   async (fd) => {
@@ -1424,7 +1425,7 @@ function playerModal(p) {
 
 // Shrink a chosen picture to a 256px square JPEG (about 20 KB), keeping the face area.
 async function photoData(file) {
-  const img = await createImageBitmap(file).catch(() => { throw new Error('That file is not a picture'); });
+  const img = await readPicture(file);
   const side = Math.min(img.width, img.height);
   const c = Object.assign(document.createElement('canvas'), { width: 256, height: 256 });
   c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 3, side, side, 0, 0, 256, 256);

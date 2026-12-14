@@ -1,6 +1,7 @@
 // A player's own form, opened from the common link (pick your name) or a personal e-mail link (form.html#<link code>).
 // The player's date of birth is the password: it is asked every time the form is opened.
 // Required: photo, name, level in each sport, favourite sports (one or more). Achievements are optional.
+import { readPicture } from './picture.js?v=20261214p';
 
 const main = document.getElementById('main');
 const who = document.getElementById('who');
@@ -19,8 +20,10 @@ async function post(body) {
 
 // Shrink the picture to a 256px square JPEG (about 20 KB), keeping the face area.
 async function photoData(file) {
-  const img = await createImageBitmap(file).catch(() => { throw new Error('That file is not a picture. Please choose a photo (JPEG or PNG).'); });
+  if (file.size > 40e6) throw new Error('This file is too big (over 40 MB). Please choose a smaller photo.');
+  const img = await readPicture(file);
   const side = Math.min(img.width, img.height);
+  if (!side) throw new Error('This picture is empty. Please choose another photo.');
   const c = Object.assign(document.createElement('canvas'), { width: 256, height: 256 });
   c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 3, side, side, 0, 0, 256, 256);
   return c.toDataURL('image/jpeg', 0.82);
@@ -137,7 +140,7 @@ async function start() {
           <div class="pic" id="pic" ${photo ? `style="background-image:url('${photo}')"` : ''}>${photo ? '' : 'No photo yet'}</div>
           <div>
             <label class="btn" for="file">📷 ${photo ? 'Change photo' : 'Choose photo'}</label>
-            <input id="file" type="file" accept="image/*" hidden>
+            <input id="file" type="file" accept="image/*,.heic,.heif" hidden>
           </div>
         </div>
       </section>
@@ -171,12 +174,19 @@ async function start() {
   document.getElementById('file').addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    msg.innerHTML = '';
+    pic.textContent = 'Reading photo…';
     try {
       newPhoto = await photoData(file);
       pic.style.backgroundImage = `url('${newPhoto}')`;
       pic.textContent = '';
       document.getElementById('sec-photo').classList.remove('missing');
-    } catch (err) { msg.innerHTML = `<div class="err">${esc(err.message)}</div>`; }
+    } catch (err) {
+      pic.textContent = newPhoto || photo ? '' : 'No photo yet';
+      msg.innerHTML = `<div class="err">${esc(err.message)}</div>`;
+      msg.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    e.target.value = ''; // choosing the same file again still works
   });
 
   form.addEventListener('submit', async (e) => {
