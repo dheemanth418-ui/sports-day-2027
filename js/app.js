@@ -57,6 +57,7 @@ let lastResult; // last sold/unsold result id seen (for confetti)
 let lastBidKey = '';
 const ui = {
   search: '', status: 'all', game: 'all', team: 'all', adminSearch: '', sellTeam: '',
+  formsShow: 'all', formsMentors: 'show', // Player forms filter: all | pending | done | nodob; show | hide
   adminSection: 'auction', // auction | fixtures | data
   adminTab: 'auction', // inside Auction: auction | players | teams
   fxGame: GAMES[0], // inside Fixtures
@@ -1079,13 +1080,28 @@ async function loadForms() {
   render();
 }
 
+// Player forms filter: who has / has not sent the form, optionally without mentors.
+const FORM_FILTERS = [['all', 'All'], ['pending', '⏳ Not filled'], ['done', '✓ Filled'], ['nodob', '🎂 No date of birth']];
+function formsMatch(p, show) {
+  const sent = !!store.profiles?.[p.id];
+  return show === 'pending' ? !sent : show === 'done' ? sent : show === 'nodob' ? !formsData?.dobs?.[p.id] : true;
+}
+const formsBase = () => S.players.filter((p) => ui.formsMentors !== 'hide' || p.role !== 'mentor');
+const formsList = () => filteredPlayers(ui.adminSearch).filter((p) => (ui.formsMentors !== 'hide' || p.role !== 'mentor') && formsMatch(p, ui.formsShow));
+
 function adminForms() {
   if (!store.forms) return '<section class="panel card"><p class="muted">Player forms need the Vercel server.</p></section>';
   if (!formsData) { loadForms(); return '<section class="panel card"><div class="loading"><span class="spinner"></span> Loading the player forms…</div></section>'; }
   if (formsData.error) return `<section class="panel card"><div class="notice">${esc(formsData.error)}</div><button class="btn" data-act="forms-reload">Try again</button></section>`;
   const profiles = store.profiles || {};
-  const list = filteredPlayers(ui.adminSearch);
+  const list = formsList();
+  const base = formsBase();
   const done = S.players.filter((p) => profiles[p.id]).length;
+  const filterBar = `<div class="row forms-filter" style="gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center">
+        <div class="tabs sub" role="tablist" style="margin:0">${FORM_FILTERS.map(([id, l]) => `<button role="tab" data-ui="formsShow:${id}" class="${ui.formsShow === id ? 'active' : ''}">${l} <b>${base.filter((p) => formsMatch(p, id)).length}</b></button>`).join('')}</div>
+        <button class="btn sm ${ui.formsMentors === 'hide' ? 'teal' : 'ghost'}" data-ui="formsMentors:${ui.formsMentors === 'hide' ? 'show' : 'hide'}" aria-pressed="${ui.formsMentors === 'hide'}" title="Mentors do not need to fill the form">${ui.formsMentors === 'hide' ? '✓ Mentors hidden' : 'Hide mentors'}</button>
+        ${list.length ? `<button class="btn sm" data-act="forms-copy-names" title="Copy these names, e.g. to send a reminder on WhatsApp">📋 Copy these ${list.length} names</button>` : ''}
+      </div>`;
   const withEmail = S.players.filter((p) => formsData.emails[p.id]).length;
   const dobs = formsData.dobs || {};
   const withDob = S.players.filter((p) => dobs[p.id]).length;
@@ -1131,10 +1147,11 @@ function adminForms() {
       <p class="muted" style="margin:0 0 14px">Or use private links: each player has a private link to their own form (photo, name, level in each sport, favourite sports; achievements optional).
         <b>✉️ Outlook</b> opens the e-mail ready to send. To send to everyone at once, download the <b>mail merge file</b> and use Word → Mailings (see the help in that button).
         Answers and photos appear on the auction screens as soon as they are sent.</p>
+      ${filterBar}
       <input class="input" id="admin-search" placeholder="Search players…" value="${esc(ui.adminSearch)}" style="margin-bottom:12px">
       <div class="table-wrap"><table class="table">
         <thead><tr><th>Player</th><th>Date of birth</th><th>E-mail</th><th>Form</th><th></th></tr></thead>
-        <tbody>${rows || '<tr><td colspan="5" class="muted">No players.</td></tr>'}</tbody>
+        <tbody>${rows || `<tr><td colspan="5" class="muted">${ui.formsShow === 'pending' ? '🎉 Everyone here has filled the form.' : 'No players.'}</td></tr>`}</tbody>
       </table></div>
     </section>`;
 }
@@ -1588,6 +1605,10 @@ const handlers = {
   'add-player': () => playerModal(null),
   'forms-reload': () => { formsData = null; render(); },
   'forms-emails': () => emailsModal(),
+  'forms-copy-names': async () => {
+    const names = formsList().map((p, i) => `${i + 1}. ${p.name}`).join('\n');
+    try { await navigator.clipboard.writeText(names); toast('Names copied'); } catch { prompt('Copy these names:', names.replace(/\n/g, ', ')); }
+  },
   'forms-dobs': () => dobsModal(),
   'forms-clear': () => {
     const n = Object.keys(store.profiles || {}).length;
