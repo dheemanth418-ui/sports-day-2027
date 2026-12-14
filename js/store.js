@@ -3,8 +3,8 @@
 // LocalStore  → this browser only (tabs on the same computer stay in sync)
 // FirebaseStore → Firestore real-time document, shared with every viewer
 
-import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261214s';
-import { defaultState } from './auction.js?v=20261214s';
+import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261214t';
+import { defaultState } from './auction.js?v=20261214t';
 
 const KEY = 'sd2027_state';
 const PW_KEY = 'sd2027_admin_hash';
@@ -94,8 +94,8 @@ class LocalStore extends Emitter {
 // A refresh, a closed browser or a different laptop always gets the latest
 // data back. The browser keeps a backup copy, and other screens poll for updates.
 const TOKEN_KEY = 'sd2027_token';
-const POLL_MS = 2500;
-const POLL_LIVE_MS = 1200;
+const POLL_MS = 4000;
+const POLL_LIVE_MS = 1500;
 
 async function api(path, options = {}) {
   // Never wait forever: a hung request must fail visibly, not look saved.
@@ -103,7 +103,7 @@ async function api(path, options = {}) {
   const timer = setTimeout(() => ctrl.abort(), options.timeout || 8000);
   options.signal?.addEventListener('abort', () => ctrl.abort());
   const res = await fetch(`api/${path}`, {
-    cache: 'no-store',
+    cache: options.shared ? 'default' : 'no-store',
     ...options,
     signal: ctrl.signal,
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
@@ -120,7 +120,7 @@ class ServerStore extends Emitter {
   busy = false;
 
   async init() {
-    const r = await api('state', { timeout: 6000 });
+    const r = await api(this.statePath(), { timeout: 6000, shared: !this.isAdminTab() });
     if (!r.ok) throw new Error(r.json.error || `Server returned ${r.status}`);
     this.storage = r.json.storage;
     this.needs = r.json.needsSetup;
@@ -131,7 +131,7 @@ class ServerStore extends Emitter {
     await this.loadPhotos(r.json.photosRev);
     // Check for updates faster while a player is on the block, so every screen hears each bid promptly.
     const tick = async () => {
-      await this.poll();
+      if (!document.hidden) await this.poll(); // a hidden tab doesn't need updates
       setTimeout(tick, this.state?.auction?.status === 'live' ? POLL_LIVE_MS : POLL_MS);
     };
     setTimeout(tick, POLL_MS);
@@ -142,15 +142,21 @@ class ServerStore extends Emitter {
   onSync(fn) { this.syncSubs.add(fn); fn(this.sync); }
   setSync(s) { this.sync = s; this.syncSubs.forEach((f) => f(s)); }
 
+  // The admin reads the database directly; everyone else shares a copy cached
+  // for a few seconds by Vercel's CDN, so viewers don't each hit the database.
+  isAdminTab() { return !!safe(() => localStorage.getItem(TOKEN_KEY)); }
+  statePath() { return this.isAdminTab() ? `state?fresh=${Date.now()}` : 'state'; }
+
   async poll() {
     if (this.busy) return;
     try {
-      const r = await api('state');
+      const r = await api(this.statePath(), { shared: !this.isAdminTab() });
       if (!r.ok || this.busy) return;
       this.needs = r.json.needsSetup;
       if ((r.json.photosRev || 0) !== this.photosRev) await this.loadPhotos(r.json.photosRev, true);
       const remote = r.json.state;
-      if (remote && (remote.updatedAt || 0) !== (this.state.updatedAt || 0)) {
+      // A cached copy can be a few seconds old: never step back to older data.
+      if (remote && (remote.updatedAt || 0) > (this.state.updatedAt || 0)) {
         this.state = normalize(remote);
         this.backup();
         this.emit();
@@ -219,7 +225,7 @@ class ServerStore extends Emitter {
     this.photosRev = rev || 0;
     if (!rev) { this.photos = {}; this.profiles = {}; if (notify) this.emit(); return; }
     try {
-      const r = await api('photos', { timeout: 15000 });
+      const r = await api(`photos?rev=${rev}`, { timeout: 15000, shared: true });
       if (r.ok) { this.photos = r.json.photos || {}; this.profiles = r.json.profiles || {}; this.photosRev = r.json.rev || rev; } else this.photosRev = -1;
     } catch { this.photosRev = -1; } // try again on the next poll
     if (notify) this.emit();
