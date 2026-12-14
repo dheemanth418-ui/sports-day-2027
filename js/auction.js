@@ -15,21 +15,19 @@ export const DEFAULT_RULES = [
   'The auction is held in 2 sets. Set 1 has 21 players: 8 female and 13 male, chosen by chit picking. Set 2 has the rest of the players plus the unsold players.',
   'By the end of Set 1, each team should have at least 2 female players (counting captains and mentors). Only 2 teams can have 3 female players at the end of Set 1.',
   'Each team must have at least 4 female players.',
-  'By the end of the auction each team should have at least 13 players. Only 2 teams can have 14 players. At least 4 female players are compulsory in each team.',
-  'The 13th player: this applies only when all teams have 12 players and only 1 player is left. The team with the highest wallet balance takes that player, at its option (it must have at least the base value). If no team has the base value, the player is chosen by chit picking. Any other situation will be discussed and decided by the captains.',
-  'A team can retain at most 1 player, at its option. The retained player has the option to decline the retention.',
+  'By the end of the auction each team should have at least 13 players. At least 4 female players are compulsory in each team.',
   'The base value for all players is 20 points.',
   'Total purse: 600 points per team.',
   'Bids go up by 3 points until 50, and by 5 points after that.',
   'Jump bids are not allowed.',
-  'No trade-offs between teams (subject to rules 14 and 15).',
-  'Mandatory release (defaulting team): if a team\'s purse is exhausted and it does not have the required number of players, or in any situation it does not have the base value in its wallet to buy its remaining players (out of 13), its player with the highest bid automatically goes back into the bidding pool. The releasing team cannot bid for that player. The bid price paid for the released player is credited back to the releasing team.',
-  'Optional release: once all mandatory releases under rule 14 are done, the other teams may release a player of their choice to the pool and get back the bid price paid for that player. The release is not announced to the other teams; it is told to the auctioneer by secret chit. In an optional release, even the releasing team can bid for the released player.',
+  'No trade-offs between teams (subject to rules 12 and 13).',
+  'Mandatory release (defaulting team): if a team\'s purse is exhausted and it does not have the required number of players, or in any situation it does not have the base value in its wallet to buy its remaining players (out of 13), its player with the highest bid automatically goes back into the bidding pool. The releasing team cannot bid for that player. The bid price paid for the released player is credited back to the releasing team. If the highest-bid player is female and releasing her would take the team below its female minimum, the team\'s highest-bid male player is released instead.',
+  'Optional release: once all mandatory releases under rule 12 are done, the other teams may release a player of their choice to the pool and get back the bid price paid for that player. The release is not announced to the other teams; it is told to the auctioneer by secret chit. In an optional release, even the releasing team can bid for the released player.',
   'If at the end of the auction 2 or more teams have the same balance and any players are still unpicked, those players will be allotted by chit picking.',
-  'Anyone who joins the firm after the auction is allotted to a team by chit draw, only when all teams have the same number of players. If some teams have 13 players, the new joiner goes by chit draw to one of the teams with 13. If more than one person joins after the auction, the first is allotted by chit draw among all teams; the team that gets them is left out of the next draw(s), and each next joiner is drawn only among the teams with fewer players, until all teams have the same number again. After that, any new joiner is drawn among all teams.',
+  'Anyone who joins the firm after the auction is allotted to a team by chit draw, only when all teams have the same number of players. If more than one person joins after the auction, the first is allotted by chit draw among all teams; the team that gets them is left out of the next draw(s), and each next joiner is drawn only among the teams with fewer players, until all teams have the same number again. After that, any new joiner is drawn among all teams.',
   'Any player unsold in the auction will be re-auctioned at the end.',
-  'If one team ends the auction with 13 players and another with 14, and a player from the team with 14 is later unable to take part in Sports Day because of illness or any other unavoidable reason, the team that picked 13 players gets the first right to choose a new joinee as a replacement, ahead of the team that picked 14.',
   'Every sport must have female participation from each team.',
+  'Unspent purse has no value after the auction, so teams should not hold back points.',
   'Any problem in the auction will be decided by CODE.',
   'To make sure everyone takes part, all captains and teams must see that the auction closes fairly and smoothly.',
 ];
@@ -128,11 +126,11 @@ export function defaultState() {
       increment2: 5, // raise from `incrementFrom` upwards
       incrementFrom: 50,
       jumpBids: false, // false = every bid must be exactly the next raise
-      maxSquad: 14,
+      maxSquad: 13,
       minSquad: 13, // every team needs this many…
-      maxBigTeams: 2, // …and only this many teams may go up to maxSquad
+      maxBigTeams: 0, // …and only this many teams may go up to maxSquad
       maxBidCap: 0, // 0 = no cap on a single player's price
-      retainPrice: 100,
+      retainPrice: 0,
       minFemale: 4,
       maxFemale: 0, // 0 = no maximum
       maxFemaleTeams: 1, // how many teams may go above minFemale
@@ -260,6 +258,27 @@ export function sellCheck(s, teamId, amount) {
   return null;
 }
 
+// Rule 12: the player a defaulting team must release: its highest-bid player,
+// unless she is female and the team would drop below its female minimum, in
+// which case its highest-bid male player. Returns every player tied at that price.
+export function mandatoryPick(s, teamId) {
+  const stats = teamStats(s).find((t) => t.id === teamId);
+  const bought = s.players.filter((p) => p.team === teamId && p.status === 'sold');
+  if (!bought.length || !stats) return [];
+  const top = (list) => { const m = Math.max(...list.map((p) => p.price || 0)); return list.filter((p) => (p.price || 0) === m); };
+  let due = top(bought);
+  const keepWomen = stats.female - 1 < (s.settings.minFemale || 0);
+  if (keepWomen) {
+    const men = due.filter((p) => p.gender !== 'F');
+    if (men.length) due = men;
+    else {
+      const allMen = bought.filter((p) => p.gender !== 'F');
+      if (allMen.length) due = top(allMen);
+    }
+  }
+  return due;
+}
+
 // ── Helpers ─────────────────────────────────────────────────
 const getPlayer = (s, id) => {
   const p = s.players.find((x) => x.id === id);
@@ -376,6 +395,11 @@ export const actions = {
     if (p.status !== 'sold') throw new Error('Only a player bought in the auction can be released');
     if (s.auction.status === 'live') throw new Error('Finish the player on the block first');
     const team = p.team, price = p.price;
+    if (mandatory) {
+      const due = mandatoryPick(s, team);
+      if (due.length && !due.some((x) => x.id === p.id))
+        throw new Error(`Mandatory release must be ${due.map((x) => x.name).join(' or ')} (rule 12)`);
+    }
     Object.assign(p, { status: 'available', team: null, price: null });
     if (mandatory) p.blockedTeam = team; else delete p.blockedTeam;
     if (p.set === 1) p.set = 2; // released players are auctioned with the rest

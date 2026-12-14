@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { defaultState, actions as A, teamStats, nextBid, checkBid, sellCheck, inAuction, offLadder, set1Active } from '../js/auction.js?v=20261214r';
+import { defaultState, actions as A, teamStats, nextBid, checkBid, sellCheck, inAuction, offLadder, set1Active, mandatoryPick } from '../js/auction.js?v=20261214s';
 
 const s = defaultState();
+s.settings.retainPrice = 100; // retention is no longer in the rules; still works if set
 assert.equal(s.settings.purse, 600);
 assert.equal(s.settings.minSquad, 13);
-assert.equal(s.settings.maxSquad, 14);
+assert.equal(s.settings.maxSquad, 13);
 
 // Import: M/F column, mentors kept out of the auction, notes
 const r = A.importPlayers(s, [
@@ -220,6 +221,7 @@ assert.equal(t2.settings.jumpBids, true);
   assert.equal(A.undoLast(r), 'Ravi');
   assert.equal(P('Ravi').team, 'red'); assert.equal(P('Ravi').price, 50); assert.equal(P('Ravi').blockedTeam, undefined);
   A.release(r, P('Ravi').id, false);
+  // optional release can be any player
   A.bring(r, P('Ravi').id);
   assert.equal(sellCheck(r, 'red', 20), null, 'optional release: the same team may bid again');
   A.sellTo(r, 'red', 20);
@@ -234,5 +236,20 @@ assert.equal(t2.settings.jumpBids, true);
   A.resetAuction(z);
   assert.equal(z.players[0].status, 'assigned'); assert.equal(z.players[0].team, 'red');
   assert.equal(z.players[1].status, 'available');
+}
+// Rule 12: mandatory release is the highest bid, or the top male if a woman can't go
+{
+  const m = defaultState();
+  Object.assign(m.settings, { set1Female: 0, minFemale: 2 });
+  A.importPlayers(m, 'Ann, F\nBea, F\nCal, M\nDev, M');
+  const P = (n) => m.players.find((p) => p.name === n);
+  const buy = (n, pts) => { A.bring(m, P(n).id); A.sellTo(m, 'red', pts); };
+  buy('Ann', 80); buy('Bea', 26); buy('Cal', 50); buy('Dev', 41);
+  assert.deepEqual(mandatoryPick(m, 'red').map((p) => p.name), ['Cal'], 'Ann is top but Red needs 2 women');
+  assert.throws(() => A.release(m, P('Ann').id, true), /must be Cal/);
+  m.settings.minFemale = 1;
+  assert.deepEqual(mandatoryPick(m, 'red').map((p) => p.name), ['Ann']);
+  A.release(m, P('Ann').id, true);
+  assert.equal(P('Ann').blockedTeam, 'red');
 }
 console.log('ALL TESTS PASSED');
