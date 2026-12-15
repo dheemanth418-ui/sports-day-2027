@@ -1,17 +1,17 @@
-import { createStore } from './store.js?v=20261215c';
-import { sfx } from './sfx.js?v=20261215c';
-import { readPicture } from './picture.js?v=20261215c';
+import { createStore } from './store.js?v=20261215d';
+import { sfx } from './sfx.js?v=20261215d';
+import { readPicture } from './picture.js?v=20261215d';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261215c';
+} from './auction.js?v=20261215d';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261215c';
+} from './fixtures.js?v=20261215d';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261215c';
+} from './points.js?v=20261215d';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -26,6 +26,41 @@ const favText = (pr) => favsOf(pr).map((g) => `${GAME_ICON[g] || ''} ${esc(g)}`)
 const levelChips = (pr, big = false) => pr?.levels
   ? `<div class="chips levels${big ? ' big' : ''}">${Object.entries(pr.levels).map(([g, l]) => { const f = favsOf(pr).includes(g); return `<span class="chip lvl-${l.toLowerCase()}${f ? ' fav' : ''}" title="${esc(g)}: ${esc(l)}${f ? ' (favourite)' : ''}">${GAME_ICON[g] || ''} ${esc(g)} <b>${esc(l)}</b>${f ? ' ⭐' : ''}</span>`; }).join('')}</div>`
   : '';
+
+// Countdown to the auction. The start time is India time, so every screen
+// counts down to the same moment whatever its own clock's time zone.
+const startsAt = (v) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v || '') ? Date.parse(`${v}:00+05:30`) : 0);
+const shortLeft = (ms) => {
+  const m = Math.max(0, Math.ceil(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m % 60}m` : `${m % 60} min`;
+};
+const cdParts = (ms) => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return [Math.floor(s / 86400), Math.floor((s % 86400) / 3600), Math.floor((s % 3600) / 60), s % 60];
+};
+function countdown(v) {
+  const at = startsAt(v);
+  if (!at || at - Date.now() < -3600e3) return ''; // no time set, or long past
+  const when = new Date(at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+  const p = cdParts(at - Date.now());
+  return `<div class="countdown${at <= Date.now() ? ' done' : ''}" data-countdown="${at}">
+    <div class="cd-boxes">${['Days', 'Hours', 'Minutes', 'Seconds'].map((l, i) => `<div class="cd-box"><b>${String(p[i]).padStart(2, '0')}</b><span>${l}</span></div>`).join('')}</div>
+    <div class="cd-now">🔨 Starting now!</div>
+    <div class="cd-when">${esc(when)}</div>
+  </div>`;
+}
+// Tick every countdown on the page in place (no full re-render).
+setInterval(() => {
+  document.querySelectorAll('[data-countdown]').forEach((el) => {
+    const left = Number(el.dataset.countdown) - Date.now();
+    el.classList.toggle('done', left <= 0);
+    cdParts(left).forEach((n, i) => { const b = el.querySelectorAll('.cd-box b')[i]; if (b) b.textContent = String(n).padStart(2, '0'); });
+  });
+  document.querySelectorAll('[data-countdown-short]').forEach((el) => {
+    const left = Number(el.dataset.countdownShort) - Date.now();
+    el.textContent = left > 0 ? shortLeft(left) : 'a moment';
+  });
+}, 1000);
 
 // Player photo if there is one, otherwise their initials.
 const avatar = (p, cls = '') => {
@@ -147,6 +182,7 @@ function liveView(dock = '') {
       <div class="stage card idle">
         <div class="kicker">${esc(S.settings.eventName)} · Player Auction</div>
         <h1>The auction floor<br><span>opens soon</span></h1>
+        ${!sold ? countdown(S.settings.auctionStart) : ''}
         <p class="muted" style="font-size:18px;margin:0">Four teams. Four games. One overall champion.</p>
         <div class="counts">
           <div class="count"><b>${auctionPool.length}</b><span>Players</span></div>
@@ -420,7 +456,8 @@ function homeView() {
     ? `<span class="door-live"><span class="pulse"></span> Live now: ${esc(onBlock.name)}</span>`
     : pool.length && sold === pool.length ? '✓ Every player has a team'
       : sold ? `${sold} of ${pool.length} players sold`
-        : `${pool.length} player${pool.length === 1 ? '' : 's'} · opens soon`;
+        : startsAt(S.settings.auctionStart) > Date.now() ? `Starts in <span data-countdown-short="${startsAt(S.settings.auctionStart)}">${shortLeft(startsAt(S.settings.auctionStart) - Date.now())}</span>`
+          : `${pool.length} player${pool.length === 1 ? '' : 's'} · opens soon`;
   const sportsStatus = champ ? `🏆 Overall Champions: Team ${esc(champ.name)}`
     : liveMatches.length ? `<span class="door-live"><span class="pulse"></span> ${liveMatches.length} match${liveMatches.length === 1 ? '' : 'es'} live now</span>`
       : leader ? `Leading: Team ${esc(leader.name)} · ${fmtPts(st.table[0].total)} pts`
@@ -1340,6 +1377,7 @@ function adminTeams() {
         <label class="field">Max female players per team (0 = no max)<input class="input" type="number" min="0" name="maxFemale" value="${st.maxFemale || 0}"></label>
         <label class="field">Teams allowed above the minimum<input class="input" type="number" min="1" name="maxFemaleTeams" value="${st.maxFemaleTeams || 1}"></label>
         <label class="field">Price cap per player (0 = no cap)<input class="input" type="number" min="0" name="maxBidCap" value="${st.maxBidCap || 0}"></label>
+        <label class="field">Auction starts, India time (countdown; empty = none)<input class="input" type="datetime-local" name="auctionStart" value="${esc(st.auctionStart || '')}"></label>
       </div>
       <h2 style="margin-top:14px">Set 1</h2>
       <div class="grid-2">

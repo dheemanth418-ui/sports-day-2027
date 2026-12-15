@@ -130,6 +130,7 @@ export function defaultState() {
       minSquad: 13, // every team needs this many…
       maxBigTeams: 0, // …and only this many teams may go up to maxSquad
       maxBidCap: 0, // 0 = no cap on a single player's price
+      auctionStart: '2026-12-16T16:00', // India time; shown as a countdown before the auction ('' = none)
       retainPrice: 0,
       minFemale: 4,
       maxFemale: 0, // 0 = no maximum
@@ -599,6 +600,7 @@ export const actions = {
       minSquad: Math.max(1, toInt(settings.minSquad, cur.minSquad || cur.maxSquad)),
       maxBigTeams: toInt(settings.maxBigTeams, cur.maxBigTeams ?? 0),
       maxBidCap: toInt(settings.maxBidCap, 0),
+      auctionStart: 'auctionStart' in settings ? String(settings.auctionStart || '').trim() : (cur.auctionStart || ''),
       retainPrice: toInt(settings.retainPrice, cur.retainPrice || 0),
       minFemale: toInt(settings.minFemale, cur.minFemale || 0),
       maxFemale: toInt(settings.maxFemale, cur.maxFemale || 0),
