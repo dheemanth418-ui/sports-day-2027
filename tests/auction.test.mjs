@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { defaultState, actions as A, teamStats, nextBid, checkBid, sellCheck, inAuction, offLadder, set1Active, mandatoryPick } from '../js/auction.js?v=20261214t';
+import { defaultState, actions as A, teamStats, nextBid, checkBid, sellCheck, inAuction, offLadder, set1Active, mandatoryPick } from '../js/auction.js?v=20261215a';
 
 const s = defaultState();
 s.settings.retainPrice = 100; // retention is no longer in the rules; still works if set
@@ -174,7 +174,7 @@ assert.equal(t2.settings.jumpBids, true);
   assert.match(sellCheck(f, 'red', 20), /Other teams still need 3 female players/);
   assert.equal(sellCheck(f, 'blue', 20), null);
 }
-// Set 1: 8 women + 13 men by chit; at most 3 women, only 2 teams with 3
+// Set 1: 8 women + 12 men by chit; at most 3 women, only 2 teams with 3
 {
   const g = defaultState();
   A.importPlayers(g, Array.from({ length: 14 }, (_, i) => `G${i}, F`).concat(Array.from({ length: 30 }, (_, i) => `B${i}, M`)).join('\n'));
@@ -182,8 +182,8 @@ assert.equal(t2.settings.jumpBids, true);
   A.assignPlayer(g, g.players.find((p) => p.name === 'G12').id, { team: 'purple', role: 'captain' });
   A.assignPlayer(g, g.players.find((p) => p.name === 'G13').id, { team: 'yellow', role: 'mentor' });
   const res = A.drawSet1(g);
-  assert.deepEqual(res, { female: 8, male: 13 });
-  assert.equal(g.players.filter((p) => p.set === 1).length, 21);
+  assert.deepEqual(res, { female: 8, male: 12 });
+  assert.equal(g.players.filter((p) => p.set === 1).length, 20);
   assert.equal(set1Active(g), true);
   // Random picks Set 1 first
   for (let i = 0; i < 10; i++) { A.random(g); assert.equal(g.players.find((p) => p.id === g.auction.playerId).set, 1); A.clearStage(g); }
@@ -251,5 +251,44 @@ assert.equal(t2.settings.jumpBids, true);
   assert.deepEqual(mandatoryPick(m, 'red').map((p) => p.name), ['Ann']);
   A.release(m, P('Ann').id, true);
   assert.equal(P('Ann').blockedTeam, 'red');
+}
+// The ↑ key: raise along the ladder, with or without a team; ↓ takes a raise back
+{
+  const r = defaultState();
+  A.importPlayers(r, ['Names, Gender', 'Uma, F', 'Vik, M', 'Wes, M'].join('\n'));
+  const Q = (n) => r.players.find((p) => p.name === n);
+  A.bring(r, Q('Vik').id);
+  assert.throws(() => A.going(r), /No bids yet/);
+  const ladder = [];
+  for (let i = 0; i < 13; i++) ladder.push(A.raise(r, null));
+  assert.deepEqual(ladder, [20, 23, 26, 29, 32, 35, 38, 41, 44, 47, 50, 55, 60]);
+  assert.equal(r.auction.team, null);
+  A.undoBid(r);
+  assert.equal(r.auction.bid, 55);
+  A.raise(r, 'red');
+  assert.equal(r.auction.bid, 60);
+  assert.equal(r.auction.team, 'red');
+  assert.throws(() => A.raise(r, 'red'), /Red: Already the highest bidder/);
+  A.raise(r, 'blue');
+  assert.equal(r.auction.bid, 65);
+  A.going(r); A.going(r);
+  assert.equal(r.auction.call, 2);
+  A.raise(r, 'red'); // a new bid stops "going"
+  assert.equal(r.auction.call, 0);
+  A.sellTo(r, 'red', r.auction.bid);
+  assert.equal(Q('Vik').price, 70);
+  // Rule not followed: back to the pool, points refunded, logged with the reason
+  A.release(r, Q('Vik').id, false, 'rule');
+  assert.equal(Q('Vik').status, 'available');
+  assert.equal(Q('Vik').blockedTeam, undefined);
+  assert.equal(r.log[0].reason, 'rule');
+  assert.equal(teamStats(r).find((t) => t.id === 'red').left, 600);
+  // After a mandatory release the team cannot raise for that player
+  A.bring(r, Q('Wes').id); A.raise(r, 'blue'); A.sellTo(r, 'blue', 20);
+  A.release(r, Q('Wes').id, true);
+  A.bring(r, Q('Wes').id);
+  assert.throws(() => A.raise(r, 'blue'), /cannot buy back/);
+  A.raise(r, 'red');
+  assert.equal(r.auction.bid, 20);
 }
 console.log('ALL TESTS PASSED');

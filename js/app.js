@@ -1,17 +1,17 @@
-import { createStore } from './store.js?v=20261214t';
-import { sfx } from './sfx.js?v=20261214t';
-import { readPicture } from './picture.js?v=20261214t';
+import { createStore } from './store.js?v=20261215a';
+import { sfx } from './sfx.js?v=20261215a';
+import { readPicture } from './picture.js?v=20261215a';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261214t';
+} from './auction.js?v=20261215a';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261214t';
+} from './fixtures.js?v=20261215a';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261214t';
+} from './points.js?v=20261215a';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -183,11 +183,11 @@ function liveView(dock = '') {
         </div>
         <div class="bidbox">
           <div>
-            <div class="label">${a.status === 'sold' ? 'Final price' : 'Base price'}</div>
+            <div class="label">${a.status === 'sold' ? 'Final price' : a.status === 'live' && a.bids.length ? 'Current bid' : 'Base price'}</div>
             <div class="bid" id="bid-amount">${fmt(a.bid)}<small>pts</small></div>
           </div>
           <div class="leader">
-            ${leader && a.status === 'sold' ? `${teamBadge(leader)} wins` : `<span class="muted">${a.status === 'unsold' ? 'No bids' : 'Bidding open…'}</span>`}
+            ${leader && a.status === 'sold' ? `${teamBadge(leader)} wins` : leader && a.status === 'live' ? `${teamBadge(leader)} leads` : `<span class="muted">${a.status === 'unsold' ? 'No bids' : 'Bidding open…'}</span>`}
           </div>
         </div>
         ${dock ? '' : '<button class="btn ghost sm" data-act="projector" style="align-self:flex-start">⛶ Projector mode</button>'}
@@ -209,7 +209,7 @@ function liveView(dock = '') {
     return l.type === 'sold'
       ? `<div class="tick" style="--c:${t?.color}" data-act="player-info" data-id="${l.playerId}"><b>${esc(pl?.name)}</b><span>${esc(t?.name)} · ${fmt(l.price)} pts</span></div>`
       : l.type === 'released'
-        ? `<div class="tick" style="--c:${t?.color}" data-act="player-info" data-id="${l.playerId}"><b>${esc(pl?.name)}</b><span>Released by ${esc(t?.name)} · +${fmt(l.price)} pts</span></div>`
+        ? `<div class="tick" style="--c:${t?.color}" data-act="player-info" data-id="${l.playerId}"><b>${esc(pl?.name)}</b><span>Released by ${esc(t?.name)}${l.reason === 'rule' ? ' (rule not followed)' : ''} · +${fmt(l.price)} pts</span></div>`
         : `<div class="tick" data-act="player-info" data-id="${l.playerId}"><b>${esc(pl?.name)}</b><span>Unsold</span></div>`;
   }).join('');
 
@@ -976,7 +976,7 @@ function auctioneerDock() {
     const pl = playerById(l.playerId);
     const t = teamById(l.team);
     if (l.type === 'released') return `<li>${teamBadge(t)}
-      <span class="grow"><b>${esc(pl?.name || '?')}</b> released${l.mandatory ? ' (mandatory)' : ''} · +${fmt(l.price)}</span>
+      <span class="grow"><b>${esc(pl?.name || '?')}</b> released${l.mandatory ? ' (mandatory)' : l.reason === 'rule' ? ' (rule not followed)' : ''} · +${fmt(l.price)}</span>
       <button class="btn sm ghost" data-act="undo-release" data-id="${l.id}" title="Give the player back to the team">Undo</button></li>`;
     return `<li>${l.type === 'sold' ? teamBadge(t) : '<span class="status unsold">Unsold</span>'}
       <span class="grow"><b>${esc(pl?.name || '?')}</b>${l.type === 'sold' ? ` · ${fmt(l.price)}` : ''}</span>
@@ -1003,9 +1003,13 @@ function auctioneerDock() {
       </div>
       <div class="dock-bid">
         <span class="dock-step">2</span>
-        <label class="pts-field">Points
+        <label class="pts-field">Points <small class="muted">↑ raise · ↓ back</small>
           <input id="pts" data-keep type="number" inputmode="numeric" min="0" step="1"
             placeholder="${live && shown ? shown.basePrice : '—'}" ${live ? '' : 'disabled'} autocomplete="off">
+          <span class="step-btns">
+            <button type="button" class="btn sm" data-act="raise" ${live ? '' : 'disabled'} title="Raise to the next bid (↑ key)">▲</button>
+            <button type="button" class="btn sm ghost" data-act="lower" ${live && a.bids.length ? '' : 'disabled'} title="Take back the last raise (↓ key)">▼</button>
+          </span>
         </label>
         <div class="bid-buttons" role="radiogroup" aria-label="Sold to team">
           ${stats.map((t) => `
@@ -1025,15 +1029,16 @@ function auctioneerDock() {
         <button class="btn ghost sm" data-act="clear" ${a.status === 'idle' ? 'disabled' : ''}>Clear stage</button>
       </div>
       <div class="dock-row release-row">
-        <span class="dock-step" title="Rules 14 and 15">↩</span>
+        <span class="dock-step" title="Rules 12 and 13">↩</span>
         <select class="input" id="rel-pick" data-keep ${live || !soldList.length ? 'disabled' : ''}>
           <option value="">${soldList.length ? 'Release a player back to the pool…' : 'No players to release yet'}</option>
           ${S.teams.map((t) => { const l = soldList.filter((x) => x.team === t.id).sort((x, y) => y.price - x.price); return l.length ? `<optgroup label="Team ${esc(t.name)}">${l.map((x) => `<option value="${x.id}">${esc(x.name)} · ${fmt(x.price)}</option>`).join('')}</optgroup>` : ''; }).join('')}
         </select>
-        <button class="btn ghost" data-act="release" data-mode="mandatory" ${live || !soldList.length ? 'disabled' : ''} title="Rule 14: the team gets the points back and cannot buy this player again">Mandatory release</button>
-        <button class="btn ghost" data-act="release" data-mode="optional" ${live || !soldList.length ? 'disabled' : ''} title="Rule 15: the team gets the points back and may bid again">Optional release</button>
+        <button class="btn ghost" data-act="release" data-mode="mandatory" ${live || !soldList.length ? 'disabled' : ''} title="Rule 12: the team gets the points back and cannot buy this player again">Mandatory release</button>
+        <button class="btn ghost" data-act="release" data-mode="optional" ${live || !soldList.length ? 'disabled' : ''} title="Rule 13: the team gets the points back and may bid again">Optional release</button>
+        <button class="btn ghost" data-act="release" data-mode="rule" ${live || !soldList.length ? 'disabled' : ''} title="The sale broke a rule: the player goes back into the pool and the team gets the points back">⚠ Rule not followed</button>
       </div>
-      <div class="kbd-help">Type the points the player went for, choose the team (or press <kbd>R</kbd> Red · <kbd>B</kbd> Blue · <kbd>P</kbd> Purple · <kbd>Y</kbd> Yellow), then <b>SOLD</b> or <kbd>Enter</kbd>.</div>
+      <div class="kbd-help">Press <kbd>↑</kbd> to raise the bid on the big screen (20 → 23 → 26 … 50 → 55 …) and <kbd>↓</kbd> to take a raise back. Press a team key first (<kbd>R</kbd> Red · <kbd>B</kbd> Blue · <kbd>P</kbd> Purple · <kbd>Y</kbd> Yellow) to show who is leading. <kbd>G</kbd> going once / twice, then <b>SOLD</b> or <kbd>Enter</kbd>. You can still type the points instead.</div>
       <details class="dock-log">
         <summary>Results log &amp; undo (${S.log.length})</summary>
         ${log ? `<ul class="loglist">${log}</ul>` : '<p class="muted" style="margin:8px 0 0">Nothing sold yet.</p>'}
@@ -1069,8 +1074,20 @@ function chooseTeam(teamId) {
   updateBidPreview();
 }
 
+// ↑ / ▲: raise the bid to the next step; ↓ / ▼: take the last raise back.
+async function stepBid(up) {
+  if (S.auction.status !== 'live') return;
+  const team = ui.sellTeam || null;
+  const ok = await run((s) => (up ? actions.raise(s, team) : actions.undoBid(s)));
+  const el = document.getElementById('pts');
+  if (ok && el) { el.value = S.auction.bids.length ? S.auction.bid : ''; updateBidPreview(); }
+}
+
 async function sellNow() {
   if (S.auction.status !== 'live') return toast('No player is on the block', 'error');
+  const ptsEl = document.getElementById('pts');
+  if (ptsEl && !ptsEl.value && S.auction.bids.length) ptsEl.value = S.auction.bid; // sell at the price on the screen
+  if (!ui.sellTeam && S.auction.team) ui.sellTeam = S.auction.team; // the leading team
   const typed = parseInt(document.getElementById('pts')?.value, 10);
   if (!Number.isFinite(typed)) { toast('Type the points first', 'error'); document.getElementById('pts')?.focus(); return; }
   if (!ui.sellTeam) return toast('Choose the team', 'error');
@@ -1623,6 +1640,8 @@ const handlers = {
   },
   random: () => { ui.sellTeam = ''; run((s) => actions.random(s)); },
   'sell-team': (el) => chooseTeam(el.dataset.team),
+  raise: () => stepBid(true),
+  lower: () => stepBid(false),
   sell: () => sellNow(),
   'bring-back': () => { ui.sellTeam = ''; run((s) => actions.bringBack(s)); },
   'undo-last': () => run((s) => actions.undoLast(s), (name) => `Undone: ${name}`),
@@ -1638,9 +1657,10 @@ const handlers = {
     const p = playerById(id);
     const t = teamById(p?.team);
     const mandatory = el.dataset.mode === 'mandatory';
-    confirmModal(`${mandatory ? 'Mandatory' : 'Optional'} release?`,
-      `${esc(p.name)} goes back into the pool and ${fmt(p.price)} pts go back to Team ${esc(t?.name)}. ${mandatory ? `Team ${esc(t?.name)} cannot buy ${esc(p.name)} again.` : `Team ${esc(t?.name)} may bid for ${esc(p.name)} again.`}`,
-      'Release', () => run((s) => actions.release(s, id, mandatory), (name) => `${name} released`));
+    const rule = el.dataset.mode === 'rule';
+    confirmModal(rule ? 'Release: rule not followed?' : `${mandatory ? 'Mandatory' : 'Optional'} release?`,
+      `${rule ? `The sale of ${esc(p.name)} to Team ${esc(t?.name)} broke a rule. ` : ''}${esc(p.name)} goes back into the pool and ${fmt(p.price)} pts go back to Team ${esc(t?.name)}. ${mandatory ? `Team ${esc(t?.name)} cannot buy ${esc(p.name)} again.` : `${esc(p.name)} will be auctioned again${rule ? '; the rules are checked again on the next sale' : `, and Team ${esc(t?.name)} may bid again`}.`}`,
+      'Release', () => run((s) => actions.release(s, id, mandatory, rule ? 'rule' : ''), (name) => `${name} released`));
   },
   'player-info': (el) => playerInfoModal(playerById(el.dataset.id)),
   unsold: () => run((s) => actions.unsold(s)),
@@ -1858,10 +1878,11 @@ document.addEventListener('keydown', (e) => {
     if (pts && !pts.disabled) { e.preventDefault(); pts.focus(); pts.value += k; updateBidPreview(); }
     return;
   }
-  if (k === 'enter' && inPts) { e.preventDefault(); sellNow(); return; }
+  if ((k === 'arrowup' || k === 'arrowdown') && S.auction.status === 'live') { e.preventDefault(); stepBid(k === 'arrowup'); return; }
+  if (k === 'enter' && (inPts || (S.auction.status === 'live' && S.auction.bids.length))) { e.preventDefault(); sellNow(); return; }
   const team = KEY_TEAM[k];
   if (team) { e.preventDefault(); chooseTeam(team); return; }
-  const shortcut = { u: () => actions.unsold, z: () => actions.undoLast, n: () => actions.random }[k];
+  const shortcut = { u: () => actions.unsold, z: () => actions.undoLast, n: () => actions.random, g: () => actions.going }[k];
   if (!shortcut) return;
   e.preventDefault();
   if (k === 'n') ui.sellTeam = '';
@@ -1979,6 +2000,7 @@ const say = {
     ]);
   },
   bid(b, a) {
+    if (!b.team) return pick([`${b.amount}!`, `We're at ${b.amount}!`, `${b.amount} points!`, `${b.amount}, do I hear more?`]);
     const t = teamName(b.team);
     const n = a?.bids?.length || 1;
     if (n === 1) return pick([`${t} open the bidding at ${b.amount}!`, `And ${t} get us going, ${b.amount}!`]);
@@ -1991,7 +2013,7 @@ const say = {
   },
   going(n, from) {
     const a = S.auction;
-    const t = teamName(a.team);
+    const t = a.team ? teamName(a.team) : 'the floor';
     if (n === 2 && !from) return `Going once... going twice! ${t}, ${a.bid}.`;
     if (n === 2) return pick([`Going twice! Last chance, anyone? ${t}, at ${a.bid}...`, `Going twice! The hammer is up... ${t}, ${a.bid}.`]);
     return pick([`Going once! ${t}, at ${a.bid}.`, `Going once... ${a.bid}, with ${t}. Any more?`]);
@@ -2007,7 +2029,7 @@ const say = {
   unsold: (p) => pick([`No takers for ${p?.name || 'this player'}. Unsold, for now.`, `${p?.name || 'The player'} goes unsold. We'll see them again later.`]),
   undo: (a) => {
     const last = a.bids[a.bids.length - 1];
-    return last ? `That bid is withdrawn. ${teamName(last.team)} back in front, ${last.amount}.` : `That bid is withdrawn. Back to the base price, ${a.bid}.`;
+    return last ? (last.team ? `That bid is withdrawn. ${teamName(last.team)} back in front, ${last.amount}.` : `Back to ${last.amount}.`) : `That bid is withdrawn. Back to the base price, ${a.bid}.`;
   },
 };
 

@@ -12,7 +12,7 @@ export const uid = () =>
 export const DEFAULT_RULES = [
   'Arun and Hemasundar will be the auctioneers.',
   'The order of players is decided at random, in 2 sets (see the next rule).',
-  'The auction is held in 2 sets. Set 1 has 21 players: 8 female and 13 male, chosen by chit picking. Set 2 has the rest of the players plus the unsold players.',
+  'The auction is held in 2 sets. Set 1 has 20 players: 8 female and 12 male, chosen by chit picking. Set 2 has the rest of the players plus the unsold players.',
   'By the end of Set 1, each team should have at least 2 female players (counting captains and mentors). Only 2 teams can have 3 female players at the end of Set 1.',
   'Each team must have at least 4 female players.',
   'By the end of the auction each team should have at least 13 players. At least 4 female players are compulsory in each team.',
@@ -136,7 +136,7 @@ export function defaultState() {
       maxFemaleTeams: 1, // how many teams may go above minFemale
       // Set 1: drawn at random, with its own female-player limits.
       set1Female: 8,
-      set1Male: 13,
+      set1Male: 12,
       set1MinFemale: 2,
       set1MaxFemale: 3,
       set1MaxFemaleTeams: 2,
@@ -186,9 +186,10 @@ export function teamStats(s) {
   });
 }
 
+// The next price on the ladder: the base price for the first bid, then +3 / +5.
 export function nextBid(s) {
   const a = s.auction;
-  return a.team ? a.bid + stepAt(s, a.bid) : a.bid;
+  return a.bids.length ? a.bid + stepAt(s, a.bid) : a.bid;
 }
 
 // Female-player limits: why `team` may not buy `player` (or null if it may).
@@ -226,7 +227,9 @@ export function checkBid(s, teamId, amount) {
   const st = stats.find((t) => t.id === teamId);
   if (!st) return 'Unknown team';
   if (st.slots <= 0) return 'Squad is full';
-  const g = genderCheck(s, stats, st, s.players.find((p) => p.id === a.playerId));
+  const p = s.players.find((x) => x.id === a.playerId);
+  if (p?.blockedTeam === teamId) return 'Released by this team (mandatory release): cannot buy back';
+  const g = genderCheck(s, stats, st, p);
   if (g) return g;
   const min = nextBid(s);
   if (!Number.isFinite(amount) || amount < min) return `Bid must be at least ${min}`;
@@ -327,6 +330,26 @@ export const actions = {
     s.auction.call = 0; // a new bid stops "going once, going twice"
   },
 
+  // The ↑ key: raise the price on the block to the next step of the ladder
+  // (base price first, then +3 / +5). With a team it is that team's bid;
+  // without one it just shows the new price to the room.
+  raise(s, teamId) {
+    const a = s.auction;
+    if (a.status !== 'live') throw new Error('No player is on the block');
+    const value = nextBid(s);
+    if (teamId) {
+      const err = checkBid(s, teamId, value);
+      if (err) throw new Error(`${s.teams.find((t) => t.id === teamId)?.name || 'Team'}: ${err}`);
+    } else if (s.settings.maxBidCap > 0 && value > s.settings.maxBidCap) {
+      throw new Error(`Player price cap is ${s.settings.maxBidCap}`);
+    }
+    a.bids.push({ team: teamId || null, amount: value, t: Date.now() });
+    a.bid = value;
+    a.team = teamId || null;
+    a.call = 0;
+    return value;
+  },
+
   undoBid(s) {
     const a = s.auction;
     if (a.status !== 'live' || !a.bids.length) throw new Error('No bid to undo');
@@ -340,7 +363,7 @@ export const actions = {
   going(s) {
     const a = s.auction;
     if (a.status !== 'live') throw new Error('No player is on the block');
-    if (!a.team) throw new Error('No bids yet: record a bid or mark Unsold');
+    if (!a.bids.length) throw new Error('No bids yet: press ↑ to raise the bid, or mark Unsold');
     if ((a.call || 0) >= 2) throw new Error('Already going twice: press SOLD');
     a.call = (a.call || 0) + 1;
   },
@@ -388,9 +411,10 @@ export const actions = {
     actions.bring(s, a.playerId);
   },
 
-  // Rules 14 & 15: a bought player goes back into the pool and the team gets
+  // Rules 12 & 13: a bought player goes back into the pool and the team gets
   // the price back. After a mandatory release the team cannot buy them again.
-  release(s, playerId, mandatory) {
+  // reason 'rule': the sale broke a rule, so it is taken back the same way.
+  release(s, playerId, mandatory, reason = '') {
     const p = getPlayer(s, playerId);
     if (p.status !== 'sold') throw new Error('Only a player bought in the auction can be released');
     if (s.auction.status === 'live') throw new Error('Finish the player on the block first');
@@ -403,7 +427,7 @@ export const actions = {
     Object.assign(p, { status: 'available', team: null, price: null });
     if (mandatory) p.blockedTeam = team; else delete p.blockedTeam;
     if (p.set === 1) p.set = 2; // released players are auctioned with the rest
-    s.log.unshift({ id: uid(), type: 'released', playerId: p.id, team, price, mandatory: !!mandatory, t: Date.now() });
+    s.log.unshift({ id: uid(), type: 'released', playerId: p.id, team, price, mandatory: !!mandatory, ...(reason ? { reason } : {}), t: Date.now() });
     return p.name;
   },
 

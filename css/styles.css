@@ -945,3 +945,7 @@ body.projector .view:not(:has(.auctioneer)) .live-grid.three .stage [data-act="p
 body.projector .view:not(:has(.auctioneer)) .live-grid.three .purses.all { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); align-content: stretch; }
 @media (max-width: 1000px) { .live-grid.three { grid-template-columns: 1fr; } }
 @media (max-width: 680px) { .live-grid.three .purses.all { grid-template-columns: 1fr; } }
+/* ↑ / ↓ bid steps next to the Points box */
+.pts-field small { text-transform: none; letter-spacing: 0; font-weight: 700; }
+.pts-field .step-btns { display: flex; gap: 6px; }
+.pts-field .step-btns .btn { flex: 1; padding: 6px 0; font-size: 16px; }
