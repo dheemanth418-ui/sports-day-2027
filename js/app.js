@@ -1,17 +1,17 @@
-import { createStore } from './store.js?v=20261215d';
-import { sfx } from './sfx.js?v=20261215d';
-import { readPicture } from './picture.js?v=20261215d';
+import { createStore } from './store.js?v=20261215e';
+import { sfx } from './sfx.js?v=20261215e';
+import { readPicture } from './picture.js?v=20261215e';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261215d';
+} from './auction.js?v=20261215e';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261215d';
+} from './fixtures.js?v=20261215e';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261215d';
+} from './points.js?v=20261215e';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -322,7 +322,6 @@ function teamsView() {
         <div><b>${t.squad.length}<small class="muted">/${squadText(S.settings)}</small></b><span>Players</span></div>
         <div><b>${fmt(t.spent)}</b><span>Spent</span></div>
       </div>
-      <div class="games chips">${GAMES.map((g) => `<span class="chip" title="${g} players">${GAME_ICON[g]} ${g} <b>${t.games[g]}</b></span>`).join('')}</div>
       ${t.squad.length ? `<ul class="squad">${[...t.squad].sort((x, y) => ROLE_ORDER(x) - ROLE_ORDER(y) || y.price - x.price).map((p) => `
         <li class="clickable" data-act="player-info" data-id="${p.id}">
           ${avatar(p)}

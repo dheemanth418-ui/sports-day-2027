@@ -1,7 +1,7 @@
 // A player's own form, opened from the common link (pick your name) or a personal e-mail link (form.html#<link code>).
 // The player's date of birth is the password: it is asked every time the form is opened.
 // Required: photo, name, level in each sport, favourite sports (one or more). Achievements are optional.
-import { readPicture } from './picture.js?v=20261215d';
+import { readPicture } from './picture.js?v=20261215e';
 
 const main = document.getElementById('main');
 const who = document.getElementById('who');
