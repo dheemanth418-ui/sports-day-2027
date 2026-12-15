@@ -1,17 +1,17 @@
-import { createStore } from './store.js?v=20261215b';
-import { sfx } from './sfx.js?v=20261215b';
-import { readPicture } from './picture.js?v=20261215b';
+import { createStore } from './store.js?v=20261215c';
+import { sfx } from './sfx.js?v=20261215c';
+import { readPicture } from './picture.js?v=20261215c';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261215b';
+} from './auction.js?v=20261215c';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261215b';
+} from './fixtures.js?v=20261215c';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261215b';
+} from './points.js?v=20261215c';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -1890,7 +1890,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ── Sold flash: a full-screen burst of the team's colour ──
-function soldFlash(team, player) {
+function soldFlash(team, player, price) {
   if (!team) return;
   document.getElementById('sold-flash')?.remove();
   const el = document.createElement('div');
@@ -1899,7 +1899,11 @@ function soldFlash(team, player) {
   el.style.setProperty('--wash', team.color);
   const [r, g, b] = (team.color.match(/[0-9a-f]{2}/gi) || []).map((h) => parseInt(h, 16));
   if (0.299 * r + 0.587 * g + 0.114 * b > 170) el.classList.add('light'); // yellow: dark text reads better
-  el.innerHTML = `<div><span>SOLD</span><b>${esc(player?.name || '')}</b><em>to Team ${esc(team.name)}</em></div>`;
+  el.innerHTML = `<div class="sf-card">
+    ${player ? avatar(player, 'sf-photo') : ''}
+    <div class="sf-text"><span>SOLD</span><b>${esc(player?.name || '')}</b>
+      <strong class="sf-price">${fmt(price)}<small>pts</small></strong>
+      <em>to Team ${esc(team.name)}</em></div></div>`;
   document.body.appendChild(el);
   setTimeout(() => el.remove(), el.classList.contains('short') ? 2600 : 10000); // the burst stays 10 s on audience screens
 }
@@ -2120,7 +2124,7 @@ function onState(state) {
   }
   if (prev !== undefined && a.resultId && a.resultId !== prev && a.status === 'sold') {
     const t = teamById(a.team);
-    if (document.querySelector('.stage.sold')) soldFlash(t, playerById(a.playerId));
+    if (document.querySelector('.stage.sold')) soldFlash(t, playerById(a.playerId), a.bid);
     setTimeout(() => confetti([t?.color || '#C29537', '#C29537', '#ffffff', '#025B6A']), 700); // on the final gavel strike
   }
   lastResult = a.resultId;
