@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { defaultState, actions as A, teamStats, nextBid, checkBid, sellCheck, inAuction, offLadder, set1Active, mandatoryPick } from '../js/auction.js?v=20261215a';
+import { defaultState, actions as A, teamStats, nextBid, checkBid, sellCheck, inAuction, offLadder, set1Active, mandatoryPick } from '../js/auction.js?v=20261215b';
 
 const s = defaultState();
 s.settings.retainPrice = 100; // retention is no longer in the rules; still works if set

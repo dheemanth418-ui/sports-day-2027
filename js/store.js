@@ -3,8 +3,8 @@
 // LocalStore  → this browser only (tabs on the same computer stay in sync)
 // FirebaseStore → Firestore real-time document, shared with every viewer
 
-import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261215a';
-import { defaultState } from './auction.js?v=20261215a';
+import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261215b';
+import { defaultState } from './auction.js?v=20261215b';
 
 const KEY = 'sd2027_state';
 const PW_KEY = 'sd2027_admin_hash';
@@ -94,8 +94,9 @@ class LocalStore extends Emitter {
 // A refresh, a closed browser or a different laptop always gets the latest
 // data back. The browser keeps a backup copy, and other screens poll for updates.
 const TOKEN_KEY = 'sd2027_token';
-const POLL_MS = 4000;
-const POLL_LIVE_MS = 1500;
+const POLL_MS = 2500;
+const POLL_LIVE_MS = 1000;
+const POLL_ADMIN_MS = 5000;
 
 async function api(path, options = {}) {
   // Never wait forever: a hung request must fail visibly, not look saved.
@@ -132,10 +133,20 @@ class ServerStore extends Emitter {
     // Check for updates faster while a player is on the block, so every screen hears each bid promptly.
     const tick = async () => {
       if (!document.hidden) await this.poll(); // a hidden tab doesn't need updates
-      setTimeout(tick, this.state?.auction?.status === 'live' ? POLL_LIVE_MS : POLL_MS);
+      // The admin makes the changes itself and reads the database directly, so it
+      // polls slowly; viewers share the CDN copy and can poll fast at no extra cost.
+      const adminPage = this.isAdminTab() && location.hash.startsWith('#/admin');
+      setTimeout(tick, adminPage ? POLL_ADMIN_MS : this.state?.auction?.status === 'live' ? POLL_LIVE_MS : POLL_MS);
     };
     setTimeout(tick, POLL_MS);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.poll(); });
+    // Another tab of this browser (the auctioneer) saved: show it at once, no waiting
+    // for the next poll. Makes a projector tab on the auctioneer's laptop instant.
+    window.addEventListener('storage', (e) => {
+      if (e.key !== KEY || !e.newValue || this.busy) return;
+      const next = safe(() => JSON.parse(e.newValue));
+      if (next && (next.updatedAt || 0) > (this.state.updatedAt || 0)) { this.state = normalize(next); this.emit(); }
+    });
   }
 
   backup() { safe(() => localStorage.setItem(KEY, JSON.stringify(this.state))); }
