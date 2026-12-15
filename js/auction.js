@@ -643,8 +643,9 @@ export const actions = {
   restore(s, data) {
     if (!data || !Array.isArray(data.players) || !Array.isArray(data.teams))
       throw new Error('That file is not a Sports Day backup');
+    const { _photos, _profiles, ...state } = data; // photos and form answers are stored apart
     Object.keys(s).forEach((k) => delete s[k]);
-    Object.assign(s, defaultState(), data);
+    Object.assign(s, defaultState(), state);
   },
 };
 

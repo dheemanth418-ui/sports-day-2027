@@ -1,17 +1,17 @@
-import { createStore } from './store.js?v=20261215e';
-import { sfx } from './sfx.js?v=20261215e';
-import { readPicture } from './picture.js?v=20261215e';
+import { createStore } from './store.js?v=20261215f';
+import { sfx } from './sfx.js?v=20261215f';
+import { readPicture } from './picture.js?v=20261215f';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261215e';
+} from './auction.js?v=20261215f';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261215e';
+} from './fixtures.js?v=20261215f';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261215e';
+} from './points.js?v=20261215f';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -1763,7 +1763,9 @@ const handlers = {
     [[0, 1], [3000, 2], [5500, 3], [8000, 0]].forEach(([ms, lv]) => setTimeout(() => sfx.setMusicLevel(lv), ms));
   },
   sample: () => run((s) => actions.importPlayers(s, SAMPLE_PLAYERS), (r) => `${r.added.length} sample players added`),
-  export: () => download(`sports-day-2027-backup-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`, JSON.stringify(S, null, 2), 'application/json'),
+  // The backup also carries the photos and the players' form answers, so one file brings everything back.
+  export: () => download(`sports-day-2027-backup-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`,
+    JSON.stringify({ ...S, _photos: store.photos || {}, _profiles: store.profiles || {} }, null, 2), 'application/json'),
   'export-points': () => download('sports-day-2027-points-table.csv', '\ufeff' + pointsCsv(), 'text/csv'),
   'pts-reset': () => confirmModal('Reset the points system?', 'Every game goes back to 10 · 7 · 5 · 3 for 1st to 4th, with no extra match points. Bonus and penalty points are kept.', 'Reset',
     () => run((s) => pointsActions.resetSystem(s), 'Points system reset')),
@@ -1855,7 +1857,18 @@ view.addEventListener('change', async (e) => {
     try {
       const data = JSON.parse(await e.target.files[0].text());
       confirmModal('Restore this backup?', 'Everything currently in the app is replaced by the backup file.', 'Restore',
-        () => run((s) => actions.restore(s, data), 'Backup restored'));
+        async () => {
+          if (!(await run((s) => actions.restore(s, data)))) return;
+          const photos = Object.entries(data._photos || {});
+          const profiles = data._profiles && Object.keys(data._profiles).length ? data._profiles : null;
+          try {
+            // in small batches: one request can't carry every photo
+            for (let i = 0; i < photos.length || (i === 0 && profiles); i += 20) {
+              await store.savePhotos(Object.fromEntries(photos.slice(i, i + 20)), i === 0 ? profiles : undefined);
+            }
+            toast(`Backup restored${photos.length ? ` with ${photos.length} photos` : ''}${profiles ? ' and the form answers' : ''}`);
+          } catch (err) { toast(`Players restored, but photos/form answers failed: ${err.message}`, 'error'); }
+        });
     } catch { toast('Could not read that file', 'error'); }
     e.target.value = '';
   }

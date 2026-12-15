@@ -3,8 +3,8 @@
 // LocalStore  → this browser only (tabs on the same computer stay in sync)
 // FirebaseStore → Firestore real-time document, shared with every viewer
 
-import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261215e';
-import { defaultState } from './auction.js?v=20261215e';
+import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261215f';
+import { defaultState } from './auction.js?v=20261215f';
 
 const KEY = 'sd2027_state';
 const PW_KEY = 'sd2027_admin_hash';
@@ -94,7 +94,7 @@ class LocalStore extends Emitter {
 // A refresh, a closed browser or a different laptop always gets the latest
 // data back. The browser keeps a backup copy, and other screens poll for updates.
 const TOKEN_KEY = 'sd2027_token';
-const POLL_MS = 2500;
+const POLL_MS = 4000;
 const POLL_LIVE_MS = 1000;
 const POLL_ADMIN_MS = 5000;
 
@@ -241,14 +241,15 @@ class ServerStore extends Emitter {
     } catch { this.photosRev = -1; } // try again on the next poll
     if (notify) this.emit();
   }
-  async savePhotos(set) {
+  async savePhotos(set, profiles) {
     const r = await api('photos', {
-      method: 'PUT', timeout: 20000,
+      method: 'PUT', timeout: 30000,
       headers: { 'x-admin-token': this.token || '' },
-      body: JSON.stringify({ set }),
+      body: JSON.stringify(profiles ? { set, profiles } : { set }),
     }).catch(() => ({ ok: false, status: 0, json: {} }));
     if (!r.ok) throw new Error(r.status === 0 ? 'Photo not saved: no internet connection' : r.json.error || 'Photo not saved');
     Object.entries(set).forEach(([id, url]) => { if (url) this.photos[id] = url; else delete this.photos[id]; });
+    if (profiles) this.profiles = { ...this.profiles, ...profiles };
     this.photosRev = r.json.rev;
     this.emit();
   }
