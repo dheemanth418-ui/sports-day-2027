@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { defaultState, actions as A, teamStats, nextBid, checkBid, sellCheck, inAuction, offLadder, set1Active, mandatoryPick } from '../js/auction.js?v=20261215f';
+import { defaultState, actions as A, teamStats, nextBid, checkBid, sellCheck, inAuction, offLadder, set1Active, mandatoryPick } from '../js/auction.js?v=20261216a';
 
 const s = defaultState();
 s.settings.retainPrice = 100; // retention is no longer in the rules; still works if set
@@ -290,5 +290,47 @@ assert.equal(t2.settings.jumpBids, true);
   assert.throws(() => A.raise(r, 'blue'), /cannot buy back/);
   A.raise(r, 'red');
   assert.equal(r.auction.bid, 20);
+}
+// ── Fixes 16 Dec: undo and release edge cases ──
+{
+  const u = defaultState();
+  u.settings = { ...u.settings, maxSquad: 2, minSquad: 2, maxBigTeams: 0, minFemale: 0, set1Female: 0, set1Male: 0 };
+  A.importPlayers(u, ['Names, Gender', ...['Aa', 'Bb', 'Cc', 'Dd', 'Ee', 'Ff', 'Gg', 'Hh', 'Ii'].map((n) => `${n}, M`)].join('\n'));
+  const U = (n) => u.players.find((p) => p.name === n);
+  const sellU = (n, team, pts = 20) => { A.bring(u, U(n).id); A.sellTo(u, team, pts); };
+  // a sale can never go below the current bid
+  A.bring(u, U('Aa').id); A.raise(u, 'red'); A.raise(u, 'blue'); A.raise(u, 'red');
+  assert.ok(u.auction.bid > 20); assert.match(sellCheck(u, 'purple', 20) || '', /current bid is already/);
+  A.sellTo(u, 'blue', u.auction.bid);
+  // undo of a buy-back after a mandatory release keeps the block
+  sellU('Bb', 'red', 32);
+  A.release(u, U('Bb').id, true);
+  sellU('Bb', 'purple', 20);
+  A.undoLast(u);
+  assert.equal(U('Bb').blockedTeam, 'red');
+  assert.equal(u.auction.playerId, U('Bb').id);
+  assert.ok(u.log.some((l) => l.type === 'released' && l.playerId === U('Bb').id), 'the release stays in the log');
+  assert.match(sellCheck(u, 'red', 20) || '', /cannot buy back/);
+  A.sellTo(u, 'purple', 20);
+  // undoing an old release when the team has filled the place since is refused
+  sellU('Cc', 'yellow'); sellU('Dd', 'yellow');
+  const rel = A.release(u, U('Dd').id, false) && u.log[0].id;
+  sellU('Ee', 'yellow');
+  assert.throws(() => A.undoRelease(u, rel), /squad is full/);
+  // a mandatory release is refused when no other team has room
+  sellU('Ff', 'red'); sellU('Gg', 'red'); sellU('Hh', 'blue'); sellU('Ii', 'purple');
+  assert.throws(() => A.release(u, U('Ee').id, true), /No other team has a free place/);
+}
+// undoing an Unsold in Set 1 keeps the player in Set 1
+{
+  const v = defaultState();
+  A.importPlayers(v, 'Names, Gender\nZz, F');
+  const z = v.players[0];
+  z.set = 1;
+  A.bring(v, z.id); A.unsold(v);
+  assert.equal(z.set, 2);
+  A.undoLast(v);
+  assert.equal(z.set, 1);
+  assert.equal(v.auction.status, 'live');
 }
 console.log('ALL TESTS PASSED');

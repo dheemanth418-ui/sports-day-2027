@@ -255,6 +255,7 @@ export function sellCheck(s, teamId, amount) {
   if (g) return g;
   if (!Number.isInteger(amount)) return 'Type the points';
   if (p && amount < p.basePrice) return `At least the base price (${p.basePrice})`;
+  if (a.bids?.length && amount < a.bid) return `The current bid is already ${a.bid}`;
   if (amount > st.maxBid) return `Max possible is ${st.maxBid}`;
   if (s.settings.maxBidCap > 0 && amount > s.settings.maxBidCap) return `Player price cap is ${s.settings.maxBidCap}`;
   const off = p ? offLadder(s, p.basePrice, amount) : null;
@@ -377,11 +378,12 @@ export const actions = {
     if (a.status !== 'live') throw new Error('No player is on the block');
     if (!a.team) throw new Error('No bids yet: record a bid or mark Unsold');
     const p = getPlayer(s, a.playerId);
+    const blocked = p.blockedTeam;
     Object.assign(p, { status: 'sold', team: a.team, price: a.bid });
     delete p.blockedTeam;
     a.status = 'sold';
     a.resultId = uid();
-    s.log.unshift({ id: a.resultId, type: 'sold', playerId: p.id, team: a.team, price: a.bid, t: Date.now() });
+    s.log.unshift({ id: a.resultId, type: 'sold', playerId: p.id, team: a.team, price: a.bid, ...(blocked ? { blockedTeam: blocked } : {}), t: Date.now() });
   },
 
   // The auctioneer types the final points and the team: sold in one step.
@@ -400,7 +402,7 @@ export const actions = {
     if (!last) throw new Error('Nothing to undo');
     if (last.type === 'released') return actions.undoRelease(s, last.id);
     const busy = s.auction.status === 'live' && s.auction.playerId !== last.playerId;
-    actions.revert(s, last.playerId);
+    actions.revert(s, last.playerId, last);
     if (!busy) actions.bring(s, last.playerId);
     return getPlayer(s, last.playerId).name;
   },
@@ -419,16 +421,19 @@ export const actions = {
     const p = getPlayer(s, playerId);
     if (p.status !== 'sold') throw new Error('Only a player bought in the auction can be released');
     if (s.auction.status === 'live') throw new Error('Finish the player on the block first');
-    const team = p.team, price = p.price;
+    const team = p.team, price = p.price, set = p.set;
     if (mandatory) {
       const due = mandatoryPick(s, team);
       if (due.length && !due.some((x) => x.id === p.id))
         throw new Error(`Mandatory release must be ${due.map((x) => x.name).join(' or ')} (rule 12)`);
+      // Team cannot buy back: some other team must have room, or nobody could ever buy this player.
+      if (!teamStats(s).some((t) => t.id !== team && t.slots > 0))
+        throw new Error(`No other team has a free place, so nobody could buy ${p.name}. Use an optional release instead.`);
     }
     Object.assign(p, { status: 'available', team: null, price: null });
     if (mandatory) p.blockedTeam = team; else delete p.blockedTeam;
     if (p.set === 1) p.set = 2; // released players are auctioned with the rest
-    s.log.unshift({ id: uid(), type: 'released', playerId: p.id, team, price, mandatory: !!mandatory, ...(reason ? { reason } : {}), t: Date.now() });
+    s.log.unshift({ id: uid(), type: 'released', playerId: p.id, team, price, mandatory: !!mandatory, ...(set ? { set } : {}), ...(reason ? { reason } : {}), t: Date.now() });
     return p.name;
   },
 
@@ -438,8 +443,12 @@ export const actions = {
     const p = getPlayer(s, l.playerId);
     if (p.status !== 'available' || (s.auction.status === 'live' && s.auction.playerId === p.id))
       throw new Error(`${p.name} has been auctioned again since: undo that first`);
+    const t = teamStats(s).find((x) => x.id === l.team);
+    if (t && t.slots <= 0) throw new Error(`Team ${t.name} has filled that place since (squad is full): release someone first`);
+    if (t && t.left < l.price) throw new Error(`Team ${t.name} has only ${t.left} pts left: cannot take back ${p.name} at ${l.price}`);
     Object.assign(p, { status: 'sold', team: l.team, price: l.price });
     delete p.blockedTeam;
+    if (l.set) p.set = l.set;
     s.log = s.log.filter((x) => x !== l);
     return p.name;
   },
@@ -467,12 +476,13 @@ export const actions = {
     const a = s.auction;
     if (a.status !== 'live') throw new Error('No player is on the block');
     const p = getPlayer(s, a.playerId);
+    const set = p.set;
     Object.assign(p, { status: 'unsold', team: null, price: null });
     if (p.set === 1) p.set = 2; // rule 3: unsold players go to Set 2
     a.status = 'unsold';
     a.team = null;
     a.resultId = uid();
-    s.log.unshift({ id: a.resultId, type: 'unsold', playerId: p.id, t: Date.now() });
+    s.log.unshift({ id: a.resultId, type: 'unsold', playerId: p.id, ...(set ? { set } : {}), t: Date.now() });
   },
 
   clearStage(s) {
@@ -481,7 +491,9 @@ export const actions = {
     s.auction = idleAuction();
   },
 
-  revert(s, playerId) {
+  // entry: undo just this log entry (Undo button), restoring what it changed;
+  // without it the player's whole history is cleared (Put back into the pool).
+  revert(s, playerId, entry = null) {
     const p = getPlayer(s, playerId);
     if (p.status === 'assigned') {
       const t = s.teams.find((x) => x.id === p.team);
@@ -489,7 +501,11 @@ export const actions = {
       if (p.role !== 'mentor') p.role = '';
     }
     Object.assign(p, { status: 'available', team: null, price: null });
-    s.log = s.log.filter((l) => l.playerId !== playerId);
+    if (entry) {
+      s.log = s.log.filter((l) => l !== entry);
+      if (entry.blockedTeam) p.blockedTeam = entry.blockedTeam;
+      if (entry.set) p.set = entry.set;
+    } else s.log = s.log.filter((l) => l.playerId !== playerId);
     if (s.auction.playerId === playerId && s.auction.status !== 'live') s.auction = idleAuction();
   },
 

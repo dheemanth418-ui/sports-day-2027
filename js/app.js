@@ -1,17 +1,17 @@
-import { createStore } from './store.js?v=20261215f';
-import { sfx } from './sfx.js?v=20261215f';
-import { readPicture } from './picture.js?v=20261215f';
+import { createStore } from './store.js?v=20261216a';
+import { sfx } from './sfx.js?v=20261216a';
+import { readPicture } from './picture.js?v=20261216a';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261215f';
+} from './auction.js?v=20261216a';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261215f';
+} from './fixtures.js?v=20261216a';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261215f';
+} from './points.js?v=20261216a';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -1681,7 +1681,16 @@ const handlers = {
   lower: () => stepBid(false),
   sell: () => sellNow(),
   'bring-back': () => { ui.sellTeam = ''; run((s) => actions.bringBack(s)); },
-  'undo-last': () => run((s) => actions.undoLast(s), (name) => `Undone: ${name}`),
+  'undo-last': () => {
+    const last = S.log[0];
+    if (!last) return run((s) => actions.undoLast(s));
+    const p = playerById(last.playerId), t = teamById(last.team);
+    const what = last.type === 'sold' ? `the sale of ${esc(p?.name)} to Team ${esc(t?.name)} for ${fmt(last.price)} pts`
+      : last.type === 'released' ? `the release of ${esc(p?.name)} by Team ${esc(t?.name)}` : `${esc(p?.name)} being unsold`;
+    const busy = S.auction.status === 'live' && S.auction.playerId !== last.playerId;
+    return confirmModal('Undo?', `Undo ${what}?${last.type !== 'released' ? (busy ? ` ${esc(p?.name)} goes back into the pool.` : ` ${esc(p?.name)} goes back on the block.`) : ''}`, 'Undo',
+      () => run((s) => actions.undoLast(s), (name) => `Undone: ${name}`));
+  },
   'undo-release': (el) => run((s) => actions.undoRelease(s, el.dataset.id), (name) => `${name} is back with the team`),
   'draw-set1': () => {
     const st = S.settings;
@@ -1700,7 +1709,9 @@ const handlers = {
       'Release', () => run((s) => actions.release(s, id, mandatory, rule ? 'rule' : ''), (name) => `${name} released`));
   },
   'player-info': (el) => playerInfoModal(playerById(el.dataset.id)),
-  unsold: () => run((s) => actions.unsold(s)),
+  unsold: () => (S.auction.status === 'live' && S.auction.bids.length
+    ? confirmModal('Mark unsold?', `There ${S.auction.bids.length === 1 ? 'is a bid' : `are ${S.auction.bids.length} bids`} on ${esc(playerById(S.auction.playerId)?.name)} (${fmt(S.auction.bid)} pts). Marking unsold throws them away.`, 'Mark unsold', () => run((s) => actions.unsold(s)))
+    : run((s) => actions.unsold(s))),
   clear: () => run((s) => actions.clearStage(s)),
   revert: (el) => {
     const p = playerById(el.dataset.id);
@@ -1932,7 +1943,8 @@ document.addEventListener('keydown', (e) => {
   if (k === 'enter' && (inPts || (S.auction.status === 'live' && S.auction.bids.length))) { e.preventDefault(); sellNow(); return; }
   const team = KEY_TEAM[k];
   if (team) { e.preventDefault(); chooseTeam(team); return; }
-  const shortcut = { u: () => actions.unsold, z: () => actions.undoLast, n: () => actions.random, g: () => actions.going }[k];
+  if (k === 'u' || k === 'z') { e.preventDefault(); handlers[k === 'u' ? 'unsold' : 'undo-last'](); return; } // both ask first
+  const shortcut = { n: () => actions.random, g: () => actions.going }[k];
   if (!shortcut) return;
   e.preventDefault();
   if (k === 'n') ui.sellTeam = '';

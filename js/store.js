@@ -3,8 +3,8 @@
 // LocalStore  → this browser only (tabs on the same computer stay in sync)
 // FirebaseStore → Firestore real-time document, shared with every viewer
 
-import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261215f';
-import { defaultState } from './auction.js?v=20261215f';
+import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261216a';
+import { defaultState } from './auction.js?v=20261216a';
 
 const KEY = 'sd2027_state';
 const PW_KEY = 'sd2027_admin_hash';
@@ -190,7 +190,8 @@ class ServerStore extends Emitter {
       for (let attempt = 0; attempt < 3; attempt++) {
         const base = this.state;
         const draft = structuredClone(base);
-        const result = mutator(draft); // throws for rule violations: nothing is saved
+        let result;
+        try { result = mutator(draft); } catch (e) { this.emit(); throw e; } // a rule says no: nothing is saved, the screen shows the real data
         draft.updatedAt = Math.max(Date.now(), (base.updatedAt || 0) + 1);
 
         // Show it straight away, then confirm with the server.
@@ -209,8 +210,10 @@ class ServerStore extends Emitter {
         }
         if (r.ok) { this.backup(); this.setSync('saved'); return result; }
 
-        if (r.status === 409 && r.json.state) { // newer data on the server: redo on top of it
+        if (r.status === 409 && r.json.state) { // newer data on the server: show it, then redo on top of it
           this.state = normalize(r.json.state);
+          this.backup();
+          this.emit();
           continue;
         }
         this.state = base; // not saved: undo on screen so nothing looks saved that isn't
