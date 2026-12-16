@@ -3,8 +3,8 @@
 // LocalStore  → this browser only (tabs on the same computer stay in sync)
 // FirebaseStore → Firestore real-time document, shared with every viewer
 
-import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261216c';
-import { defaultState } from './auction.js?v=20261216c';
+import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261216d';
+import { defaultState } from './auction.js?v=20261216d';
 
 const KEY = 'sd2027_state';
 const PW_KEY = 'sd2027_admin_hash';
@@ -136,7 +136,8 @@ class ServerStore extends Emitter {
       // The admin makes the changes itself and reads the database directly, so it
       // polls slowly; viewers share the CDN copy and can poll fast at no extra cost.
       const adminPage = this.isAdminTab() && location.hash.startsWith('#/admin');
-      setTimeout(tick, adminPage ? POLL_ADMIN_MS : this.state?.auction?.status && this.state.auction.status !== 'idle' ? POLL_LIVE_MS : POLL_MS);
+      const going = this.state?.auction?.status && this.state.auction.status !== 'idle';
+      setTimeout(tick, adminPage ? POLL_ADMIN_MS : this.isProjector() ? 500 : going ? POLL_LIVE_MS : POLL_MS);
     };
     setTimeout(tick, POLL_MS);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.poll(); });
@@ -145,7 +146,8 @@ class ServerStore extends Emitter {
     window.addEventListener('storage', (e) => {
       if (e.key !== KEY || !e.newValue || this.busy) return;
       const next = safe(() => JSON.parse(e.newValue));
-      if (next && (next.updatedAt || 0) > (this.state.updatedAt || 0)) { this.state = normalize(next); this.emit(); }
+      // newer, or the auctioneer's tab took back a change the server refused
+      if (next && (next.updatedAt || 0) !== (this.state.updatedAt || 0)) { this.state = normalize(next); this.emit(); }
     });
   }
 
@@ -156,12 +158,14 @@ class ServerStore extends Emitter {
   // The admin reads the database directly; everyone else shares a copy cached
   // for a few seconds by Vercel's CDN, so viewers don't each hit the database.
   isAdminTab() { return !!safe(() => localStorage.getItem(TOKEN_KEY)); }
-  statePath() { return this.isAdminTab() ? `state?fresh=${Date.now()}` : 'state'; }
+  // The projector reads the database directly too: it must follow the auctioneer with no delay.
+  isProjector() { return document.body.classList.contains('projector'); }
+  statePath() { return this.isAdminTab() || this.isProjector() ? `state?fresh=${Date.now()}` : 'state'; }
 
   async poll() {
     if (this.busy) return;
     try {
-      const r = await api(this.statePath(), { shared: !this.isAdminTab() });
+      const r = await api(this.statePath(), { shared: !this.isAdminTab() && !this.isProjector() });
       if (!r.ok || this.busy) return;
       this.needs = r.json.needsSetup;
       if ((r.json.photosRev || 0) !== this.photosRev) await this.loadPhotos(r.json.photosRev, true);
@@ -194,8 +198,9 @@ class ServerStore extends Emitter {
         try { result = mutator(draft); } catch (e) { this.emit(); throw e; } // a rule says no: nothing is saved, the screen shows the real data
         draft.updatedAt = Math.max(Date.now(), (base.updatedAt || 0) + 1);
 
-        // Show it straight away, then confirm with the server.
+        // Show it straight away (also on a projector tab of this browser), then confirm with the server.
         this.state = draft;
+        this.backup();
         this.emit();
         this.setSync('saving');
         let r;
@@ -217,6 +222,7 @@ class ServerStore extends Emitter {
           continue;
         }
         this.state = base; // not saved: undo on screen so nothing looks saved that isn't
+        this.backup();
         this.emit();
         if (r.status === 401) {
           this.token = null;

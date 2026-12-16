@@ -313,6 +313,34 @@ const sounds = {
     crowd(hit + 0.4, 9, 1.7);
   },
 
+  // A team's squad is complete: 30 s of dhol, tumbi, hand claps, fireworks and the crowd.
+  party(at, seconds = 30) {
+    const beat = 60 / 108; // bhangra chaal, swung in threes
+    const dha = (t, k = 1) => { tone('sine', 78, t, { peak: 0.75 * k, attack: 0.004, decay: 0.32, toFreq: 46, wet: 0.25 }); hiss(t, { type: 'lowpass', freq: 300, peak: 0.25 * k, decay: 0.08, wet: 0.2 }); };
+    const tilli = (t, k = 1) => { hiss(t, { freq: 2400, q: 2.5, peak: 0.28 * k, decay: 0.045, wet: 0.2, pan: 0.25 }); tone('triangle', 520, t, { peak: 0.08 * k, decay: 0.05, wet: 0.15, pan: 0.25 }); };
+    const clap = (t) => { for (let i = 0; i < 3; i++) hiss(t + i * 0.008, { freq: 1300, q: 0.8, peak: 0.22, decay: 0.05, wet: 0.35, pan: -0.3 }); };
+    const tumbi = (f, t, k = 1) => tone('sawtooth', f, t, { peak: 0.06 * k, attack: 0.002, decay: 0.22, wet: 0.3, filter: { type: 'bandpass', freq: f * 2.2 }, pan: -0.2 });
+    // an original catchy riff (D major pentatonic), two bars, repeated
+    const D = 587.33, E = 659.25, Fs = 739.99, A = 880, B = 987.77, D6 = 1174.66;
+    const riff = [[D6, 0], [B, 2], [A, 3], [Fs, 5], [A, 6], [B, 8], [A, 9], [Fs, 11], [E, 12], [Fs, 14], [A, 15], [B, 17], [A, 18], [Fs, 20], [E, 21], [D, 23]];
+    const sub = beat / 3;
+    const beats = Math.floor(seconds / beat);
+    for (let b = 0; b < beats; b++) {
+      const t = at + b * beat;
+      const fade = b > beats - 6 ? (beats - b) / 6 : 1;
+      dha(t, fade);
+      tilli(t + 2 * sub, fade);
+      if (b % 2) { dha(t + 2 * sub, 0.6 * fade); tilli(t + sub, 0.5 * fade); }
+      if (b % 4 === 3) tilli(t + 2.5 * sub, 0.6 * fade);
+      if (b % 2 === 1) clap(t);
+      if (b >= 4) riff.filter(([, s]) => Math.floor(s / 3) === b % 8).forEach(([f, s]) => tumbi(f, at + (b - (b % 8)) * beat + s * sub, fade));
+    }
+    boom(at, 1); cymbal(at, 2.5, 0.3);
+    for (let i = 0; i < 16; i++) firework(at + 0.8 + i * (seconds - 3) / 16, Math.random() * 1.4 - 0.7);
+    crowd(at + 0.3, 6, 1.4);
+    crowd(at + seconds - 7, 6, 1.2);
+  },
+
   // Sound switched on.
   test(at) { sounds.bid(at, 2); },
 };

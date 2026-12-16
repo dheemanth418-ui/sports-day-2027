@@ -1,17 +1,17 @@
-import { createStore } from './store.js?v=20261216c';
-import { sfx } from './sfx.js?v=20261216c';
-import { readPicture } from './picture.js?v=20261216c';
+import { createStore } from './store.js?v=20261216d';
+import { sfx } from './sfx.js?v=20261216d';
+import { readPicture } from './picture.js?v=20261216d';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261216c';
+} from './auction.js?v=20261216d';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261216c';
+} from './fixtures.js?v=20261216d';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261216c';
+} from './points.js?v=20261216d';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -177,7 +177,18 @@ function liveView(dock = '') {
   const left = auctionPool.length - sold;
   let stage;
 
-  if (!p || a.status === 'idle') {
+  if ((!p || a.status === 'idle') && auctionOver()) {
+    stage = `
+      <div class="stage card idle over">
+        <div class="kicker">${esc(S.settings.eventName)} · Player Auction</div>
+        <h1>Auction<br><span>complete! 🏆</span></h1>
+        <div class="counts">
+          <div class="count"><b>${sold}</b><span>Players sold</span></div>
+          <div class="count"><b>${fmt(auctionPool.filter((x) => x.status === 'sold').reduce((t, x) => t + (x.price || 0), 0))}</b><span>Points spent</span></div>
+        </div>
+        ${dock ? '' : '<button class="btn ghost sm" data-act="projector">⛶ Projector mode</button>'}
+      </div>`;
+  } else if (!p || a.status === 'idle') {
     stage = `
       <div class="stage card idle">
         <div class="kicker">${esc(S.settings.eventName)} · Player Auction</div>
@@ -188,7 +199,6 @@ function liveView(dock = '') {
           <div class="count"><b>${auctionPool.length}</b><span>Players</span></div>
           <div class="count"><b>${sold}</b><span>Sold</span></div>
           <div class="count"><b>${left}</b><span>Remaining</span></div>
-          ${set1Active(S) ? `<div class="count"><b>${auctionPool.filter((x) => x.set === 1 && x.status === 'available').length}</b><span>Left in Set 1</span></div>` : ''}
           <div class="count"><b>${fmt(S.settings.purse)}</b><span>Purse / team</span></div>
         </div>
         ${dock ? '' : '<button class="btn ghost sm" data-act="projector">⛶ Projector mode</button>'}
@@ -198,7 +208,7 @@ function liveView(dock = '') {
     const stamp = a.status === 'sold' && leader
       ? `<div class="stamp" style="--c:${leader.color}">SOLD<span>to ${esc(leader.name)}</span></div>`
       : a.status === 'unsold' ? '<div class="stamp unsold">UNSOLD</div>' : '';
-    const setTag = p.set ? ` · Set ${p.set}` : '';
+    const setTag = '';
     const label = a.status === 'live'
       ? `<span class="pulse"></span> On the block${setTag}`
       : a.status === 'sold' ? `Sold${setTag}` : 'Unsold: may return later';
@@ -252,6 +262,7 @@ function liveView(dock = '') {
   }).join('');
 
   return `
+    ${auctionOver() && a.status !== 'live' ? factsPanel() : ''}
     <div class="live-grid three">
       ${stage}
       <aside class="purses all" aria-label="Team purses">${purseCards.join('')}</aside>
@@ -405,7 +416,7 @@ function rulesView() {
     ['Squad size', squadMin(st) < st.maxSquad ? `${squadMin(st)} players (${st.maxSquad} for ${st.maxBigTeams} teams)` : `${st.maxSquad} players`],
     ...(st.retainPrice ? [['Retained player', `${fmt(st.retainPrice)} pts`]] : []),
     ...(st.minFemale ? [['Female players', st.maxFemale > st.minFemale ? `${st.minFemale}–${st.maxFemale} per team` : `At least ${st.minFemale} per team`]] : []),
-    ...(st.set1Female ? [['Set 1', `${st.set1Female} female + ${st.set1Male} male, by chit`]] : []),
+
     ['Price cap per player', st.maxBidCap ? `${fmt(st.maxBidCap)} pts` : 'No cap'],
   ];
   return `
@@ -1029,15 +1040,13 @@ function auctioneerDock() {
         <span class="dock-step">1</span>
         <select class="input" id="pick" data-keep ${live ? 'disabled' : ''}>
           <option value="">${pool.length + unsold.length ? 'Choose the next player…' : 'All players are sold'}</option>
-          ${set1.length ? `<optgroup label="Set 1 (${set1.length} left)">${set1.map(option).join('')}</optgroup>` : ''}
-          ${rest.length ? `<optgroup label="${hasSets ? 'Set 2' : 'Yet to auction'} (${rest.length})">${rest.map(option).join('')}</optgroup>` : ''}
+          ${pool.length ? `<optgroup label="Yet to auction (${pool.length})">${pool.slice().sort((x, y) => x.name.localeCompare(y.name)).map(option).join('')}</optgroup>` : ''}
           ${unsold.length ? `<optgroup label="Unsold, bring back (${unsold.length})">${unsold.map(option).join('')}</optgroup>` : ''}
         </select>
         <input class="input chit" id="chit" list="chit-names" placeholder="Name on the chit…" autocomplete="off" ${live ? 'disabled' : ''}>
         <datalist id="chit-names">${[...pool, ...unsold].map((x) => `<option value="${esc(x.name)}"></option>`).join('')}</datalist>
         <button class="btn teal" data-act="bring" ${live ? 'disabled' : ''}>Bring up</button>
-        <button class="btn" data-act="random" ${live || !(pool.length + unsold.length) ? 'disabled' : ''}>🎲 Random${set1.length ? ' (Set 1)' : ''} <kbd>N</kbd></button>
-        ${st0.set1Female > 0 && !started ? `<button class="btn ghost sm" data-act="draw-set1" ${live ? 'disabled' : ''} title="Chit picking: ${st0.set1Female} female + ${st0.set1Male} male players for Set 1">🎟 ${hasSets ? 'Redraw' : 'Draw'} Set 1</button>` : ''}
+
         <span class="grow"></span>
         <button class="btn ghost sm" data-act="projector">⛶ Projector</button>
       </div>
@@ -1121,6 +1130,80 @@ function chooseTeam(teamId) {
     if (ok) { ui.sellTeam = ''; const el = document.getElementById('pts'); if (el) el.value = ''; }
   });
   document.getElementById('sold-ok')?.focus();
+}
+
+// Over when every team has a full squad, or nobody is left to auction.
+function auctionOver() {
+  const pool = S.players.filter(inAuction);
+  if (!pool.some((x) => x.status === 'sold')) return false;
+  const full = teamStats(S).every((t) => t.squad.length >= S.settings.maxSquad);
+  return full || !pool.some((x) => ['available', 'unsold'].includes(x.status));
+}
+
+// After the auction: the headline facts.
+function factsPanel() {
+  const sold = S.players.filter((x) => inAuction(x) && x.status === 'sold').sort((x, y) => (y.price || 0) - (x.price || 0));
+  if (!sold.length) return '';
+  const top = sold[0];
+  const tt = teamById(top.team);
+  const stats = teamStats(S);
+  const priciest = (tid) => sold.find((x) => x.team === tid);
+  return `
+    <section class="facts card">
+      <h2>🏆 Auction facts</h2>
+      <div class="facts-grid">
+        <div class="fact-top" style="${tt ? teamVars(tt) : ''}">
+          <div class="kicker">Highest sold player</div>
+          <div class="fact-hero">${avatar(top, 'xl')}<div><b>${esc(top.name)}</b><span>${teamBadge(tt)}</span><strong>${fmt(top.price)} <small>pts</small></strong></div></div>
+        </div>
+        <div>
+          <div class="kicker">Top 5 picks</div>
+          <ol class="top5">${sold.slice(0, 5).map((x, i) => `<li style="${teamVars(teamById(x.team))}"><span class="rk">${i + 1}</span>${avatar(x)}<b>${esc(x.name)}</b>${teamBadge(teamById(x.team))}<span class="pr">${fmt(x.price)} pts</span></li>`).join('')}</ol>
+        </div>
+      </div>
+      <div class="table-wrap"><table class="tbl standings">
+        <thead><tr><th>Team</th><th>Players</th><th>Spent</th><th>Left</th><th>Biggest buy</th></tr></thead>
+        <tbody>${stats.map((t) => { const b = priciest(t.id); return `<tr><td>${teamBadge(teamById(t.id))}</td><td>${t.squad.length}</td><td>${fmt(t.spent)}</td><td>${fmt(t.left)}</td><td>${b ? `${esc(b.name)} · ${fmt(b.price)}` : '—'}</td></tr>`; }).join('')}</tbody>
+      </table></div>
+    </section>`;
+}
+
+// ── Squad complete: 30 seconds of celebration on every screen ──
+let prevSquads = null;
+function squadParty() {
+  const counts = Object.fromEntries(teamStats(S).map((t) => [t.id, t.squad.length]));
+  const before = prevSquads;
+  prevSquads = counts;
+  if (!before) return;
+  const max = S.settings.maxSquad;
+  const done = Object.keys(counts).filter((id) => counts[id] >= max && (before[id] ?? 0) < max);
+  if (done.length) setTimeout(() => celebrate(done[0]), document.querySelector('#sold-flash') ? 2800 : 400);
+}
+function celebrate(teamId) {
+  const t = teamById(teamId);
+  if (!t) return;
+  document.getElementById('party')?.remove();
+  const squad = teamStats(S).find((x) => x.id === teamId)?.squad || [];
+  const el = document.createElement('div');
+  el.id = 'party';
+  el.style.setProperty('--c', t.color);
+  el.style.setProperty('--on', onColor(t.color));
+  el.innerHTML = `<div class="party-card">
+    <div class="party-kicker">🎉 Squad complete 🎉</div>
+    <h1>Team ${esc(t.name)}</h1>
+    <div class="party-sub">${squad.length} players · balle balle!</div>
+    <div class="party-names">${squad.map((x) => `<span>${avatar(x)}${esc(x.name)}</span>`).join('')}</div>
+    <div class="party-hint">Click to close</div></div>`;
+  document.body.append(el);
+  const colors = [t.color, '#C29537', '#ffffff', '#E0B55A', t.color];
+  const end = Date.now() + 30000;
+  const burst = () => { if (!el.isConnected || Date.now() > end) return; confetti(colors); setTimeout(burst, 1600); };
+  burst();
+  sfx.play('party', 30);
+  sfx.say(`Balle balle! Team ${t.name} have completed their squad! What a team!`, { delay: 1500, interrupt: true });
+  const close = () => el.remove();
+  el.addEventListener('click', close);
+  setTimeout(close, 30000);
 }
 
 // The signed-in admin's own audience/projector screen gets the random-pick button too.
@@ -2235,6 +2318,7 @@ function onState(state) {
   const a = S.auction;
   if (prevAuction && a.status === 'live' && a.playerId !== prevAuction.playerId) showReel(a);
   soundFor(prevAuction, a);
+  squadParty();
   prevAuction = structuredClone(a);
   // Overall Champions decided (or changed): the biggest celebration of the day.
   const overall = overallStatus(S).champion;
