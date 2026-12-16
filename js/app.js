@@ -1,17 +1,17 @@
-import { createStore } from './store.js?v=20261216cy';
-import { sfx } from './sfx.js?v=20261216cy';
-import { readPicture } from './picture.js?v=20261216cy';
+import { createStore } from './store.js?v=20261216cz';
+import { sfx } from './sfx.js?v=20261216cz';
+import { readPicture } from './picture.js?v=20261216cz';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261216cy';
+} from './auction.js?v=20261216cz';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261216cy';
+} from './fixtures.js?v=20261216cz';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261216cy';
+} from './points.js?v=20261216cz';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -138,8 +138,13 @@ function renderNav(r, sub) {
   document.body.dataset.area = area;
   const on = document.querySelector('#nav a.active'); // on phones the menu scrolls: keep this page's link in view
   if (on) on.parentElement.scrollLeft = on.offsetLeft - 60;
-  document.title = `${{ auction: 'Auction · ', sports: 'Sports · ', admin: 'Admin · ' }[area] || ''}Sports Day 2027 · MCA`;
+  document.title = `${SCREEN_NAME ? SCREEN_NAME + ' · ' : ''}${{ auction: 'Auction · ', sports: 'Sports · ', admin: 'Admin · ' }[area] || ''}Sports Day 2027 · MCA`;
 }
+// ?projector in the link opens a screen straight in projector layout (no full-screen prompt), for OBS or a second laptop;
+// ?screen=Name puts a name in the window title so OBS can tell two screens apart.
+const QS = new URLSearchParams(location.search);
+const SCREEN_NAME = (QS.get('screen') || '').replace(/[^\w -]/g, '').slice(0, 30);
+if (QS.has('projector')) document.body.classList.add('projector');
 
 function subnav(base, items, active) {
   return `<nav class="subnav" aria-label="Section">${items.map(([id, label]) =>
