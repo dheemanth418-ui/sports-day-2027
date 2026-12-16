@@ -242,7 +242,9 @@ export function checkBid(s, teamId, amount) {
 
 // Selling straight at a price (the bidding happens in the room): why `teamId`
 // may not buy the player on the block for `amount`, or null if it may.
-export function sellCheck(s, teamId, amount) {
+// overMax: the auctioneer may sell above a team's max bid (up to the points it has left);
+// the team then releases a player later (rule 12) to fill its squad.
+export function sellCheck(s, teamId, amount, { overMax = false } = {}) {
   const a = s.auction;
   if (a.status !== 'live') return 'No player is on the block';
   const stats = teamStats(s);
@@ -256,7 +258,7 @@ export function sellCheck(s, teamId, amount) {
   if (!Number.isInteger(amount)) return 'Type the points';
   if (p && amount < p.basePrice) return `At least the base price (${p.basePrice})`;
   if (a.bids?.length && amount < a.bid) return `The current bid is already ${a.bid}`;
-  if (amount > st.maxBid) return `Max possible is ${st.maxBid}`;
+  if (amount > (overMax ? st.left : st.maxBid)) return overMax ? `Only ${st.left} pts left` : `Max possible is ${st.maxBid}`;
   if (s.settings.maxBidCap > 0 && amount > s.settings.maxBidCap) return `Player price cap is ${s.settings.maxBidCap}`;
   const off = p ? offLadder(s, p.basePrice, amount) : null;
   if (off) return `Not a valid bid: ${off[0]} or ${off[1]}`;
@@ -389,9 +391,9 @@ export const actions = {
   },
 
   // The auctioneer types the final points and the team: sold in one step.
-  sellTo(s, teamId, points) {
+  sellTo(s, teamId, points, opts = {}) {
     const amount = typeof points === 'number' ? points : parseInt(points, 10);
-    const err = sellCheck(s, teamId, Number.isFinite(amount) ? amount : NaN);
+    const err = sellCheck(s, teamId, Number.isFinite(amount) ? amount : NaN, opts);
     if (err) throw new Error(err);
     Object.assign(s.auction, { bids: [{ team: teamId, amount, t: Date.now() }], bid: amount, team: teamId, call: 0 });
     actions.sold(s);

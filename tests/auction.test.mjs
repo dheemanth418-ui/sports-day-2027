@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { defaultState, actions as A, teamStats, nextBid, checkBid, sellCheck, inAuction, offLadder, set1Active, mandatoryPick } from '../js/auction.js?v=20261216b';
+import { defaultState, actions as A, teamStats, nextBid, checkBid, sellCheck, inAuction, offLadder, set1Active, mandatoryPick } from '../js/auction.js?v=20261216c';
 
 const s = defaultState();
 s.settings.retainPrice = 100; // retention is no longer in the rules; still works if set
@@ -332,5 +332,18 @@ assert.equal(t2.settings.jumpBids, true);
   A.undoLast(v);
   assert.equal(z.set, 1);
   assert.equal(v.auction.status, 'live');
+}
+// the auctioneer may sell above max bid, but not above the points left
+{
+  const w = defaultState();
+  A.importPlayers(w, 'Names, Gender\nOo, M');
+  A.bring(w, w.players[0].id);
+  const red = teamStats(w).find((t) => t.id === 'red');
+  assert.match(sellCheck(w, 'red', red.maxBid + 5) || '', /Max possible/);
+  const over = [...Array(400).keys()].map((k) => red.maxBid + 1 + k).find((n) => !offLadder(w, 20, n));
+  assert.equal(sellCheck(w, 'red', over, { overMax: true }), null);
+  assert.match(sellCheck(w, 'red', red.left + 50, { overMax: true }) || '', /pts left|valid bid/);
+  A.sellTo(w, 'red', over, { overMax: true });
+  assert.equal(w.players[0].price, over);
 }
 console.log('ALL TESTS PASSED');

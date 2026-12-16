@@ -1,17 +1,17 @@
-import { createStore } from './store.js?v=20261216b';
-import { sfx } from './sfx.js?v=20261216b';
-import { readPicture } from './picture.js?v=20261216b';
+import { createStore } from './store.js?v=20261216c';
+import { sfx } from './sfx.js?v=20261216c';
+import { readPicture } from './picture.js?v=20261216c';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261216b';
+} from './auction.js?v=20261216c';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261216b';
+} from './fixtures.js?v=20261216c';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261216b';
+} from './points.js?v=20261216c';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -1033,6 +1033,8 @@ function auctioneerDock() {
           ${rest.length ? `<optgroup label="${hasSets ? 'Set 2' : 'Yet to auction'} (${rest.length})">${rest.map(option).join('')}</optgroup>` : ''}
           ${unsold.length ? `<optgroup label="Unsold, bring back (${unsold.length})">${unsold.map(option).join('')}</optgroup>` : ''}
         </select>
+        <input class="input chit" id="chit" list="chit-names" placeholder="Name on the chit…" autocomplete="off" ${live ? 'disabled' : ''}>
+        <datalist id="chit-names">${[...pool, ...unsold].map((x) => `<option value="${esc(x.name)}"></option>`).join('')}</datalist>
         <button class="btn teal" data-act="bring" ${live ? 'disabled' : ''}>Bring up</button>
         <button class="btn" data-act="random" ${live || !(pool.length + unsold.length) ? 'disabled' : ''}>🎲 Random${set1.length ? ' (Set 1)' : ''} <kbd>N</kbd></button>
         ${st0.set1Female > 0 && !started ? `<button class="btn ghost sm" data-act="draw-set1" ${live ? 'disabled' : ''} title="Chit picking: ${st0.set1Female} female + ${st0.set1Male} male players for Set 1">🎟 ${hasSets ? 'Redraw' : 'Draw'} Set 1</button>` : ''}
@@ -1086,7 +1088,7 @@ function updateBidPreview() {
   const live = S.auction.status === 'live';
   const typed = parseInt(input.value, 10);
   document.querySelectorAll('.dock .team-bid').forEach((btn) => {
-    const err = live && Number.isFinite(typed) ? sellCheck(S, btn.dataset.team, typed) : null;
+    const err = live && Number.isFinite(typed) ? sellCheck(S, btn.dataset.team, typed, { overMax: true }) : null; // never reveals the max bid
     btn.classList.toggle('cannot', !!err);
     btn.title = err || '';
     const t = teamStats(S).find((x) => x.id === btn.dataset.team);
@@ -1103,16 +1105,19 @@ function chooseTeam(teamId) {
   const ptsEl = document.getElementById('pts');
   const typed = parseInt(ptsEl?.value, 10);
   if (!Number.isFinite(typed)) { toast('Type the points first', 'error'); ptsEl?.focus(); return; }
-  const err = sellCheck(S, teamId, typed);
+  const err = sellCheck(S, teamId, typed, { overMax: true });
   const t = teamById(teamId);
   if (err) { toast(`${t?.name}: ${err}`, 'error'); sfx.play('error'); return; }
   const p = playerById(S.auction.playerId);
+  const st = teamStats(S).find((x) => x.id === teamId);
+  const over = typed > st.maxBid;
   openModal(`
     <h2>🔨 Sold to Team ${esc(t?.name)}?</h2>
     <p style="margin:0;font-size:18px"><b>${esc(p?.name)}</b> for <b>${fmt(typed)} pts</b></p>
+    ${over ? `<p class="notice" style="margin:12px 0 0">⚠ This is above Team ${esc(t?.name)}'s max bid: they may not have enough points left to fill the squad. If so, release a player afterwards (Mandatory release, rule 12).</p>` : ''}
     <div class="foot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn gold lg" id="sold-ok">🔨 SOLD <kbd>Enter</kbd></button></div>`,
   async () => {
-    const ok = await run((s) => actions.sellTo(s, teamId, typed));
+    const ok = await run((s) => actions.sellTo(s, teamId, typed, { overMax: true }));
     if (ok) { ui.sellTeam = ''; const el = document.getElementById('pts'); if (el) el.value = ''; }
   });
   document.getElementById('sold-ok')?.focus();
@@ -1120,7 +1125,7 @@ function chooseTeam(teamId) {
 
 // The signed-in admin's own audience/projector screen gets the random-pick button too.
 function randomButton(dock) {
-  if (dock || !store?.isAdmin?.() || store.mode !== 'server' && store.mode !== 'local') return '';
+  if (true || dock || !store?.isAdmin?.()) return ''; // chits are picked by hand in the room
   const left = S.players.some((x) => inAuction(x) && ['available', 'unsold'].includes(x.status));
   return left ? '<button class="btn gold lg random-stage" data-act="random">🎲 Pick a random player</button>' : '';
 }
@@ -1720,8 +1725,16 @@ const handlers = {
   },
   logout: async () => { await store.logout(); toast('Signed out'); },
   bring: () => {
-    const id = document.getElementById('pick')?.value;
-    if (!id) return toast('Choose a player first', 'error');
+    const typed = (document.getElementById('chit')?.value || '').trim().toLowerCase();
+    let id = document.getElementById('pick')?.value;
+    if (typed) {
+      const open = S.players.filter((x) => inAuction(x) && ['available', 'unsold'].includes(x.status));
+      const hits = open.filter((x) => x.name.toLowerCase() === typed);
+      const near = hits.length ? hits : open.filter((x) => x.name.toLowerCase().includes(typed));
+      if (near.length !== 1) return toast(near.length ? `${near.length} players match "${typed}": type more of the name` : `No player left called "${typed}"`, 'error');
+      id = near[0].id;
+    }
+    if (!id) return toast('Type the name on the chit, or choose a player', 'error');
     ui.sellTeam = '';
     run((s) => actions.bring(s, id));
   },
@@ -1980,6 +1993,7 @@ document.addEventListener('keydown', (e) => {
   if (route() !== 'admin' || ui.adminSection !== 'auction' || ui.adminTab !== 'auction' || !store?.isAdmin() || modalRoot.innerHTML) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const active = document.activeElement;
+  if (active?.id === 'chit' && e.key === 'Enter') { e.preventDefault(); handlers.bring(); return; }
   const inPts = active?.id === 'pts';
   if (!inPts && /INPUT|SELECT|TEXTAREA/.test(active?.tagName)) return;
   const k = e.key.toLowerCase();

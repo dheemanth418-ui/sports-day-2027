@@ -990,3 +990,5 @@ body.projector .view:not(:has(.auctioneer)) .live-grid.three .purses.all { grid-
 @keyframes reel-pop { 0% { transform: scale(.7); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
 .stage .random-stage { align-self: center; margin-top: 8px; }
 .dock .team-bid .r:empty { display: none; }
+
+.dock .chit { max-width: 240px; }
