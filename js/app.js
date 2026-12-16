@@ -1,17 +1,17 @@
-import { createStore } from './store.js?v=20261216e';
-import { sfx } from './sfx.js?v=20261216e';
-import { readPicture } from './picture.js?v=20261216e';
+import { createStore } from './store.js?v=20261216cx';
+import { sfx } from './sfx.js?v=20261216cx';
+import { readPicture } from './picture.js?v=20261216cx';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261216e';
+} from './auction.js?v=20261216cx';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261216e';
+} from './fixtures.js?v=20261216cx';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261216e';
+} from './points.js?v=20261216cx';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');

@@ -3,11 +3,13 @@
 // uses the browser's own speech voice: nothing to download, works offline.
 
 const PREF_KEY = 'sd2027_sound';
-const DEFAULTS = { on: true, volume: 0.8, voice: true, voiceName: '', rate: 1.2, music: true, v: 2 };
+// Announcer voice is off by default (sound effects only); a screen can still turn it on in Admin → Data & sound.
+const DEFAULTS = { on: true, volume: 0.8, voice: false, voiceName: '', rate: 1.2, music: true, v: 3 };
 const prefs = (() => {
   try {
     const saved = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
-    if (saved.v !== DEFAULTS.v) { delete saved.rate; delete saved.voiceName; } // new faster announcer, and pick the Indian voice afresh
+    if ((saved.v || 0) < 2) { delete saved.rate; delete saved.voiceName; } // new faster announcer, and pick the Indian voice afresh
+    if ((saved.v || 0) < 3) delete saved.voice; // v3: the voice is switched off on every screen
     return { ...DEFAULTS, ...saved, v: DEFAULTS.v };
   } catch { return { ...DEFAULTS }; }
 })();
