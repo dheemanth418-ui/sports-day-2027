@@ -1,17 +1,17 @@
-import { createStore } from './store.js?v=20261216d';
-import { sfx } from './sfx.js?v=20261216d';
-import { readPicture } from './picture.js?v=20261216d';
+import { createStore } from './store.js?v=20261216e';
+import { sfx } from './sfx.js?v=20261216e';
+import { readPicture } from './picture.js?v=20261216e';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261216d';
+} from './auction.js?v=20261216e';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261216d';
+} from './fixtures.js?v=20261216e';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261216d';
+} from './points.js?v=20261216e';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -1043,8 +1043,6 @@ function auctioneerDock() {
           ${pool.length ? `<optgroup label="Yet to auction (${pool.length})">${pool.slice().sort((x, y) => x.name.localeCompare(y.name)).map(option).join('')}</optgroup>` : ''}
           ${unsold.length ? `<optgroup label="Unsold, bring back (${unsold.length})">${unsold.map(option).join('')}</optgroup>` : ''}
         </select>
-        <input class="input chit" id="chit" list="chit-names" placeholder="Name on the chit…" autocomplete="off" ${live ? 'disabled' : ''}>
-        <datalist id="chit-names">${[...pool, ...unsold].map((x) => `<option value="${esc(x.name)}"></option>`).join('')}</datalist>
         <button class="btn teal" data-act="bring" ${live ? 'disabled' : ''}>Bring up</button>
 
         <span class="grow"></span>
