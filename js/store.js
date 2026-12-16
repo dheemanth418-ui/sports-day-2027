@@ -3,8 +3,8 @@
 // LocalStore  → this browser only (tabs on the same computer stay in sync)
 // FirebaseStore → Firestore real-time document, shared with every viewer
 
-import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261216a';
-import { defaultState } from './auction.js?v=20261216a';
+import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261216b';
+import { defaultState } from './auction.js?v=20261216b';
 
 const KEY = 'sd2027_state';
 const PW_KEY = 'sd2027_admin_hash';
@@ -94,7 +94,7 @@ class LocalStore extends Emitter {
 // A refresh, a closed browser or a different laptop always gets the latest
 // data back. The browser keeps a backup copy, and other screens poll for updates.
 const TOKEN_KEY = 'sd2027_token';
-const POLL_MS = 4000;
+const POLL_MS = 2500;
 const POLL_LIVE_MS = 1000;
 const POLL_ADMIN_MS = 5000;
 
@@ -136,7 +136,7 @@ class ServerStore extends Emitter {
       // The admin makes the changes itself and reads the database directly, so it
       // polls slowly; viewers share the CDN copy and can poll fast at no extra cost.
       const adminPage = this.isAdminTab() && location.hash.startsWith('#/admin');
-      setTimeout(tick, adminPage ? POLL_ADMIN_MS : this.state?.auction?.status === 'live' ? POLL_LIVE_MS : POLL_MS);
+      setTimeout(tick, adminPage ? POLL_ADMIN_MS : this.state?.auction?.status && this.state.auction.status !== 'idle' ? POLL_LIVE_MS : POLL_MS);
     };
     setTimeout(tick, POLL_MS);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.poll(); });

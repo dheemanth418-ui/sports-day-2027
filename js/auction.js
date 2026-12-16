@@ -320,6 +320,8 @@ export const actions = {
     if (!pool.length) pool = s.players.filter((p) => inAuction(p) && p.status === 'unsold');
     if (!pool.length) throw new Error('No players left to auction');
     actions.bring(s, pool[Math.floor(Math.random() * pool.length)].id);
+    // Every screen replays the draw from these names, so the room sees it is random.
+    Object.assign(s.auction, { random: true, drawFrom: pool.map((p) => p.id), drawnAt: Date.now() });
   },
 
   bid(s, teamId, amount) {

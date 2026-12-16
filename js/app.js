@@ -1,17 +1,17 @@
-import { createStore } from './store.js?v=20261216a';
-import { sfx } from './sfx.js?v=20261216a';
-import { readPicture } from './picture.js?v=20261216a';
+import { createStore } from './store.js?v=20261216b';
+import { sfx } from './sfx.js?v=20261216b';
+import { readPicture } from './picture.js?v=20261216b';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261216a';
+} from './auction.js?v=20261216b';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261216a';
+} from './fixtures.js?v=20261216b';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261216a';
+} from './points.js?v=20261216b';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -192,6 +192,7 @@ function liveView(dock = '') {
           <div class="count"><b>${fmt(S.settings.purse)}</b><span>Purse / team</span></div>
         </div>
         ${dock ? '' : '<button class="btn ghost sm" data-act="projector">⛶ Projector mode</button>'}
+        ${randomButton(dock)}
       </div>`;
   } else {
     const stamp = a.status === 'sold' && leader
@@ -227,6 +228,7 @@ function liveView(dock = '') {
           </div>
         </div>
         ${dock ? '' : '<button class="btn ghost sm" data-act="projector" style="align-self:flex-start">⛶ Projector mode</button>'}
+        ${a.status === 'live' ? '' : randomButton(dock)}
       </div>`;
   }
 
@@ -234,7 +236,7 @@ function liveView(dock = '') {
     <div class="purse card" style="${teamVars(t)}">
       <div class="top"><span class="name">${esc(t.name)}</span><span class="left">${fmt(t.left)} <small>pts left</small></span></div>
       <div class="sub"><b>${t.squad.length}/${squadText(S.settings)} players</b>${slotText(t)}</div>
-      <div class="sub">spent ${fmt(t.spent)} · max bid ${fmt(t.maxBid)}</div>
+      <div class="sub">spent ${fmt(t.spent)}</div>
       <div class="bar"><i style="width:${Math.max(0, (t.left / S.settings.purse) * 100)}%"></i></div>
       ${roster(t)}
     </div>`);
@@ -1039,26 +1041,21 @@ function auctioneerDock() {
       </div>
       <div class="dock-bid">
         <span class="dock-step">2</span>
-        <label class="pts-field">Points <small class="muted">↑ raise · ↓ back</small>
+        <label class="pts-field">Sold for (points)
           <input id="pts" data-keep type="number" inputmode="numeric" min="0" step="1"
             placeholder="${live && shown ? shown.basePrice : '—'}" ${live ? '' : 'disabled'} autocomplete="off">
-          <span class="step-btns">
-            <button type="button" class="btn sm" data-act="raise" ${live ? '' : 'disabled'} title="Raise to the next bid (↑ key)">▲</button>
-            <button type="button" class="btn sm ghost" data-act="lower" ${live && a.bids.length ? '' : 'disabled'} title="Take back the last raise (↓ key)">▼</button>
-          </span>
         </label>
-        <div class="bid-buttons" role="radiogroup" aria-label="Sold to team">
+        <div class="bid-buttons" aria-label="Sold to team: click the team">
           ${stats.map((t) => `
-            <button type="button" class="team-bid${ui.sellTeam === t.id ? ' chosen' : ''}" style="${teamVars(t)}" data-act="sell-team" data-team="${t.id}" role="radio" aria-checked="${ui.sellTeam === t.id}" ${live ? '' : 'disabled'}>
+            <button type="button" class="team-bid" style="${teamVars(t)}" data-act="sell-team" data-team="${t.id}" ${live ? '' : 'disabled'}>
               <span class="t">${esc(t.name)} <kbd>${TEAM_KEY[t.id] || ''}</kbd></span>
               <span class="a">${fmt(t.left)} <small>left</small></span>
-              <span class="r">max ${fmt(t.maxBid)}</span>
+              <span class="r"></span>
             </button>`).join('')}
         </div>
       </div>
       <div class="dock-row">
         <span class="dock-step">3</span>
-        <button class="btn gold lg sold-btn" data-act="sell" ${live ? '' : 'disabled'}>🔨 SOLD <span id="sell-what"></span> <kbd>Enter</kbd></button>
         <button class="btn danger lg" data-act="unsold" ${live ? '' : 'disabled'}>Unsold <kbd>U</kbd></button>
         <button class="btn teal" data-act="bring-back" ${a.status === 'unsold' ? '' : 'disabled'} title="Put the unsold player on the stage back on the block">↺ Bring back</button>
         <button class="btn ghost" data-act="undo-last" ${S.log.length ? '' : 'disabled'} title="Undo the latest Sold or Unsold">↶ Undo <kbd>Z</kbd></button>
@@ -1074,7 +1071,7 @@ function auctioneerDock() {
         <button class="btn ghost" data-act="release" data-mode="optional" ${live || !soldList.length ? 'disabled' : ''} title="Rule 13: the team gets the points back and may bid again">Optional release</button>
         <button class="btn ghost" data-act="release" data-mode="rule" ${live || !soldList.length ? 'disabled' : ''} title="The sale broke a rule: the player goes back into the pool and the team gets the points back">⚠ Rule not followed</button>
       </div>
-      <div class="kbd-help">Press <kbd>↑</kbd> to raise the bid on the big screen (20 → 23 → 26 … 50 → 55 …) and <kbd>↓</kbd> to take a raise back. Press a team key first (<kbd>R</kbd> Red · <kbd>B</kbd> Blue · <kbd>P</kbd> Purple · <kbd>Y</kbd> Yellow) to show who is leading. <kbd>G</kbd> going once / twice, then <b>SOLD</b> or <kbd>Enter</kbd>. You can still type the points instead.</div>
+      <div class="kbd-help">Bidding happens in the room. When it ends, type the final points, then click the team that bought the player (or press <kbd>R</kbd> Red · <kbd>B</kbd> Blue · <kbd>P</kbd> Purple · <kbd>Y</kbd> Yellow) and confirm with <kbd>Enter</kbd>. <kbd>N</kbd> picks a random player; every screen shows the draw.</div>
       <details class="dock-log">
         <summary>Results log &amp; undo (${S.log.length})</summary>
         ${log ? `<ul class="loglist">${log}</ul>` : '<p class="muted" style="margin:8px 0 0">Nothing sold yet.</p>'}
@@ -1093,21 +1090,74 @@ function updateBidPreview() {
     btn.classList.toggle('cannot', !!err);
     btn.title = err || '';
     const t = teamStats(S).find((x) => x.id === btn.dataset.team);
-    btn.querySelector('.r').textContent = err || `max ${fmt(t.maxBid)}`;
+    btn.querySelector('.r').textContent = err || '';
   });
   const what = document.getElementById('sell-what');
   const team = teamById(ui.sellTeam);
   if (what) what.textContent = live && team ? `to ${team.name}${Number.isFinite(typed) ? ` · ${fmt(typed)}` : ''}` : '';
 }
 
+// Clicking a team (or its key) sells the player to it for the typed points, after one confirm.
 function chooseTeam(teamId) {
   if (S.auction.status !== 'live') return;
-  ui.sellTeam = teamId;
-  document.querySelectorAll('.dock .team-bid').forEach((b) => {
-    b.classList.toggle('chosen', b.dataset.team === teamId);
-    b.setAttribute('aria-checked', String(b.dataset.team === teamId));
+  const ptsEl = document.getElementById('pts');
+  const typed = parseInt(ptsEl?.value, 10);
+  if (!Number.isFinite(typed)) { toast('Type the points first', 'error'); ptsEl?.focus(); return; }
+  const err = sellCheck(S, teamId, typed);
+  const t = teamById(teamId);
+  if (err) { toast(`${t?.name}: ${err}`, 'error'); sfx.play('error'); return; }
+  const p = playerById(S.auction.playerId);
+  openModal(`
+    <h2>🔨 Sold to Team ${esc(t?.name)}?</h2>
+    <p style="margin:0;font-size:18px"><b>${esc(p?.name)}</b> for <b>${fmt(typed)} pts</b></p>
+    <div class="foot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn gold lg" id="sold-ok">🔨 SOLD <kbd>Enter</kbd></button></div>`,
+  async () => {
+    const ok = await run((s) => actions.sellTo(s, teamId, typed));
+    if (ok) { ui.sellTeam = ''; const el = document.getElementById('pts'); if (el) el.value = ''; }
   });
-  updateBidPreview();
+  document.getElementById('sold-ok')?.focus();
+}
+
+// The signed-in admin's own audience/projector screen gets the random-pick button too.
+function randomButton(dock) {
+  if (dock || !store?.isAdmin?.() || store.mode !== 'server' && store.mode !== 'local') return '';
+  const left = S.players.some((x) => inAuction(x) && ['available', 'unsold'].includes(x.status));
+  return left ? '<button class="btn gold lg random-stage" data-act="random">🎲 Pick a random player</button>' : '';
+}
+
+// ── Random draw, shown on every screen ──
+let reelFor = null;
+function showReel(a) {
+  if (!a.random || !a.drawFrom?.length || reelFor === a.drawnAt || Date.now() - (a.drawnAt || 0) > 20000) return;
+  reelFor = a.drawnAt;
+  const names = a.drawFrom.map((id) => playerById(id)?.name).filter(Boolean);
+  const chosen = playerById(a.playerId);
+  if (!chosen || !names.length) return;
+  document.getElementById('reel')?.remove();
+  const el = document.createElement('div');
+  el.id = 'reel';
+  const set = chosen.set ? ` · Set ${chosen.set}` : '';
+  el.innerHTML = `<div class="reel-card"><div class="reel-kicker">🎲 Random draw${set} · ${names.length} player${names.length === 1 ? '' : 's'} in the draw</div>
+    <div class="reel-name"></div><div class="reel-hint">Picked by the computer at random</div></div>`;
+  document.body.append(el);
+  el.addEventListener('click', () => el.remove());
+  const box = el.querySelector('.reel-name');
+  const order = names.slice().sort(() => Math.random() - 0.5);
+  let i = 0, delay = 60;
+  const spin = () => {
+    if (!el.isConnected) return;
+    if (delay > 420) {
+      box.innerHTML = `${avatar(chosen, 'xl')}<b>${esc(chosen.name)}</b>`;
+      el.classList.add('landed');
+      sfx.play('spotlight');
+      setTimeout(() => el.remove(), 2200);
+      return;
+    }
+    box.innerHTML = `<b>${esc(order[i++ % order.length])}</b>`;
+    delay *= 1.12;
+    setTimeout(spin, delay);
+  };
+  spin();
 }
 
 // ↑ / ▲: raise the bid to the next step; ↓ / ▼: take the last raise back.
@@ -1939,12 +1989,11 @@ document.addEventListener('keydown', (e) => {
     if (pts && !pts.disabled) { e.preventDefault(); pts.focus(); pts.value += k; updateBidPreview(); }
     return;
   }
-  if ((k === 'arrowup' || k === 'arrowdown') && S.auction.status === 'live') { e.preventDefault(); stepBid(k === 'arrowup'); return; }
-  if (k === 'enter' && (inPts || (S.auction.status === 'live' && S.auction.bids.length))) { e.preventDefault(); sellNow(); return; }
+  if (k === 'enter' && inPts) { e.preventDefault(); toast('Now click the team that bought the player (or press R / B / P / Y)'); return; }
   const team = KEY_TEAM[k];
   if (team) { e.preventDefault(); chooseTeam(team); return; }
   if (k === 'u' || k === 'z') { e.preventDefault(); handlers[k === 'u' ? 'unsold' : 'undo-last'](); return; } // both ask first
-  const shortcut = { n: () => actions.random, g: () => actions.going }[k];
+  const shortcut = { n: () => actions.random }[k];
   if (!shortcut) return;
   e.preventDefault();
   if (k === 'n') ui.sellTeam = '';
@@ -2113,8 +2162,9 @@ function soundFor(before, a) {
     return sfx.say(say.unsold(p), { delay: 200, interrupt: true });
   }
   if (a.status === 'live' && a.playerId !== before.playerId) {
-    sfx.play('spotlight');
-    return sfx.say(say.intro(p), { delay: 1300, interrupt: true }); // after the drum roll
+    const drawn = a.random && Date.now() - (a.drawnAt || 0) < 20000;
+    if (!drawn) sfx.play('spotlight');
+    return sfx.say(say.intro(p), { delay: drawn ? 5200 : 1300, interrupt: true }); // after the draw / drum roll
   }
   if (a.status === 'live' && a.playerId === before.playerId) {
     if (a.bids.length > before.bids.length) {
@@ -2169,6 +2219,7 @@ function onState(state) {
   S = state;
   render();
   const a = S.auction;
+  if (prevAuction && a.status === 'live' && a.playerId !== prevAuction.playerId) showReel(a);
   soundFor(prevAuction, a);
   prevAuction = structuredClone(a);
   // Overall Champions decided (or changed): the biggest celebration of the day.
