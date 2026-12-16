@@ -1,17 +1,17 @@
-import { createStore } from './store.js?v=20261216cx';
-import { sfx } from './sfx.js?v=20261216cx';
-import { readPicture } from './picture.js?v=20261216cx';
+import { createStore } from './store.js?v=20261216cy';
+import { sfx } from './sfx.js?v=20261216cy';
+import { readPicture } from './picture.js?v=20261216cy';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261216cx';
+} from './auction.js?v=20261216cy';
 import {
   FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261216cx';
+} from './fixtures.js?v=20261216cy';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261216cx';
+} from './points.js?v=20261216cy';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -345,7 +345,8 @@ function teamsView() {
   return `
     <div class="page-head">
       <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>Teams &amp; squads</h1></div>
-      <span class="muted">Purse ${fmt(S.settings.purse)} pts per team · squad of ${squadText(S.settings)}</span>
+      <div class="row"><span class="muted">Purse ${fmt(S.settings.purse)} pts per team · squad of ${squadText(S.settings)}</span>
+        <button class="btn ghost sm" data-act="projector">⛶ Projector mode</button></div>
     </div>
     <div class="teams-grid">${cards}</div>`;
 }
