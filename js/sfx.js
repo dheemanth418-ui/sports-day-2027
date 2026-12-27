@@ -289,6 +289,29 @@ function anthem(at, which) {
   [ANTHEMS[which % ANTHEMS.length].at(-1)[0] / 2, ANTHEMS[which % ANTHEMS.length].at(-1)[0] * 0.75].forEach((f) => brass(f, end, 2.5 * beat + 0.4, 0.05));
   cymbal(end, 1.8, 0.24);
   boom(end, 0.9);
+  crowdSing(at, tune, beat);
+}
+
+// A real-sounding crowd: dozens of voices shouting "wooo" (sawtooth through vowel formants,
+// gliding up) over the roar, with claps and whistles.
+function roar(at, len = 3, size = 1) {
+  crowd(at, len, size);
+  const voices = Math.round(18 * size);
+  for (let i = 0; i < voices; i++) {
+    const t = at + Math.random() * 0.35;
+    const f = 140 + Math.random() * 260;
+    const d = len * (0.45 + Math.random() * 0.5);
+    tone('sawtooth', f, t, { peak: 0.022 * size, attack: 0.12, decay: d, toFreq: f * (1.15 + Math.random() * 0.35), wet: 0.55, pan: Math.random() * 1.8 - 0.9, vibrato: [4 + Math.random() * 3, 25], filter: { type: 'bandpass', freq: 650 + Math.random() * 500, q: 2.2 } });
+  }
+  claps(at + 0.4, 'xxxxxxxxxxxx');
+}
+// The crowd sings the riff ("oh-oh-oh-OH"): a chorus of voices on each note.
+function crowdSing(at, tune, beat) {
+  tune.forEach(([f, b, len]) => {
+    for (let k = 0; k < 7; k++) {
+      tone('sawtooth', (f / 2) * (1 + (Math.random() - 0.5) * 0.02), at + b * beat + Math.random() * 0.03, { peak: 0.03, attack: 0.04, decay: len * beat + 0.05, wet: 0.5, pan: Math.random() * 1.6 - 0.8, vibrato: [5, 15], filter: { type: 'bandpass', freq: 520 + Math.random() * 200, q: 3 } });
+    }
+  });
 }
 
 // Marimba note (for the bids).
@@ -440,10 +463,10 @@ const sounds = {
   four(at) {
     sounds.bat(at);
     [
-      () => { crowd(at + 0.15, 2.6, 0.9); airHorn(at + 0.35, 0.5, 523.25); },
-      () => { dhol(at + 0.2, variant('dhol', 3)); crowd(at + 0.2, 2, 0.6); },
-      () => { claps(at + 0.25); crowd(at + 0.2, 2.2, 0.8); },
-      () => { fanfare(at + 0.2, 1.12); crowd(at + 0.5, 2, 0.7); },
+      () => { roar(at + 0.15, 2.8, 1); airHorn(at + 0.35, 0.5, 523.25); },
+      () => { dhol(at + 0.2, variant('dhol', 3)); roar(at + 0.2, 2.4, 0.8); },
+      () => { claps(at + 0.25); roar(at + 0.2, 2.4, 0.9); },
+      () => { fanfare(at + 0.2, 1.12); roar(at + 0.5, 2.4, 0.8); },
     ][variant('four', 4)]();
   },
   // SIX: crack, boom, then one of four big celebrations.
@@ -453,7 +476,7 @@ const sounds = {
     hiss(at + 0.05, { freq: 400, sweepTo: 6000, q: 1.5, peak: 0.16, attack: 0.35, decay: 0.05, wet: 0.4 }); // riser into the riff
     anthem(at + 0.45, variant('anthem', ANTHEMS.length)); // the IPL-style riff, every six
     dhol(at + 0.45, variant('dhol', 3), 0.1);
-    crowd(at + 0.3, 3.6, 1.3);
+    roar(at + 0.3, 4, 1.4);
     [
       () => { firework(at + 1.4, -0.4); firework(at + 1.8, 0.4); },
       () => djHorn(at + 1.9),
@@ -507,12 +530,14 @@ const sounds = {
     ][variant('dot', 7)]();
   },
   // No ball: a siren every time (three kinds).
-  noball(at) {
+  noball(at) { // a loud stadium siren every time (three kinds), then the crowd reacts
+    const wail = (t0, n, lo, hi, speed) => { for (let i = 0; i < n; i++) [0, 7, -7].forEach((d) => { tone('sawtooth', lo, at + t0 + i * speed, { peak: 0.15, attack: 0.02, decay: speed / 2, toFreq: hi, detune: d, wet: 0.3, filter: { type: 'lowpass', freq: 3200 } }); tone('sawtooth', hi, at + t0 + i * speed + speed / 2, { peak: 0.15, attack: 0.01, decay: speed / 2, toFreq: lo, detune: d, wet: 0.3, filter: { type: 'lowpass', freq: 3200 } }); }); };
     [
-      () => { for (let i = 0; i < 3; i++) { tone('sine', 650, at + i * 0.6, { peak: 0.4, attack: 0.02, decay: 0.3, toFreq: 1400, wet: 0.25 }); tone('sine', 1400, at + i * 0.6 + 0.3, { peak: 0.4, attack: 0.01, decay: 0.3, toFreq: 650, wet: 0.25 }); } },
-      () => { for (let i = 0; i < 6; i++) tone('square', i % 2 ? 760 : 960, at + i * 0.28, { peak: 0.18, attack: 0.01, decay: 0.26, wet: 0.2, filter: { type: 'lowpass', freq: 2500 } }); },
-      () => { tone('sawtooth', 300, at, { peak: 0.28, attack: 0.3, decay: 1.4, toFreq: 900, wet: 0.35, filter: { type: 'lowpass', freq: 2200 } }); tone('sawtooth', 302, at, { peak: 0.2, attack: 0.3, decay: 1.4, toFreq: 905, wet: 0.35, filter: { type: 'lowpass', freq: 2200 } }); },
+      () => wail(0, 3, 600, 1300, 0.6), // police wail
+      () => { for (let i = 0; i < 6; i++) [0, 9].forEach((d) => tone('square', i % 2 ? 740 : 980, at + i * 0.26, { peak: 0.22, attack: 0.01, decay: 0.24, detune: d, wet: 0.25, filter: { type: 'lowpass', freq: 2600 } })); }, // hi-lo alarm
+      () => { [0, 6, -6].forEach((d) => tone('sawtooth', 260, at, { peak: 0.22, attack: 0.35, decay: 1.3, toFreq: 880, detune: d, wet: 0.35, filter: { type: 'lowpass', freq: 2400 } })); wail(1.4, 1, 700, 1200, 0.5); }, // hooter rising into a wail
     ][variant('noball', 3)]();
+    hiss(at + 0.3, { freq: 900, q: 1, peak: 0.15, attack: 0.3, decay: 1.4, wet: 0.5 }); // the crowd's "ohhh"
   },
   // Free hit after a no-ball: a DJ scratch, a rising synth and a double horn.
   freehit(at) {
