@@ -64,7 +64,19 @@ export function defaultSetup(s, m) {
   return { a: [], b: [] };
 }
 
-export function cleanSetup(s, m, data = {}) {
+// One match per player in these games, unless the admin allows a second one.
+export const ONE_MATCH_GAMES = ['Chess', 'Carrom', 'Badminton'];
+export function playedBefore(s, m, id) {
+  return (s.matches || []).find((k) => k.id !== m.id && k.game === m.game && k.status !== 'scheduled'
+    && [...(k.sheet?.setup?.a || []), ...(k.sheet?.setup?.b || [])].includes(id)) || null;
+}
+export const repeatAllowed = (s, game, id) => (s.repeatOK?.[game] || []).includes(id);
+export function blockedFor(s, m, id) { // the earlier match, if this player may not play this one
+  if (!ONE_MATCH_GAMES.includes(m.game) || repeatAllowed(s, m.game, id)) return null;
+  return playedBefore(s, m, id);
+}
+
+export function cleanSetup(s, m, data = {}, admin = false) {
   const base = { ...defaultSetup(s, m), ...(m.sheet?.setup || {}) };
   const [lo, hi] = SIDE_SIZE[m.game] || [1, 15];
   const out = { ...base };
@@ -75,6 +87,13 @@ export function cleanSetup(s, m, data = {}) {
     const squad = new Set(squadOf(s, team).map((p) => p.id));
     const stranger = ids.find((id) => !squad.has(id));
     if (stranger) throw new Error('Pick players from the team\'s own squad');
+    if (!admin) { // a player who has played already needs the admin's OK (players already in this match can stay)
+      const kept = new Set(m.sheet?.setup?.[side] || []);
+      for (const id of ids) {
+        const was = kept.has(id) ? null : blockedFor(s, m, id);
+        if (was) throw new Error(`${(s.players || []).find((p) => p.id === id)?.name || 'A player'} already played in ${was.label}. Only the admin can allow a second match.`);
+      }
+    }
     if (ids.length < lo || ids.length > hi) {
       throw new Error(lo === hi ? `Pick ${lo} player${lo > 1 ? 's' : ''} for each team` : `Pick ${lo} to ${hi} players for each team`);
     }
@@ -372,7 +391,8 @@ export function summary(m) {
   if (m.game === 'Badminton') {
     const r = rally(m);
     const list = r.gs.filter((g) => g.a || g.b).map((g) => `${g.a}-${g.b}`).join(', ');
-    if (r.games === 1) return { done: r.done, winner: r.winner, scoreA: String(r.gs[0].a), scoreB: String(r.gs[0].b), note: '' };
+    const d = Math.abs(r.gs[0].a - r.gs[0].b);
+    if (r.games === 1) return { done: r.done, winner: r.winner, scoreA: String(r.gs[0].a), scoreB: String(r.gs[0].b), note: r.done && d ? `won by ${d} point${d === 1 ? '' : 's'}` : '' };
     return { done: r.done, winner: r.winner, scoreA: String(r.won.a), scoreB: String(r.won.b), note: list ? `Games ${list}` : '' };
   }
   if (m.game === 'Carrom') {
@@ -515,7 +535,7 @@ export function scoreOp(s, body) {
     }
     case 'setup': {
       if (m.status !== 'live') throw new Error('Start the match first');
-      const setup = cleanSetup(s, m, body.setup || {});
+      const setup = cleanSetup(s, m, body.setup || {}, !!body.admin);
       sheet().setup = setup;
       return 'Players saved';
     }
@@ -549,6 +569,8 @@ export function scoreOp(s, body) {
       Object.assign(m, {
         status: 'done', winner: w, scoreA: sm.scoreA, scoreB: sm.scoreB, note, doneAt: Date.now(), resultId: uid(),
       });
+      if (m.game === 'Badminton') { const r = rally(m); m.pts = r.gs.reduce((t, g) => ({ a: t.a + g.a, b: t.b + g.b }), { a: 0, b: 0 }); }
+      if (m.game === 'Carrom') m.pts = { ...carrom(m).tot };
       if (body.mom !== undefined) setMom(m, body.mom);
       return 'Result saved';
     }
@@ -721,6 +743,17 @@ export function womenCheck(s, game) {
 }
 
 export const scoringActions = {
+  allowRepeat(s, { game, player }) {
+    if (!ONE_MATCH_GAMES.includes(game)) throw new Error('Pick Chess, Carrom or Badminton');
+    if (!(s.players || []).some((p) => p.id === player && p.team)) throw new Error('Pick a player');
+    s.repeatOK = s.repeatOK || {};
+    const list = new Set(s.repeatOK[game] || []);
+    list.add(player);
+    s.repeatOK[game] = [...list];
+  },
+  stopRepeat(s, { game, player }) {
+    if (s.repeatOK?.[game]) s.repeatOK[game] = s.repeatOK[game].filter((id) => id !== player);
+  },
   saveRules(s, data) {
     const r = scoreRules(s);
     const n = (v, lo, hi, d) => int(v, lo, hi, d);

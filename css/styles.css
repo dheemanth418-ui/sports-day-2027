@@ -1339,3 +1339,7 @@ body.projector #install-pill { display: none; }
 }
 .voice-btn.off { opacity: 0.4; filter: grayscale(1); }
 @media (max-width: 680px) { .voice-btn { margin-left: auto; } .voice-btn + .sound-btn { margin-left: 0; } }
+.standings .pd-up { color: var(--good); font-weight: 700; }
+.standings .pd-down { color: var(--bad); }
+.pchip.played small { color: var(--gold-ink); }
+.pchip.played.off { opacity: 0.45; }

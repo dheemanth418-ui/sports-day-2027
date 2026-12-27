@@ -1,21 +1,22 @@
-import { createStore } from './store.js?v=20261227p';
-import { sfx } from './sfx.js?v=20261227p';
-import { readPicture } from './picture.js?v=20261227p';
+import { createStore } from './store.js?v=20261227q';
+import { sfx } from './sfx.js?v=20261227q';
+import { readPicture } from './picture.js?v=20261227q';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261227p';
+} from './auction.js?v=20261227q';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261227p';
+} from './fixtures.js?v=20261227q';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261227p';
+} from './points.js?v=20261227q';
 import {
+  ONE_MATCH_GAMES, blockedFor, repeatAllowed,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261227p';
+} from './scoring.js?v=20261227q';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -635,17 +636,18 @@ function standingsTable(game, compact = false) {
   const hasFinal = matchesFor(S, game).some((m) => m.stage === 'final' && (m.aFrom || '').startsWith('R:'));
   const done = leagueComplete(S, game);
   const pts = S.leaguePoints || { win: 2, draw: 1 };
+  const showPd = ['Badminton', 'Carrom'].includes(game);
   return `
     <div class="table-wrap"><table class="tbl standings">
-      <thead><tr><th>#</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>Pts</th></tr></thead>
+      <thead><tr><th>#</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th>${showPd ? '<th title="Points difference">PD</th>' : ''}<th>Pts</th></tr></thead>
       <tbody>${rows.map((r, i) => {
         const t = teamById(r.id);
         return `<tr class="${hasFinal && i < 2 ? 'qualify' : ''}">
           <td>${i + 1}</td><td>${teamBadge(t)}${r.tied && done ? ' <span class="muted" title="Level on points and wins">=</span>' : ''}</td>
-          <td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td><b>${r.pts}</b></td></tr>`;
+          <td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td>${showPd ? `<td class="${r.pd > 0 ? 'pd-up' : r.pd < 0 ? 'pd-down' : ''}">${r.pd > 0 ? '+' : ''}${r.pd}</td>` : ''}<td><b>${r.pts}</b></td></tr>`;
       }).join('')}</tbody>
     </table></div>
-    ${compact ? '' : `<p class="muted small">Win ${pts.win} pts · Draw/tie ${pts.draw} · Loss 0. Teams level on points are split by wins, then by their head-to-head result.${hasFinal ? ' The top two (highlighted) play the Final.' : ''}</p>`}
+    ${compact ? '' : `<p class="muted small">Win ${pts.win} pts · Draw/tie ${pts.draw} · Loss 0. Teams level on points are split by wins, then by their head-to-head result${showPd ? ', then by points difference (PD: points scored minus points conceded)' : ''}.${hasFinal ? ' The top two (highlighted) play the Final.' : ''}</p>`}
     ${done && rows.some((r) => r.tied) && !compact ? `<p class="notice small"><b>=</b> These teams finished level. ${hasFinal ? 'The Sports Committee decides who goes through; the admin can set the Final teams by editing the Final.' : 'If the top two are level, a play-off decides the champion: the admin adds it as a Final.'}</p>` : ''}`;
 }
 
@@ -2113,7 +2115,12 @@ function pickList(m, side, type, max) {
   const chosen = new Set(m.sheet?.setup?.[side] || []);
   const squad = squadOf(S, m[side]).slice().sort((x, y) => x.name.localeCompare(y.name));
   return `<fieldset class="pick" style="${teamVars(t)}"><legend><span class="swatch"></span> Team ${esc(t?.name)} <span class="muted small">${max === 1 ? 'pick 1' : `pick ${max}`}</span></legend>
-    <div class="pick-grid">${squad.map((p) => `<label class="pchip"><input type="${type}" name="${side}" value="${p.id}" ${chosen.has(p.id) ? 'checked' : ''}><span>${esc(p.name)}${p.gender === 'F' ? ' ♀' : ''}</span></label>`).join('')}</div></fieldset>`;
+    <div class="pick-grid">${squad.map((p) => {
+      const was = chosen.has(p.id) ? null : blockedFor(S, m, p.id);
+      const locked = was && !store.isAdmin();
+      return `<label class="pchip ${was ? 'played' : ''} ${locked ? 'off' : ''}" title="${was ? `Played in ${esc(was.label)}${locked ? ': ask the admin to allow a second match' : ': you are the admin, you can still pick'}` : ''}"><input type="${type}" name="${side}" value="${p.id}" ${chosen.has(p.id) ? 'checked' : ''} ${locked ? 'disabled' : ''}><span>${esc(p.name)}${p.gender === 'F' ? ' ♀' : ''}${was ? `<small>played · ${esc(was.label)}${locked ? '' : ' (admin OK)'}</small>` : repeatAllowed(S, m.game, p.id) && ONE_MATCH_GAMES.includes(m.game) ? '<small>allowed again</small>' : ''}</span></label>`;
+    }).join('')}</div>
+    ${ONE_MATCH_GAMES.includes(m.game) ? '<p class="muted small" style="margin:6px 0 0">Each player plays one match in this game. Greyed-out players have played already; the admin can allow a second match.</p>' : ''}</fieldset>`;
 }
 
 function setupForm(m) {
@@ -2393,6 +2400,17 @@ function adminScoring() {
         <label class="field">Runs for a wide / no-ball<span class="row">${num('cr_wideRuns', R.Cricket.wideRuns, 0, 5)}${num('cr_nbRuns', R.Cricket.nbRuns, 0, 5)}</span></label>
       </div>
       <div class="row" style="margin-top:12px"><button class="btn gold">Save rules</button></div>
+    </form>
+
+    <form class="panel card" data-form="sc-repeat">
+      <h2>🔁 Allow a second match</h2>
+      <p class="muted small" style="margin-top:0">In Chess, Carrom and Badminton each player plays one match. Allow a player here and any scorer can pick them again for that game. (On your own admin screen you can always pick them.)</p>
+      <div class="grid-4">
+        <label class="field">Game<select class="input" name="game">${ONE_MATCH_GAMES.map((g) => `<option value="${g}">${GAME_ICON[g]} ${g}</option>`).join('')}</select></label>
+        <label class="field">Player<select class="input" name="player" required><option value="">Choose…</option>${S.players.filter((p) => p.team).sort((a, b) => a.name.localeCompare(b.name)).map((p) => `<option value="${p.id}">${esc(p.name)} · ${esc(teamById(p.team)?.name)}</option>`).join('')}</select></label>
+      </div>
+      <div class="row" style="margin-top:12px"><button class="btn gold">Allow a second match</button></div>
+      ${ONE_MATCH_GAMES.some((g) => (S.repeatOK?.[g] || []).length) ? `<ul class="adj-list" style="margin-top:14px">${ONE_MATCH_GAMES.flatMap((g) => (S.repeatOK?.[g] || []).map((id) => `<li><b>${GAME_ICON[g]} ${g}</b><span class="grow">${esc(pname(id))} · Team ${esc(teamById(playerById(id)?.team)?.name)}</span><button type="button" class="btn sm ghost" data-act="sc-stop-repeat" data-game="${g}" data-id="${id}">Remove</button></li>`)).join('')}</ul>` : ''}
     </form>
 
     <form class="panel card" data-form="sc-award">
@@ -3018,7 +3036,8 @@ async function photoCircle(ctx, id, cx, cy, rad, ring) {
   const img = src ? await loadImg(src) : null;
   if (img) {
     const k = Math.max((rad * 2) / img.width, (rad * 2) / img.height);
-    ctx.drawImage(img, cx - (img.width * k) / 2, cy - (img.height * k) / 2, img.width * k, img.height * k);
+    const h = img.height * k, w = img.width * k;
+    ctx.drawImage(img, cx - w / 2, h > w ? cy - rad - (h - rad * 2) * 0.22 : cy - h / 2, w, h);
   } else {
     ctx.fillStyle = '#025B6A'; ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
     ctx.fillStyle = '#fff'; ctx.font = `900 ${rad * 0.8}px Urbanist`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -3050,35 +3069,149 @@ async function playerCard(id, title, stat, sub) {
 }
 
 async function resultCard(m) {
+  // A clean match card: the two teams side by side in their colours, the players' photos,
+  // the score, a winners ribbon and the result. Every block has its own space: nothing overlaps.
   const c = document.createElement('canvas'); c.width = CARD_W; c.height = CARD_H;
   const ctx = c.getContext('2d');
-  cardBase(ctx, `${m.game.toUpperCase()} · ${matchTitle(m).toUpperCase()}`);
-  ribbon(ctx, m.winner === 'draw' ? 'MATCH DRAWN' : 'RESULT', 270);
-  const side = (s, x) => {
-    const t = teamById(m[s]);
-    const won = m.winner === s;
-    ctx.fillStyle = t?.color || '#025B6A';
-    ctx.beginPath(); ctx.roundRect(x, 360, 440, 420, 30); ctx.fill();
-    if (won) { ctx.strokeStyle = '#E0B55A'; ctx.lineWidth = 10; ctx.stroke(); }
-    ctx.fillStyle = onColor(t?.color || '#025B6A'); ctx.textAlign = 'center';
-    ctx.font = '700 36px Urbanist'; ctx.fillText('TEAM', x + 220, 430);
-    fitText(ctx, (t?.name || '').toUpperCase(), 400, 80); ctx.fillText((t?.name || '').toUpperCase(), x + 220, 510);
-    fitText(ctx, String(s === 'a' ? m.scoreA : m.scoreB), 400, 92); ctx.fillText(String(s === 'a' ? m.scoreA : m.scoreB), x + 220, 650);
-    if (won) { ctx.font = '900 40px Urbanist'; ctx.fillText('🏆 WINNERS', x + 220, 735); }
-    const pl = m.game !== 'Cricket' ? (m.sheet?.setup?.[s] || []).map(first).join(' & ') : '';
-    if (pl) { ctx.font = '600 30px Urbanist'; ctx.fillText(pl, x + 220, 700); }
+  const W = CARD_W, H = CARD_H, mid = W / 2;
+  const T = { a: teamById(m.a), b: teamById(m.b) };
+  const col = (s) => T[s]?.color || (s === 'a' ? '#025B6A' : '#C29537');
+  const draw = m.winner === 'draw';
+  const won = (s) => m.winner === s;
+
+  // background: the two team colours meeting on a slanted gold seam
+  ctx.fillStyle = '#071d20'; ctx.fillRect(0, 0, W, H);
+  const half = (s) => {
+    const g = ctx.createLinearGradient(s === 'a' ? 0 : W, 0, mid, H);
+    g.addColorStop(0, col(s)); g.addColorStop(1, shade(col(s), -0.55));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    if (s === 'a') { ctx.moveTo(0, 0); ctx.lineTo(mid + 70, 0); ctx.lineTo(mid - 70, H); ctx.lineTo(0, H); } else { ctx.moveTo(mid + 70, 0); ctx.lineTo(W, 0); ctx.lineTo(W, H); ctx.lineTo(mid - 70, H); }
+    ctx.closePath(); ctx.fill();
   };
-  side('a', 80); side('b', 560);
-  ctx.fillStyle = '#E0B55A'; ctx.font = '900 44px Urbanist'; ctx.textAlign = 'center'; ctx.fillText('VS', CARD_W / 2, 590);
-  const w = m.winner === 'draw' ? 'Honours even!' : `Team ${teamById(m[m.winner])?.name} ${/^won /.test(m.note || '') ? m.note : 'won'}`;
-  ctx.fillStyle = '#fff'; fitText(ctx, w, CARD_W - 160, 52, 800); ctx.fillText(w, CARD_W / 2, 870);
-  if (m.note && !/^won /.test(m.note)) { ctx.font = '600 32px Urbanist'; ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillText(m.note, CARD_W / 2, 920); }
-  if (m.mom) {
-    await photoCircle(ctx, m.mom, 250, 1080, 95, teamById(playerById(m.mom)?.team)?.color || '#C29537');
-    ctx.textAlign = 'left'; ctx.fillStyle = '#E0B55A'; ctx.font = '800 32px Urbanist'; ctx.fillText('⭐ PLAYER OF THE MATCH', 380, 1060);
-    ctx.fillStyle = '#fff'; fitText(ctx, pname(m.mom), 600, 56, 900); ctx.fillText(pname(m.mom), 380, 1120);
+  half('a'); half('b');
+  ctx.strokeStyle = '#E0B55A'; ctx.lineWidth = 10;
+  ctx.beginPath(); ctx.moveTo(mid + 70, 0); ctx.lineTo(mid - 70, H); ctx.stroke();
+  // darken top and bottom so the text reads
+  const shadeTop = ctx.createLinearGradient(0, 0, 0, 240); shadeTop.addColorStop(0, 'rgba(4,20,22,0.85)'); shadeTop.addColorStop(1, 'rgba(4,20,22,0)');
+  ctx.fillStyle = shadeTop; ctx.fillRect(0, 0, W, 240);
+  const shadeBot = ctx.createLinearGradient(0, H - 470, 0, H); shadeBot.addColorStop(0, 'rgba(4,20,22,0)'); shadeBot.addColorStop(0.35, 'rgba(4,20,22,0.88)'); shadeBot.addColorStop(1, 'rgba(4,20,22,0.96)');
+  ctx.fillStyle = shadeBot; ctx.fillRect(0, H - 470, W, 470);
+  // the losing side a little dimmer
+  if (!draw && m.winner) {
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.beginPath();
+    if (m.winner === 'b') { ctx.moveTo(0, 0); ctx.lineTo(mid + 70, 0); ctx.lineTo(mid - 70, H); ctx.lineTo(0, H); } else { ctx.moveTo(mid + 70, 0); ctx.lineTo(W, 0); ctx.lineTo(W, H); ctx.lineTo(mid - 70, H); }
+    ctx.closePath(); ctx.fill();
   }
+
+  // header (y 40-190)
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#E0B55A'; ctx.font = '900 40px Urbanist'; ctx.fillText('MCA SPORTS DAY 2027', mid, 92);
+  ctx.fillStyle = '#ffffff'; ctx.font = '700 30px Urbanist';
+  ctx.fillText(`${m.game.toUpperCase()}  ·  ${matchTitle(m).toUpperCase()}`, mid, 140);
+
+  // the players to show for each side
+  const imp = m.game === 'Cricket' ? cricketImpact(m) : null;
+  const people = (s) => {
+    const ids = m.sheet?.setup?.[s] || [];
+    if (m.game === 'Cricket') return ids.slice().sort((x, y) => (imp.get(y) || 0) - (imp.get(x) || 0)).slice(0, 1);
+    return ids.slice(0, 2);
+  };
+  const statFor = (id) => (m.game === 'Cricket' ? cricketLine(m, id) : '');
+
+  // each side: winners ribbon (y 205), team pill (y 250), photos (centre y 470), names (y 650), score (y 790)
+  const cx = { a: 265, b: W - 265 };
+  for (const s of ['a', 'b']) {
+    const x = cx[s];
+    if (won(s)) {
+      ctx.fillStyle = '#E0B55A';
+      roundRect(ctx, x - 150, 186, 300, 54, 27); ctx.fill();
+      ctx.fillStyle = '#112424'; ctx.font = '900 30px Urbanist'; ctx.fillText('🏆  WINNERS', x, 224);
+    }
+    // team name pill
+    const name = `TEAM ${(T[s]?.name || '').toUpperCase()}`;
+    ctx.font = '900 38px Urbanist';
+    const pw = Math.min(440, ctx.measureText(name).width + 60);
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    roundRect(ctx, x - pw / 2, 256, pw, 60, 30); ctx.fill();
+    ctx.fillStyle = shade(col(s), -0.35); fitText(ctx, name, pw - 40, 38); ctx.fillText(name, x, 298);
+    // photos
+    const ids = people(s);
+    const ring = won(s) ? '#E0B55A' : '#ffffff';
+    if (ids.length === 2) {
+      await photoCircle(ctx, ids[0], x - 72, 470, 100, ring);
+      await photoCircle(ctx, ids[1], x + 72, 470, 100, ring);
+    } else if (ids.length === 1) await photoCircle(ctx, ids[0], x, 470, 135, ring);
+    else {
+      ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.beginPath(); ctx.arc(x, 470, 120, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = '900 110px Urbanist'; ctx.fillText(T[s]?.name?.[0] || '?', x, 508);
+    }
+    // names (one line each, never wider than the column)
+    ctx.fillStyle = '#ffffff';
+    const names = ids.map((id) => first(id)).join(' & ');
+    if (names) { fitText(ctx, names, 440, 36, 800); ctx.fillText(names, x, 660); }
+    const stat = ids.length === 1 ? statFor(ids[0]) : '';
+    if (stat) { ctx.fillStyle = '#E0B55A'; fitText(ctx, stat, 440, 30, 800); ctx.fillText(stat, x, 702); }
+    // score
+    const score = String(s === 'a' ? m.scoreA : m.scoreB);
+    ctx.fillStyle = '#ffffff'; fitText(ctx, score, 440, m.game === 'Cricket' ? 76 : 120, 900);
+    ctx.fillText(score, x, 830);
+  }
+
+  // VS medallion on the seam, between the two photo columns
+  ctx.fillStyle = '#071d20'; ctx.beginPath(); ctx.arc(mid, 470, 58, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#E0B55A'; ctx.lineWidth = 6; ctx.stroke();
+  ctx.fillStyle = '#E0B55A'; ctx.font = '900 44px Urbanist'; ctx.fillText('VS', mid, 486);
+
+  // the result (y 900-1010)
+  const winName = draw ? '' : `Team ${T[m.winner]?.name || ''}`;
+  const sa = Number(m.scoreA), sb = Number(m.scoreB);
+  const byPts = m.game === 'Badminton' && !/^won /.test(m.note || '') && Number.isFinite(sa) && Number.isFinite(sb) && sa !== sb && Math.max(sa, sb) > 5 ? `won by ${Math.abs(sa - sb)} point${Math.abs(sa - sb) === 1 ? '' : 's'}` : '';
+  const headline = draw ? 'Honours even! It is a draw' : /^won /.test(m.note || '') ? `${winName} ${m.note}` : byPts ? `${winName} ${byPts}` : `${winName} win!`;
+  ctx.fillStyle = 'rgba(255,255,255,0.08)'; roundRect(ctx, 70, 900, W - 140, 104, 24); ctx.fill();
+  ctx.strokeStyle = 'rgba(224,181,90,0.7)'; ctx.lineWidth = 3; roundRect(ctx, 70, 900, W - 140, 104, 24); ctx.stroke();
+  ctx.fillStyle = '#ffffff'; fitText(ctx, headline, W - 200, 50, 900); ctx.fillText(headline, mid, 968);
+  const detail = m.note && !/^won /.test(m.note) ? m.note : '';
+  if (detail) { ctx.fillStyle = 'rgba(255,255,255,0.8)'; fitText(ctx, detail, W - 200, 30, 600); ctx.fillText(detail, mid, 1050); }
+
+  // no player of the match: when and where, and the points difference (y 1090-1210)
+  if (!m.mom) {
+    const pd = m.pts ? m.pts.a - m.pts.b : Number.isFinite(sa) && Number.isFinite(sb) && ['Badminton', 'Carrom'].includes(m.game) ? sa - sb : null;
+    const chips = [m.date ? `📅 ${fmtDate(m.date)}` : '', m.venue ? `📍 ${m.venue}` : '', pd ? `Points difference ${pd > 0 ? '+' : '−'}${Math.abs(pd)}` : ''].filter(Boolean);
+    let y = 1110;
+    for (const t of chips) {
+      ctx.font = '700 30px Urbanist';
+      const w = Math.min(W - 200, ctx.measureText(t).width + 60);
+      ctx.fillStyle = 'rgba(255,255,255,0.1)'; roundRect(ctx, mid - w / 2, y - 38, w, 54, 27); ctx.fill();
+      ctx.fillStyle = '#ffffff'; fitText(ctx, t, w - 40, 30, 700); ctx.fillText(t, mid, y - 2);
+      y += 66;
+    }
+  }
+  // player of the match (y 1080-1220)
+  if (m.mom) {
+    const y = 1150;
+    await photoCircle(ctx, m.mom, 220, y, 62, '#E0B55A');
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#E0B55A'; ctx.font = '900 28px Urbanist'; ctx.fillText('⭐ PLAYER OF THE MATCH', 320, y - 18);
+    ctx.fillStyle = '#ffffff'; fitText(ctx, pname(m.mom), 640, 46, 900); ctx.fillText(pname(m.mom), 320, y + 32);
+    ctx.textAlign = 'center';
+  }
+
+  // footer
+  ctx.fillStyle = '#E0B55A'; ctx.font = '800 28px Urbanist'; ctx.fillText('#MCASportsDay2027', mid, H - 40);
   return c;
+}
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+// a colour made darker (k < 0) or lighter (k > 0)
+function shade(hex, k) {
+  const n = parseInt(String(hex).replace('#', ''), 16);
+  const f = (v) => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k);
+  return `rgb(${f((n >> 16) & 255)},${f((n >> 8) & 255)},${f(n & 255)})`;
 }
 
 async function shareCanvas(c, name, text) {
@@ -3399,6 +3532,7 @@ const handlers = {
     });
     toast('New PINs filled in: press Save PINs');
   },
+  'sc-stop-repeat': (el) => run((s) => scoringActions.stopRepeat(s, { game: el.dataset.game, player: el.dataset.id }), 'Removed'),
   'sc-del-award': (el) => run((s) => scoringActions.deleteAward(s, el.dataset.id), 'Award removed'),
   'fx-reset-sheet': (el) => confirmModal('Reset the live scoring?', 'Every point, board or ball scored for this match is deleted, and the players have to be picked again.', 'Reset scoring',
     () => run((s) => scoringActions.clearSheet(s, el.dataset.id), 'Scoring reset')),
@@ -3538,6 +3672,9 @@ view.addEventListener('submit', async (e) => {
       render();
     } else if (form.dataset.form === 'sc-rules') {
       await run((s) => scoringActions.saveRules(s, Object.fromEntries(fd)), 'Match rules saved');
+    } else if (form.dataset.form === 'sc-repeat') {
+      const data = Object.fromEntries(fd);
+      if (await run((s) => scoringActions.allowRepeat(s, data), `${pname(data.player)} can play a second ${data.game} match`)) form.reset();
     } else if (form.dataset.form === 'sc-award') {
       const data = Object.fromEntries(fd);
       if (await run((s) => scoringActions.addAward(s, data), 'Award added')) form.reset();

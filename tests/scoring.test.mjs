@@ -1,7 +1,7 @@
 import { defaultState } from '../js/auction.js?v=20261227a';
 import { fixtureActions as F, matchesFor, standings, gameOutcome, sideTeam } from '../js/fixtures.js?v=20261227a';
 import {
-  scoreOp, cricket, rally, carrom, summary, playerStats, womenCheck, howOut, liveLine, oversText, cricketImpact,
+  scoreOp, cricket, rally, carrom, summary, playerStats, womenCheck, howOut, liveLine, oversText, cricketImpact, scoringActions,
 } from '../js/scoring.js';
 import assert from 'node:assert/strict';
 
@@ -15,7 +15,7 @@ function setupState() {
   });
   return s;
 }
-const op = (s, body) => scoreOp(s, body);
+const op = (s, body) => scoreOp(s, { admin: true, ...body });
 const ev = (s, m, e) => op(s, { matchId: m.id, op: 'ev', n: m.sheet?.ev?.length || 0, ev: e });
 
 // ── Formats ─────────────────────────────────────────
@@ -323,6 +323,30 @@ const ev = (s, m, e) => op(s, { matchId: m.id, op: 'ev', n: m.sheet?.ev?.length 
   // undo works through the ball list
   const m3 = matchesFor(s, 'Cricket')[2];
   assert.equal(m3.stage, 'third');
+}
+
+// ── One match per player (Chess, Carrom, Badminton) ─
+{
+  const s = setupState();
+  F.generate(s, 'Badminton', 'double_playoff', { time: '11:30', date: '2027-01-08', gap: 15 });
+  const [m1, m2] = matchesFor(s, 'Badminton').filter((m) => m.stage === 'league');
+  const scorer = (body) => scoreOp(s, body); // not the admin
+  scorer({ matchId: m1.id, op: 'start' });
+  scorer({ matchId: m1.id, op: 'setup', setup: { a: [`${m1.a}0`, `${m1.a}5`], b: [`${m1.b}0`, `${m1.b}5`] } });
+  for (let i = 0; i < 21; i++) scorer({ matchId: m1.id, op: 'ev', n: m1.sheet.ev.length, ev: { t: 'pt', w: 'a' } });
+  scorer({ matchId: m1.id, op: 'finish' });
+  assert.equal(m1.note, 'won by 21 points');
+  assert.deepEqual(m1.pts, { a: 21, b: 0 });
+  const other = m2.a === m1.a ? 'a' : m2.b === m1.a ? 'b' : null;
+  scorer({ matchId: m2.id, op: 'start' });
+  if (other) {
+    const fresh = other === 'a' ? 'b' : 'a';
+    const setup = { [other]: [`${m1.a}0`, `${m1.a}6`], [fresh]: [`${m2[fresh]}7`, `${m2[fresh]}8`] };
+    assert.throws(() => scorer({ matchId: m2.id, op: 'setup', setup }), /already played in .*Only the admin/);
+    scoringActions.allowRepeat(s, { game: 'Badminton', player: `${m1.a}0` });
+    scorer({ matchId: m2.id, op: 'setup', setup }); // allowed now
+  }
+  assert.equal(standings(s, 'Badminton').find((r) => r.id === m1.a).pd, 21);
 }
 
 console.log('ALL TESTS PASSED');

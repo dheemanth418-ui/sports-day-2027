@@ -3,9 +3,9 @@
 // LocalStore  → this browser only (tabs on the same computer stay in sync)
 // FirebaseStore → Firestore real-time document, shared with every viewer
 
-import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261227p';
-import { defaultState } from './auction.js?v=20261227p';
-import { scoreOp } from './scoring.js?v=20261227p';
+import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261227q';
+import { defaultState } from './auction.js?v=20261227q';
+import { scoreOp } from './scoring.js?v=20261227q';
 
 const KEY = 'sd2027_state';
 const PW_KEY = 'sd2027_admin_hash';
@@ -85,7 +85,7 @@ class LocalStore extends Emitter {
     this.emitAuth();
   }
   async logout() { safe(() => sessionStorage.removeItem(SESSION_KEY)); this.emitAuth(); }
-  score(body) { return this.update((s) => scoreOp(s, body)); }
+  score(body) { return this.update((s) => scoreOp(s, { ...body, admin: this.isAdmin() })); }
   async scorerLogin() { throw new Error('Scorer PINs need the Vercel server'); }
   async scorers() { throw new Error('Scorer PINs need the Vercel server'); }
   async savePhotos(set) {
@@ -282,7 +282,7 @@ class ServerStore extends Emitter {
       body = { ...body, n: m?.sheet?.ev?.length || 0 };
     }
     const draft = structuredClone(this.state);
-    const msg = scoreOp(draft, body); // a rule says no: nothing is sent
+    const msg = scoreOp(draft, { ...body, admin: this.isAdmin() }); // a rule says no: nothing is sent
     if (['ev', 'undo'].includes(body.op)) { this.state = draft; this.emit(); } // taps show at once; results wait for the server
     this.scoring++;
     const send = async () => {

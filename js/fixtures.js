@@ -6,7 +6,7 @@
 // filled in once it is known:  W:<matchId> winner of a match,
 // L:<matchId> loser of a match,  R:<n> team ranked n in the league table.
 
-import { GAMES, uid } from './auction.js?v=20261227p';
+import { GAMES, uid } from './auction.js?v=20261227q';
 
 export const FORMATS = {
   chit_playoff: { label: 'Chit draw + 3rd place & Final', help: 'Each team plays a set number of games (5 by default) against opponents drawn by chit. Then 3rd place (3rd vs 4th in the table) and the Final (1st vs 2nd).' },
@@ -82,7 +82,8 @@ export function standings(s, game) {
     A.p++; B.p++;
     const num = (v) => (String(v).trim() === '½' ? 0.5 : parseFloat(v));
     const da = num(m.scoreA), db = num(m.scoreB);
-    if (Number.isFinite(da) && Number.isFinite(db) && !/\//.test(m.scoreA + m.scoreB)) { A.pd += da - db; B.pd += db - da; }
+    if (m.pts) { A.pd += m.pts.a - m.pts.b; B.pd += m.pts.b - m.pts.a; } // points scored (badminton, carrom)
+    else if (Number.isFinite(da) && Number.isFinite(db) && !/\//.test(m.scoreA + m.scoreB)) { A.pd += da - db; B.pd += db - da; }
     if (m.winner === 'draw') { A.d++; B.d++; A.pts += pts.draw; B.pts += pts.draw; return; }
     const [W, L] = m.winner === 'a' ? [A, B] : [B, A];
     W.w++; L.l++; W.pts += pts.win;
