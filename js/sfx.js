@@ -46,6 +46,7 @@ function audio() {
     setup(new AC(), prefs.volume);
   }
   if (ctx.state === 'suspended') ctx.resume();
+  loadClips();
   return ctx;
 }
 
@@ -322,7 +323,98 @@ function marimba(f, at, peak = 0.3) {
 }
 
 // ── The sounds ─────────────────────────────────────
+// ── Real recordings (Mixkit, free licence: see sounds/LICENSE.txt) ──
+// Loaded once sound is switched on; until a clip is ready the code-made sound plays instead.
+const CLIP_FILES = ['bat-hit', 'crowd-huge', 'crowd-stadium-joy', 'crowd-whistle', 'crowd-stadium', 'crowd-short', 'crowd-drums-chants', 'crowd-chant', 'crowd-rhythmic', 'crowd-yell',
+  'siren-police', 'siren-ambulance', 'horns-fanfare', 'drum-roll', 'drum-impact', 'whistle-short',
+  'fun-boing', 'fun-trombone', 'fun-dazzle', 'fun-falling-whistle', 'fun-fail-low', 'fun-buzzer', 'fun-squeaky', 'fun-clown-horn'];
+const buffers = {};
+let clipsLoading = null;
+function loadClips() {
+  if (clipsLoading || !ctx || typeof fetch !== 'function' || (typeof OfflineAudioContext !== 'undefined' && ctx instanceof OfflineAudioContext)) return clipsLoading;
+  const c = ctx;
+  clipsLoading = Promise.all(CLIP_FILES.map(async (n) => {
+    try { buffers[n] = await c.decodeAudioData(await (await fetch(`sounds/${n}.mp3`)).arrayBuffer()); } catch { /* keep the code-made sound */ }
+  }));
+  return clipsLoading;
+}
+// Play a clip: from an offset, for a length, with a fade-out at the end.
+function clip(name, at, { gain = 0.8, from = 0, len = 0, fade = 0.7, rate = 1 } = {}) {
+  const buf = buffers[name];
+  if (!buf || !ctx) return false;
+  const dur = Math.max(0.1, Math.min(len || buf.duration - from, buf.duration - from));
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.playbackRate.value = rate;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(gain, at);
+  g.gain.setValueAtTime(gain, at + Math.max(0.01, dur - fade));
+  g.gain.linearRampToValueAtTime(0.0001, at + dur);
+  src.connect(g).connect(dry);
+  src.start(at, from, dur + 0.05);
+  return true;
+}
+// One of several clips, never the same twice in a row; false if none is loaded yet.
+function clipOf(name, list, at, opts) {
+  const ready = list.filter((n) => buffers[n]);
+  if (!ready.length) return false;
+  return clip(ready[variant(name, ready.length)], at, opts);
+}
+
 const sounds = {
+  // ── Real recordings first, code-made sound if a clip is not loaded yet ──
+  bat(at) { if (!clip('bat-hit', at, { gain: 0.9, len: 0.6, fade: 0.2 })) sounds._bat(at); },
+  four(at) {
+    const crowds = ['crowd-whistle', 'crowd-stadium', 'crowd-short', 'crowd-stadium-joy'];
+    if (!crowds.some((n) => buffers[n])) return sounds._four(at);
+    sounds.bat(at);
+    clipOf('fourCrowd', crowds, at + 0.12, { gain: 0.75, len: 3.4, fade: 1 });
+    if (variant('fourExtra', 3) === 0) dhol(at + 0.3, variant('dhol', 3));
+  },
+  six(at) {
+    if (!buffers['horns-fanfare'] || !buffers['crowd-huge']) return sounds._six(at);
+    sounds.bat(at);
+    boom(at + 0.1, 0.8);
+    [
+      () => { clip('horns-fanfare', at + 0.25, { gain: 0.8, fade: 0.6 }); clip('crowd-huge', at + 0.2, { gain: 0.85, len: 5, fade: 1.6 }); },
+      () => { clip('crowd-drums-chants', at + 0.2, { gain: 0.9, len: 5.5, fade: 1.6 }); clip('horns-fanfare', at + 0.3, { gain: 0.7, fade: 0.6 }); },
+      () => { anthem(at + 0.4, variant('anthem', ANTHEMS.length)); clip('crowd-stadium-joy', at + 0.2, { gain: 0.8, len: 5, fade: 1.6 }); },
+      () => { clip('crowd-chant', at + 0.2, { gain: 0.85, len: 5, fade: 1.6 }); clip('horns-fanfare', at + 0.3, { gain: 0.7, fade: 0.6 }); dhol(at + 0.5, variant('dhol', 3), 0.1); },
+    ][variant('six', 4)]();
+    if (variant('sixFire', 2)) { firework(at + 1.6, -0.4); firework(at + 2, 0.4); }
+  },
+  wicket(at) {
+    if (!buffers['drum-impact'] && !buffers['crowd-yell']) return sounds._wicket(at);
+    [0, 0.035, 0.08].forEach((d, i) => hiss(at + d, { freq: 1800 + i * 400, q: 3, peak: 0.3, decay: 0.06, wet: 0.25, pan: i % 2 ? 0.3 : -0.3 })); // stumps rattle
+    clip('drum-impact', at, { gain: 0.9, len: 2.5, fade: 1 });
+    clipOf('wicketCrowd', ['crowd-yell', 'crowd-short', 'crowd-huge'], at + 0.25, { gain: 0.8, len: 3.5, fade: 1.2 });
+  },
+  dot(at) {
+    const n = variant('dotKind', 3); // two in three a real funny clip, else a code-made one
+    if (n === 2 || !clipOf('dotClip', ['fun-boing', 'fun-trombone', 'fun-dazzle', 'fun-falling-whistle', 'fun-fail-low', 'fun-squeaky'], at, { gain: 0.7, len: 2, fade: 0.3 })) sounds._dot(at);
+  },
+  wide(at) {
+    if (!clipOf('wideClip', ['fun-buzzer', 'fun-clown-horn', 'whistle-short', 'fun-falling-whistle'], at, { gain: 0.75, len: 1.8, fade: 0.3 })) sounds._wide(at);
+  },
+  noball(at) {
+    if (!clipOf('nbClip', ['siren-police', 'siren-ambulance'], at, { gain: 0.8, len: 3, fade: 0.8 })) return sounds._noball(at);
+    clip('crowd-short', at + 0.6, { gain: 0.5, len: 2, fade: 0.8 });
+  },
+  freehit(at) {
+    sounds._freehit(at);
+    clip('horns-fanfare', at + 0.8, { gain: 0.6, fade: 0.5 });
+  },
+  walkin(at) { if (!clip('crowd-rhythmic', at, { gain: 0.45, len: 2.5, fade: 1 })) sounds._walkin(at); },
+  streak(at) { if (!clip('horns-fanfare', at, { gain: 0.6, len: 2, fade: 0.6 })) sounds._streak(at); },
+  tension(at) {
+    sounds._tension(at);
+    clip('drum-roll', at + 2, { gain: 0.6, fade: 0.6 });
+  },
+  milestone(at) {
+    if (!buffers['crowd-rhythmic']) return sounds._milestone(at);
+    clip('horns-fanfare', at, { gain: 0.8, fade: 0.6 });
+    clip('crowd-rhythmic', at + 0.3, { gain: 0.8, len: 5, fade: 1.5 });
+  },
   // A player is taken up for auction: drum roll, boom and a bright brass chord.
   spotlight(at) {
     drumRoll(at, 0.9);
@@ -395,6 +487,7 @@ const sounds = {
 
   // A result is in: a boom, the air horn and a cheer.
   result(at) {
+    clip('crowd-huge', at + 0.2, { gain: 0.7, len: 4, fade: 1.4 });
     boom(at, 0.8);
     airHorn(at + 0.05, 0.8, 523.25);
     crowd(at + 0.2, 3, 0.9);
@@ -402,6 +495,7 @@ const sounds = {
 
   // A game's champions: cymbal, the "Charge!" call and a big roar.
   champion(at) {
+    clip('crowd-rhythmic', at + 1, { gain: 0.8, len: 6, fade: 2 });
     cymbal(at, 2, 0.28);
     boom(at, 1);
     charge(at + 0.1);
@@ -454,14 +548,14 @@ const sounds = {
 
   // ── Cricket ──
   // The crack of bat on ball.
-  bat(at) {
+  _bat(at) {
     hiss(at, { type: 'highpass', freq: 2500, peak: 0.35, decay: 0.03, wet: 0.15 });
     tone('triangle', 820, at, { peak: 0.3, decay: 0.07, toFreq: 600, wet: 0.2 });
     tone('sine', 240, at, { peak: 0.25, decay: 0.12, wet: 0.1 });
   },
   // FOUR: crack, then one of four celebrations.
-  four(at) {
-    sounds.bat(at);
+  _four(at) {
+    sounds._bat(at);
     [
       () => { roar(at + 0.15, 2.8, 1); airHorn(at + 0.35, 0.5, 523.25); },
       () => { dhol(at + 0.2, variant('dhol', 3)); roar(at + 0.2, 2.4, 0.8); },
@@ -470,7 +564,7 @@ const sounds = {
     ][variant('four', 4)]();
   },
   // SIX: crack, boom, then one of four big celebrations.
-  six(at) {
+  _six(at) {
     sounds.bat(at);
     boom(at + 0.1, 0.9);
     hiss(at + 0.05, { freq: 400, sweepTo: 6000, q: 1.5, peak: 0.16, attack: 0.35, decay: 0.05, wet: 0.4 }); // riser into the riff
@@ -485,7 +579,7 @@ const sounds = {
     ][variant('six', 4)]();
   },
   // WICKET: the stumps rattle, then one of three reactions.
-  wicket(at) {
+  _wicket(at) {
     [0, 0.035, 0.08, 0.13].forEach((d, i) => {
       hiss(at + d, { freq: 1800 + i * 400, q: 3, peak: 0.3, decay: 0.06, wet: 0.25, pan: i % 2 ? 0.3 : -0.3 });
       tone('square', 600 + i * 90, at + d, { peak: 0.07, decay: 0.05, wet: 0.2 });
@@ -501,7 +595,7 @@ const sounds = {
   extra(at) { whistle(at, 0.25); },
   // ── GullyCrix-style fun (our own sounds) ──
   // Dot ball: a different funny sound each time.
-  dot(at) {
+  _dot(at) {
     [
       () => { // cartoon boing
         tone('sine', 180, at, { peak: 0.6, attack: 0.005, decay: 0.55, toFreq: 520, wet: 0.15, vibrato: [14, 90] });
@@ -530,7 +624,7 @@ const sounds = {
     ][variant('dot', 7)]();
   },
   // No ball: a siren every time (three kinds).
-  noball(at) { // a loud stadium siren every time (three kinds), then the crowd reacts
+  _noball(at) { // a loud stadium siren every time (three kinds), then the crowd reacts
     const wail = (t0, n, lo, hi, speed) => { for (let i = 0; i < n; i++) [0, 7, -7].forEach((d) => { tone('sawtooth', lo, at + t0 + i * speed, { peak: 0.15, attack: 0.02, decay: speed / 2, toFreq: hi, detune: d, wet: 0.3, filter: { type: 'lowpass', freq: 3200 } }); tone('sawtooth', hi, at + t0 + i * speed + speed / 2, { peak: 0.15, attack: 0.01, decay: speed / 2, toFreq: lo, detune: d, wet: 0.3, filter: { type: 'lowpass', freq: 3200 } }); }); };
     [
       () => wail(0, 3, 600, 1300, 0.6), // police wail
@@ -540,7 +634,7 @@ const sounds = {
     hiss(at + 0.3, { freq: 900, q: 1, peak: 0.15, attack: 0.3, decay: 1.4, wet: 0.5 }); // the crowd's "ohhh"
   },
   // Free hit after a no-ball: a DJ scratch, a rising synth and a double horn.
-  freehit(at) {
+  _freehit(at) {
     [0, 0.12].forEach((t, i) => hiss(at + t, { freq: i ? 1800 : 900, sweepTo: i ? 600 : 2600, q: 4, peak: 0.3, attack: 0.01, decay: 0.1, wet: 0.2 })); // scratch
     tone('sawtooth', 220, at + 0.25, { peak: 0.12, attack: 0.4, decay: 0.15, toFreq: 880, wet: 0.3, filter: { type: 'lowpass', freq: 3000 } });
     airHorn(at + 0.85, 0.18, 523.25);
@@ -548,7 +642,7 @@ const sounds = {
     dhol(at + 0.85, 2, 0.08);
   },
   // Wide: a funny "oops".
-  wide(at) {
+  _wide(at) {
     [
       () => { [0, 0.22].forEach((t) => tone('square', 140, at + t, { peak: 0.12, attack: 0.005, decay: 0.18, wet: 0.1, filter: { type: 'lowpass', freq: 900 } })); }, // wrong-answer buzzer
       () => tone('sine', 300, at, { peak: 0.28, attack: 0.02, decay: 0.55, toFreq: 1800, wet: 0.2, vibrato: [7, 25] }), // slide whistle up
@@ -557,16 +651,16 @@ const sounds = {
   },
 
   // A new batter walks in: claps and a light cheer.
-  walkin(at) { claps(at, 'xxxxxxxx'); crowd(at, 1.6, 0.5); },
+  _walkin(at) { claps(at, 'xxxxxxxx'); crowd(at, 1.6, 0.5); },
   // Streaks (two in two, three dots, a maiden): a quick sting.
-  streak(at) { variant('streak', 2) ? dhol(at, 2, 0.08) : fanfare(at, 1.26); },
+  _streak(at) { variant('streak', 2) ? dhol(at, 2, 0.08) : fanfare(at, 1.26); },
   // Last over of a close chase: a heartbeat under a snare roll.
-  tension(at) {
+  _tension(at) {
     for (let i = 0; i < 5; i++) { boom(at + i * 0.75, 0.45); boom(at + i * 0.75 + 0.22, 0.3); }
     drumRoll(at + 2.2, 1.6, 0.03, 0.22);
   },
   // Fifty, hat-trick, three wickets: the "Charge!" call or the fanfare, and a roar.
-  milestone(at) {
+  _milestone(at) {
     if (variant('milestone', 2)) charge(at); else fanfare(at, 1.12);
     crowd(at + 0.9, 4, 1.2);
   },
@@ -699,7 +793,7 @@ function kannadaVoice() {
   return list.sort((a, b) => (/gagan/i.test(b.name) - /gagan/i.test(a.name)) || (natural(b) - natural(a)))[0] || null;
 }
 
-function speak(text, { delay = 0, interrupt = false, lang = 'en' } = {}) {
+function speak(text, { delay = 0, interrupt = false, lang = 'en', big = false, match = false } = {}) {
   if (!synth) return;
   if (interrupt) { voiceTimers.forEach(clearTimeout); voiceTimers = []; synth.cancel(); }
   if (!text) return;
@@ -707,8 +801,10 @@ function speak(text, { delay = 0, interrupt = false, lang = 'en' } = {}) {
     const u = new SpeechSynthesisUtterance(text);
     const v = lang === 'kn' ? kannadaVoice() : pickVoice();
     if (v) { u.voice = v; u.lang = v.lang; } else u.lang = lang === 'kn' ? 'kn-IN' : 'en-IN';
-    u.rate = lang === 'kn' ? Math.max(0.9, prefs.rate * 0.95) : prefs.rate;
-    u.pitch = 1;
+    // match commentary: a natural pace, a touch faster and brighter on the big moments
+    const base = match ? prefs.rate * 0.88 : prefs.rate;
+    u.rate = lang === 'kn' ? Math.max(0.9, base * 0.95) : big ? base * 1.08 : base;
+    u.pitch = big ? 1.1 : 1;
     u.volume = Math.min(1, 0.4 + prefs.volume);
     u.onstart = () => duck(true);
     u.onend = u.onerror = () => { if (!synth.speaking) duck(false); };
@@ -746,8 +842,8 @@ export const sfx = {
     const sayKn = (mode === 'kn' || mode === 'both') && hasKn && kn;
     const sayEn = en && (mode === 'en' || mode === 'both' || !sayKn);
     if (interrupt) speak('', { interrupt: true });
-    if (sayEn) speak(en, { delay });
-    if (sayKn) speak(kn, { delay, lang: 'kn' });
+    if (sayEn) speak(en, { delay, big, match: true });
+    if (sayKn) speak(kn, { delay, lang: 'kn', big, match: true });
   },
   get crLang() { return prefs.cr; },
   setCrLang(v) { prefs.cr = ['mix', 'both', 'en', 'kn', 'off'].includes(v) ? v : 'mix'; savePrefs(); if (v === 'off') synth?.cancel(); changed(); },

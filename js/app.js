@@ -1,21 +1,21 @@
-import { createStore } from './store.js?v=20261227n';
-import { sfx } from './sfx.js?v=20261227n';
-import { readPicture } from './picture.js?v=20261227n';
+import { createStore } from './store.js?v=20261227o';
+import { sfx } from './sfx.js?v=20261227o';
+import { readPicture } from './picture.js?v=20261227o';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261227n';
+} from './auction.js?v=20261227o';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261227n';
+} from './fixtures.js?v=20261227o';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261227n';
+} from './points.js?v=20261227o';
 import {
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261227n';
+} from './scoring.js?v=20261227o';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -2550,172 +2550,166 @@ const enTeam = (id) => `Team ${teamById(id)?.name || ''}`;
 
 // {b} batter, {w} bowler, {f} fielder, {t}/{tk} team in English/Kannada, {n}, {need}, {left}, {r}, {wk}, {target}
 const LINES = {
+  // Short, punchy, no commas: a phone voice pauses at every comma.
   four: {
-    en: ['Four! Sakkath shot, {b}!', '{b} finds the gap. Four runs!', 'Boundary! Super maadidri, {b}!', 'Four! The fielder just stood and watched, guru!', 'Racing away for four! Classy from {b}!', 'Cracking shot! That is four, maga!', 'Four! {w}, that one went for a walk!', 'Bombat shot! Four runs!', 'Chindi! {b} threads it through for four!', 'Four! Swalpa adjust maadi, fielders, it is going everywhere!', 'Pierced the field! Four more to {b}!', 'That is a proper cricket shot. Four!'],
-    kn: ['ಫೋರ್! ಸಕ್ಕತ್ ಶಾಟ್ ಗುರು!', 'ಬೌಂಡರಿ ಮಗಾ! ಸಕ್ಕತ್!', 'ನಾಲ್ಕು ರನ್! ಸೂಪರ್ ಮಾಡಿದ್ರಿ!', 'ಫೋರ್! ಫೀಲ್ಡರ್ ನೋಡ್ತಾನೇ ಇದ್ರು!', 'ಬೊಂಬಾಟ್ ಶಾಟ್! ಫೋರ್!', 'ಚಿಂದಿ ಶಾಟ್ ಮಗಾ! ನಾಲ್ಕು ರನ್!'],
+    en: ['Four!', 'Cracking shot! Four!', 'Sakkath shot guru!', 'Races away for four!', 'Bombat shot! Four runs!', 'Chindi shot maga!', 'Through the gap for four!', 'That is four more!', 'Beautiful! Four runs!', 'All along the ground! Four!'],
+    kn: ['ಫೋರ್!', 'ಸಕ್ಕತ್ ಶಾಟ್ ಗುರು!', 'ಬೌಂಡರಿ ಮಗಾ!', 'ಬೊಂಬಾಟ್ ಶಾಟ್!', 'ಚಿಂದಿ ಶಾಟ್!', 'ನಾಲ್ಕು ರನ್!'],
   },
   six: {
-    en: ['Six! Maga, that ball has left Chinnaswamy!', '{b}, what a hit! The ball is still flying!', 'Six! Somebody call the fielder from the parking lot!', 'Huge! {b} sends it into orbit!', 'Six! Sakkath hit, guru!', 'That is massive! {w}, please check where the ball went!', 'Out of the ground! Bengaluru traffic will find that ball!', 'Bombat! That is a monster six from {b}!', 'Six! Thale kettogide, what a shot!', 'Hodi maga! And he has! Six!', 'Into the crowd! Somebody catch it, it is a souvenir!', 'Six! Full josh from {b}!'],
-    kn: ['ಸಿಕ್ಸ್! ಬಾಲ್ ಚಿನ್ನಸ್ವಾಮಿ ಆಚೆ ಹೋಯ್ತು ಮಗಾ!', 'ಭರ್ಜರಿ ಸಿಕ್ಸರ್! ಸಕ್ಕತ್!', 'ಸಿಕ್ಸ್! ಏನ್ ಹೊಡೆತ ಗುರು!', 'ಸಿಕ್ಸರ್! ಬಾಲ್ ಹುಡುಕೋಕೆ ಹೋಗಿ!', 'ಬೊಂಬಾಟ್ ಸಿಕ್ಸ್! ತಲೆ ಕೆಟ್ಟೋಗಿದೆ!', 'ಹೊಡಿ ಮಗಾ! ಸಿಕ್ಸ್!', 'ಫುಲ್ ಜೋಶ್! ಸಿಕ್ಸರ್!'],
+    en: ['Six! That is huge!', 'Gone all the way! Six!', 'Massive hit! Six!', 'Out of the ground!', 'Bombat six maga!', 'Into the crowd! Six!', 'Hodi maga! Six!', 'Sakkath hit guru! Six!', 'Monster six!', 'That ball is in orbit!'],
+    kn: ['ಸಿಕ್ಸ್!', 'ಭರ್ಜರಿ ಸಿಕ್ಸರ್!', 'ಬೊಂಬಾಟ್ ಸಿಕ್ಸ್!', 'ಹೊಡಿ ಮಗಾ! ಸಿಕ್ಸ್!', 'ಸಿಕ್ಸ್! ತಲೆ ಕೆಟ್ಟೋಗಿದೆ!', 'ಏನ್ ಹೊಡೆತ ಗುರು!'],
   },
   dot: {
-    en: ['Dot ball.', 'No run.', 'Well bowled, no run.', 'Defended. Dot ball.', 'Beaten! No run there.', 'Straight to the fielder. No run.', 'Swing and a miss! Nothing doing.', 'Big swing, big miss! The air is very scared now.', 'Played and missed. {w} smiles.', 'Blocked like a wall. No run.', 'Nothing off that one. Tight stuff from {w}.'],
-    kn: ['ಡಾಟ್ ಬಾಲ್.', 'ರನ್ ಇಲ್ಲ.', 'ಸಕ್ಕತ್ ಬಾಲ್, ರನ್ ಇಲ್ಲ.', 'ಬೀಟ್ ಆದ್ರು! ರನ್ ಇಲ್ಲ.', 'ಅಯ್ಯೋ, ಬ್ಯಾಟ್ ಗೆ ತಾಗಲೇ ಇಲ್ಲ!'],
+    en: ['No run.', 'Dot ball.', 'Beaten!', 'Defended.', 'Swing and a miss!', 'Big swing. Big miss!', 'Nothing there.', 'Well bowled.'],
+    kn: ['ಡಾಟ್ ಬಾಲ್.', 'ರನ್ ಇಲ್ಲ.', 'ಬೀಟ್ ಆದ್ರು!', 'ಸಕ್ಕತ್ ಬಾಲ್.'],
   },
   one: {
-    en: ['Pushed for a single.', 'Quick single.', 'Just the one.', 'Tapped and run. One.', 'Worked away for a single.', 'Single taken, strike rotated.', 'Dabbed and they scamper through for one.', 'One run. Keep the scoreboard ticking, maga.'],
-    kn: ['ಒಂದು ರನ್.', 'ಸಿಂಗಲ್ ತಗೊಂಡ್ರು.', 'ಒಂದು ರನ್, ಸ್ಟ್ರೈಕ್ ಬದಲಾಯ್ತು.'],
+    en: ['Single.', 'Just the one.', 'Quick single.', 'One run.', 'Pushed for one.'],
+    kn: ['ಒಂದು ರನ್.', 'ಸಿಂಗಲ್.'],
   },
   two: {
-    en: ['Two runs. Good running!', 'They come back for the second.', 'Into the gap, two runs.', 'Two! Hard running between the wickets.', 'Pushed into the deep, they take two.'],
-    kn: ['ಎರಡು ರನ್.', 'ಓಡಿ ಎರಡು ರನ್!', 'ಸಕ್ಕತ್ ಓಟ, ಎರಡು ರನ್!'],
+    en: ['Two runs.', 'They come back for two.', 'Good running! Two.'],
+    kn: ['ಎರಡು ರನ್.', 'ಓಡಿ ಎರಡು!'],
   },
   three: {
-    en: ['Three runs! Great running!', 'They run three! Somebody give these two an energy drink!', 'Three! The fielder took the scenic route to the ball.'],
-    kn: ['ಮೂರು ರನ್! ಸಕ್ಕತ್ ಓಟ!', 'ಮೂರು ರನ್! ಫುಲ್ ಜೋಶ್!'],
+    en: ['Three runs!', 'They run three! Full josh!', 'Three! Great running!'],
+    kn: ['ಮೂರು ರನ್!', 'ಮೂರು ರನ್! ಫುಲ್ ಜೋಶ್!'],
   },
   byes: {
-    en: ['{n} bye{s}.', 'Byes. {n} run{s}. The keeper is looking at the sky.', 'It beats everyone! {n} bye{s}.'],
-    kn: ['{n} ಬೈ ರನ್.', 'ಬೈ! ಕೀಪರ್ ಎಲ್ಲಿ ನೋಡ್ತಿದ್ರು?'],
+    en: ['{n} bye{s}.', 'Byes! Keeper missed it!'],
+    kn: ['{n} ಬೈ ರನ್.', 'ಬೈ! ಕೀಪರ್ ಮಿಸ್!'],
   },
   freeHit: {
-    en: ['Free hit coming up!', 'It is a free hit! Swing away, {b}!', 'Free hit! The batter cannot be out, except run out!', 'Free hit! Close your eyes and swing, maga!'],
-    kn: ['ಫ್ರೀ ಹಿಟ್!', 'ಫ್ರೀ ಹಿಟ್ ಮಗಾ! ಹೊಡಿ!', 'ಫ್ರೀ ಹಿಟ್! ಭಯ ಇಲ್ಲ, ಹೊಡಿ!'],
+    en: ['Free hit!', 'Free hit coming up!', 'Free hit! Hodi maga!'],
+    kn: ['ಫ್ರೀ ಹಿಟ್!', 'ಫ್ರೀ ಹಿಟ್ ಮಗಾ! ಹೊಡಿ!'],
   },
   twoInTwo: {
-    en: ['Back to back boundaries! {b} is in the mood!', 'Two in two! {w} is under pressure now!', 'Again! {b} is not stopping, guru!', 'Another one! Somebody stop {b}!', 'Back to back! {w} needs a cool drink and a hug.'],
-    kn: ['ಮತ್ತೊಂದು! ಬ್ಯಾಕ್ ಟು ಬ್ಯಾಕ್!', 'ಮತ್ತೆ ಬೌಂಡರಿ! ಸಕ್ಕತ್ ಫಾರ್ಮ್!', 'ಬಿಡ್ತಾನೇ ಇಲ್ಲ ಮಗಾ!'],
+    en: ['Back to back!', 'Another one! {b} is on fire!', 'Again! What a batter!', 'Two in two!'],
+    kn: ['ಮತ್ತೊಂದು!', 'ಬ್ಯಾಕ್ ಟು ಬ್ಯಾಕ್!', 'ಬಿಡ್ತಾನೇ ಇಲ್ಲ ಮಗಾ!'],
   },
   bowled: {
-    en: ['Bowled him! {b}, the stumps are dancing!', 'Timber! {w} knocks them over!', 'Clean bowled! {b}, the pavilion is that way!', 'Through the gate! Sakkath ball, {w}!', 'Bowled! The stumps have gone for a walk!'],
-    kn: ['ಕ್ಲೀನ್ ಬೌಲ್ಡ್! ಸ್ಟಂಪ್ಸ್ ಹಾರಿ ಹೋಯ್ತು!', 'ಬೌಲ್ಡ್! ಸಕ್ಕತ್ ಬಾಲ್ ಗುರು!', 'ಬೊಂಬಾಟ್ ಬಾಲ್! ಬೌಲ್ಡ್!'],
+    en: ['Bowled him!', 'Timber!', 'Clean bowled!', 'Stumps everywhere!', 'Through the gate! Bowled!'],
+    kn: ['ಕ್ಲೀನ್ ಬೌಲ್ಡ್!', 'ಬೌಲ್ಡ್! ಸ್ಟಂಪ್ಸ್ ಹಾರಿ ಹೋಯ್ತು!', 'ಬೊಂಬಾಟ್ ಬಾಲ್! ಬೌಲ್ಡ್!'],
   },
   caught: {
-    en: ['Caught! {b} has to walk back!', 'Taken! Safe hands, {f}!', 'Caught by {f}! What a catch, maga!', 'Up in the air and taken! {w} strikes!', 'Caught! {f} said thank you very much!', 'Gone! Straight down the throat of {f}!'],
-    kn: ['ಕ್ಯಾಚ್ ಹಿಡಿದ್ರು! ಔಟ್!', 'ಕ್ಯಾಚ್! ಹೋಗು ಮಗಾ, ಪೆವಿಲಿಯನ್‌ಗೆ!', 'ಸಕ್ಕತ್ ಕ್ಯಾಚ್ ಗುರು!'],
+    en: ['Caught!', 'Caught! Gone!', 'Taken! What a catch!', 'Up in the air and taken!', 'Caught by {f}!'],
+    kn: ['ಕ್ಯಾಚ್! ಔಟ್!', 'ಸಕ್ಕತ್ ಕ್ಯಾಚ್ ಗುರು!', 'ಕ್ಯಾಚ್ ಹಿಡಿದ್ರು!'],
   },
   lbw: {
-    en: ['L B W! Plumb in front!', 'L B W! {b}, that was hitting middle stump!', 'Up goes the finger! L B W!'],
+    en: ['L B W!', 'Plumb! L B W!'],
     kn: ['ಎಲ್ ಬಿ ಡಬ್ಲ್ಯೂ! ಔಟ್!'],
   },
   runout: {
-    en: ['Run out! Ayyo, bad call there!', 'Direct hit! {b} is short of the crease!', 'Run out! Never run on a misfield, maga!', 'Run out! Yes, no, sorry! Classic mix-up!'],
-    kn: ['ರನ್ ಔಟ್! ಅಯ್ಯೋ, ಓಡ್ಬಾರ್ದಿತ್ತು!', 'ರನ್ ಔಟ್! ಸಕ್ಕತ್ ಥ್ರೋ!', 'ಅಯ್ಯೋ ಶಿವನೇ! ರನ್ ಔಟ್!'],
+    en: ['Run out!', 'Direct hit! Run out!', 'Run out! Big mix up!'],
+    kn: ['ರನ್ ಔಟ್!', 'ಅಯ್ಯೋ ಶಿವನೇ! ರನ್ ಔಟ್!'],
   },
   stumped: {
-    en: ['Stumped! Quick hands behind the stumps!', 'Stumped! {b} wandered out and is gone!'],
-    kn: ['ಸ್ಟಂಪ್ ಔಟ್! ಸಕ್ಕತ್ ಕೀಪಿಂಗ್!'],
+    en: ['Stumped!', 'Stumped! Quick hands!'],
+    kn: ['ಸ್ಟಂಪ್ ಔಟ್!'],
   },
   out: {
-    en: ['Gone! {w} strikes!', 'Out! Big wicket for {t}!', 'Wicket! {b} has to go!'],
-    kn: ['ಔಟ್! ಹೋಗು ಮಗಾ!', 'ವಿಕೆಟ್! ಸಕ್ಕತ್ ಬೌಲಿಂಗ್!'],
+    en: ['Out!', 'Gone!', 'Wicket!'],
+    kn: ['ಔಟ್!', 'ವಿಕೆಟ್!'],
   },
   hattrick: {
-    en: ['Hat-trick! {w} has done it! Unbelievable!', 'Three in three! Hat-trick for {w}! Thale kettogide!'],
-    kn: ['ಹ್ಯಾಟ್ರಿಕ್! ನಂಬೋಕೆ ಆಗ್ತಿಲ್ಲ!', 'ಹ್ಯಾಟ್ರಿಕ್! ಸಕ್ಕತ್ ಬೌಲಿಂಗ್!'],
+    en: ['Hat-trick! Unbelievable!', 'Three in three! Hat-trick!'],
+    kn: ['ಹ್ಯಾಟ್ರಿಕ್! ನಂಬೋಕೆ ಆಗ್ತಿಲ್ಲ!'],
   },
   wide: {
-    en: ['Wide! Ayyo, where are you bowling, {w}?', 'Wide ball. Free run, thank you very much!', 'Wide again? Umpire is getting tired now!', 'Wide! The batter could not reach that even with a ladder!', 'Wide! That one was heading to Mysore!', 'Wide! {w}, the stumps are this side, guru!'],
-    kn: ['ವೈಡ್! ಅಯ್ಯೋ!', 'ಮತ್ತೆ ವೈಡ್ ಆ? ಬಾಲ್ ಎಲ್ಲಿ ಹಾಕ್ತಿದ್ದೀರಾ?', 'ವೈಡ್! ಸ್ವಲ್ಪ ಅಡ್ಜಸ್ಟ್ ಮಾಡಿ ಗುರು!'],
+    en: ['Wide!', 'Wide ball!', 'Ayyo! Wide!', 'Way down the leg side! Wide!', 'That was going to Mysore! Wide!'],
+    kn: ['ವೈಡ್!', 'ಅಯ್ಯೋ! ವೈಡ್!', 'ಮತ್ತೆ ವೈಡ್ ಆ?'],
   },
   noball: {
-    en: ['No ball! Step back, {w}!', 'No ball! Extra run, extra smile!', 'No ball! {w}, the crease is behind you, guru!', 'No ball! Over-stepped by a mile!'],
-    kn: ['ನೋ ಬಾಲ್! ಅಯ್ಯೋ!', 'ನೋ ಬಾಲ್! ಒಂದು ರನ್ ಫ್ರೀ!'],
+    en: ['No ball!', 'Overstepped! No ball!', 'No ball! Free run!'],
+    kn: ['ನೋ ಬಾಲ್!', 'ಅಯ್ಯೋ! ನೋ ಬಾಲ್!'],
   },
   dots: {
-    en: ['Three dots in a row! {w} is on fire!', 'Dot, dot, dot! The batter is thinking now!', 'Another dot! Pressure building, maga!', 'Three dots! {b} is looking at the bat like it is broken!'],
-    kn: ['ಮೂರು ಡಾಟ್ ಬಾಲ್! ಪ್ರೆಶರ್ ಮಗಾ!', 'ಡಾಟ್ ಬಾಲ್! ಸಕ್ಕತ್ ಬೌಲಿಂಗ್!'],
+    en: ['Three dots in a row!', 'Pressure building!', 'Dot dot dot!'],
+    kn: ['ಮೂರು ಡಾಟ್ ಬಾಲ್!', 'ಪ್ರೆಶರ್ ಮಗಾ!'],
   },
   maiden: {
-    en: ['Maiden over! Not a single run, {w}!', 'A maiden! {w} is not giving anything away!'],
-    kn: ['ಮೇಡನ್ ಓವರ್! ಒಂದೂ ರನ್ ಇಲ್ಲ!'],
+    en: ['Maiden over! Not a single run!'],
+    kn: ['ಮೇಡನ್ ಓವರ್!'],
   },
-  over: {
-    en: ['End of the over. {t}, {r} for {wk}.', 'That is the over. {t} are {r} for {wk}.', 'Over done. {t} on {r} for {wk}.'],
-    kn: ['ಓವರ್ ಮುಗೀತು. {tk} {r} ರನ್, {wk} ವಿಕೆಟ್.'],
+  // End of the over: one line with how it went and the score.
+  overEnd: {
+    en: ['{off} off the over. {t} {r} for {wk}.', 'End of the over. {t} {r} for {wk}.'],
+    kn: ['ಓವರ್ ಮುಗೀತು. {tk} {r} ರನ್ {wk} ವಿಕೆಟ್.'],
+  },
+  overBig: {
+    en: ['{off} off the over! Expensive! {t} {r} for {wk}.', 'Party over! {off} runs! {t} {r} for {wk}.'],
+    kn: ['{off} ರನ್! ದುಬಾರಿ ಓವರ್!'],
+  },
+  overTight: {
+    en: ['Just {off} off it. Tight over!', 'Only {off} from the over. Bombat bowling!'],
+    kn: ['ಕೇವಲ {off} ರನ್! ಸಕ್ಕತ್ ಬೌಲಿಂಗ್!'],
+  },
+  overWicket: {
+    en: ['{w} finishes with {wk2} for {off}!', 'Great over from {w}! {wk2} for {off}!'],
+    kn: ['ಸಕ್ಕತ್ ಓವರ್! {wk2} ವಿಕೆಟ್!'],
   },
   needs: {
-    en: ['{t} need {need} off {left} balls.', '{need} to win from {left} balls.', 'Equation: {need} off {left}. Required rate {rrr}.', '{need} needed. {left} balls left. Game on, maga!'],
+    en: ['{need} needed off {left}.', '{need} to win. {left} balls left.', 'Required rate {rrr}.'],
     kn: ['{left} ಬಾಲ್‌ನಲ್ಲಿ {need} ರನ್ ಬೇಕು.'],
   },
   lastOver: {
-    en: ['Last over! {t} need {need} to win! Hold your breath!', 'Final over! {need} needed. Anything can happen, maga!', 'Six balls left, {need} to get. Nails are being chewed everywhere!'],
-    kn: ['ಕೊನೆಯ ಓವರ್! ಗೆಲ್ಲೋಕೆ {need} ರನ್ ಬೇಕು!', 'ಕೊನೆಯ ಓವರ್! ಫುಲ್ ಟೆನ್ಶನ್ ಮಗಾ!'],
+    en: ['Last over! {need} needed!', 'Final over! {need} to win! Hold your breath!'],
+    kn: ['ಕೊನೆಯ ಓವರ್! {need} ರನ್ ಬೇಕು!', 'ಫುಲ್ ಟೆನ್ಶನ್ ಮಗಾ! ಕೊನೆಯ ಓವರ್!'],
   },
   walkin: {
-    en: ['Here comes {b}!', '{b} walks in. All the best!', 'New batter, {b}. Let us see what you have got!', '{b} walks out with full josh!'],
-    kn: ['ಹೊಸ ಬ್ಯಾಟ್ಸ್‌ಮನ್ ಬಂದ್ರು! ಆಲ್ ದ ಬೆಸ್ಟ್!', 'ಬನ್ನಿ ಬನ್ನಿ! ಫುಲ್ ಜೋಶ್!'],
-  },
-  batterScore: {
-    en: ['{b} moves to {r} off {n}.', '{b} is on {r} now, from {n} balls.', '{b}, {r} off {n}. Going nicely.'],
-    kn: ['{b} {r} ರನ್, {n} ಬಾಲ್.'],
+    en: ['Here comes {b}!', 'New batter {b}!'],
+    kn: ['ಹೊಸ ಬ್ಯಾಟ್ಸ್‌ಮನ್ ಬಂದ್ರು!'],
   },
   nearFifty: {
-    en: ['{b} is {k} away from a fifty!', 'Fifty is calling, {b}! Just {k} more!'],
+    en: ['{k} away from a fifty!', 'Fifty is close!'],
     kn: ['ಅರ್ಧ ಶತಕಕ್ಕೆ ಇನ್ನು {k} ರನ್!'],
   },
   partnership: {
-    en: ['That is a {n} run partnership! {b} and {b2} are building something here.', '{n} up for the partnership! Sakkath batting.'],
-    kn: ['{n} ರನ್ ಜೊತೆಯಾಟ! ಸಕ್ಕತ್!'],
-  },
-  spellGood: {
-    en: ['{w} finishes with {wk2} for {r2}. What a spell!', 'Sakkath over from {w}: {wk2} for {r2}.'],
-    kn: ['{w}, {wk2} ವಿಕೆಟ್, {r2} ರನ್! ಸಕ್ಕತ್ ಓವರ್!'],
-  },
-  spellTight: {
-    en: ['Tight over from {w}. Just {r2} off it.', '{w} gives away only {r2}. Bombat bowling!'],
-    kn: ['ಕೇವಲ {r2} ರನ್! ಸಕ್ಕತ್ ಬೌಲಿಂಗ್!'],
-  },
-  spellBig: {
-    en: ['Expensive over! {r2} off it. {w} will not forget this one.', '{r2} runs from the over! {w}, ayyo, what happened?', '{r2} off the over! The batters had a party.'],
-    kn: ['{r2} ರನ್! ಅಯ್ಯೋ, ದುಬಾರಿ ಓವರ್!'],
-  },
-  spellEnd: {
-    en: ['{w} finishes with {wk2} for {r2}.', 'That is {w} done: {wk2} for {r2}.'],
-    kn: ['{w}, {r2} ರನ್, {wk2} ವಿಕೆಟ್.'],
+    en: ['{n} run partnership!', 'Partnership of {n}! Sakkath batting!'],
+    kn: ['{n} ರನ್ ಜೊತೆಯಾಟ!'],
   },
   twentyfive: {
-    en: ['{b} gets to 25! Going well!', '25 for {b}! Looking good, guru!'],
-    kn: ['ಇಪ್ಪತ್ತೈದು ರನ್! ಚೆನ್ನಾಗಿ ಆಡ್ತಿದ್ದಾರೆ!'],
+    en: ['25 for {b}!', '{b} moves to 25!'],
+    kn: ['ಇಪ್ಪತ್ತೈದು ರನ್!'],
   },
   fifty: {
-    en: ['Fifty for {b}! Take a bow!', 'Half century! {b}, sakkath innings!', 'Fifty! Bombat batting from {b}!'],
+    en: ['Fifty for {b}! Take a bow!', 'Half century! Bombat batting!'],
     kn: ['ಅರ್ಧ ಶತಕ! ಸಕ್ಕತ್ ಆಟ!', 'ಐವತ್ತು ರನ್! ಬೊಂಬಾಟ್!'],
   },
   twoWkts: {
-    en: ['That is two for {w}!', 'Second wicket for {w}! On a roll!'],
-    kn: ['ಎರಡು ವಿಕೆಟ್! ಸಕ್ಕತ್!'],
+    en: ['Two for {w}!', 'Second wicket for {w}!'],
+    kn: ['ಎರಡು ವಿಕೆಟ್!'],
   },
   threeWkts: {
-    en: ['Three wickets for {w}! Superb!', '{w} has three! What a spell, maga!'],
-    kn: ['ಮೂರು ವಿಕೆಟ್! ಸೂಪರ್ ಬೌಲಿಂಗ್!'],
+    en: ['Three for {w}! Superb!'],
+    kn: ['ಮೂರು ವಿಕೆಟ್! ಸೂಪರ್!'],
   },
   innings: {
-    en: ['End of the innings. {t}, {r} for {wk}. {t2} need {target} to win.', 'Innings over! {t2} need {target} from {overs} overs.'],
-    kn: ['ಇನ್ನಿಂಗ್ಸ್ ಮುಗೀತು. {tk2}ಕ್ಕೆ ಗೆಲ್ಲೋಕೆ {target} ರನ್ ಬೇಕು.'],
+    en: ['Innings over! {t2} need {target} to win!', 'End of the innings. Target {target}!'],
+    kn: ['ಇನ್ನಿಂಗ್ಸ್ ಮುಗೀತು. ಗೆಲ್ಲೋಕೆ {target} ರನ್ ಬೇಕು.'],
   },
   gamePoint: {
-    en: ['Game point, {t}!', 'Game point! {t} one away!'],
+    en: ['Game point!', 'Game point {t}!'],
     kn: ['ಗೇಮ್ ಪಾಯಿಂಟ್!'],
   },
   matchPoint: {
-    en: ['Match point, {t}!', 'Match point! Big moment for {t}!'],
+    en: ['Match point!', 'Match point {t}!'],
     kn: ['ಮ್ಯಾಚ್ ಪಾಯಿಂಟ್!'],
   },
   kickoff: {
-    en: ['{game}, {label}. {tA} versus {tB}. Let\'s play!', '{game} is live! {tA} take on {tB}!'],
-    kn: ['{gameKn} ಪಂದ್ಯ ಆರಂಭ! {tkA} ಮತ್ತು {tkB}'],
+    en: ['{tA} versus {tB}. Let us play!', '{game} is live!'],
+    kn: ['{gameKn} ಪಂದ್ಯ ಆರಂಭ!'],
   },
   win: {
-    en: ['{game}, {label}. {t} win! Well played!', '{t} win it! Party tonight, maga!', 'And that is the match! {t} win!', '{t} win! Bombat performance!'],
-    kn: ['{tk}ಕ್ಕೆ ಗೆಲುವು! ಅಭಿನಂದನೆಗಳು!', '{tk} ಗೆದ್ದಿದೆ! ಸಕ್ಕತ್!', '{tk} ಗೆದ್ದಿದೆ! ಬೊಂಬಾಟ್!'],
+    en: ['{t} win! Well played!', '{t} win it! Party tonight maga!', 'And that is the match! {t} win!'],
+    kn: ['{tk}ಕ್ಕೆ ಗೆಲುವು!', '{tk} ಗೆದ್ದಿದೆ! ಸಕ್ಕತ್!', '{tk} ಗೆದ್ದಿದೆ! ಬೊಂಬಾಟ್!'],
   },
   draw: {
-    en: ['{game}, {label}. The match is drawn!', 'Honours even! It is a draw!'],
+    en: ['It is a draw!'],
     kn: ['ಪಂದ್ಯ ಡ್ರಾ!'],
   },
   champion: {
-    en: ['{t} are the {game} champions!', 'Champions! {t} win the {game}!'],
+    en: ['{t} are the {game} champions!'],
     kn: ['{tk} {gameKn} ಚಾಂಪಿಯನ್!'],
   },
 };
@@ -2735,7 +2729,6 @@ const scorerScreen = () => where().section === 'score';
 function cheer(key, vars = {}, opts = {}) {
   if (scorerScreen() && !opts.force) return;
   let en = fill(pickLine(key, 'en'), vars);
-  if (opts.lead && Math.random() < 0.45) en = `${opts.lead}... ${en}`; // "Akhil to Ashok... FOUR!"
   sfx.call(en, fill(pickLine(key, 'kn'), vars), opts);
 }
 const call = (en, kn, opts) => { if (!scorerScreen()) sfx.call(en, kn, opts); };
@@ -2773,7 +2766,6 @@ function cricketAlerts(matches) {
     const e = balls[balls.length - 1];
     const prev = balls[balls.length - 2];
     const v = { b: first(e.bat), w: first(e.bowler), f: e.f ? first(e.f) : 'the fielder', t: enTeam(m[inn.side]), tk: knTeam(m[inn.side]) };
-    const lead = `${v.w} to ${v.b}`;
     const boundary = (x) => x && !x.x && !x.w && (x.r === 4 || x.r === 6);
     const dot = (x) => x && !x.x && !x.w && !x.r;
     let kind = null;
@@ -2787,8 +2779,8 @@ function cricketAlerts(matches) {
       if (hat) {
         kind = 'hattrick';
         setTimeout(() => sfx.play('milestone'), 600);
-        cheer('hattrick', v, { interrupt: true, big: true });
-      } else cheer(LINES[e.w] ? e.w : 'out', v, { interrupt: true, lead });
+        cheer('hattrick', v, { interrupt: true, big: true, delay: 700 });
+      } else cheer(LINES[e.w] ? e.w : 'out', v, { interrupt: true, big: true, delay: 600 });
       spoke = true;
       const bw = inn.bowl.find((x) => x.id === e.bowler);
       if (!hat && bw && [2, 3].includes(bw.w) && ['bowled', 'caught', 'lbw', 'stumped', 'hitwicket'].includes(e.w)) {
@@ -2807,7 +2799,7 @@ function cricketAlerts(matches) {
     } else if (e.r === 6 || e.r === 4) {
       kind = e.r === 6 ? 'six' : 'four';
       sfx.play(kind);
-      if (boundary(prev)) { setTimeout(() => sfx.play('streak'), 1400); cheer('twoInTwo', v, { interrupt: true }); } else cheer(kind, v, { interrupt: true, lead });
+      if (boundary(prev)) { setTimeout(() => sfx.play('streak'), 1400); cheer('twoInTwo', v, { interrupt: true, big: true, delay: 600 }); } else cheer(kind, v, { interrupt: true, big: kind === 'six', delay: 600 });
       spoke = true;
     } else {
       sfx.play(dot(e) ? 'dot' : 'bat'); // a funny sound for every dot ball
@@ -2815,7 +2807,7 @@ function cricketAlerts(matches) {
       if (dot(e) && d.length >= 3 && d.slice(-3).every(dot) && !(d.length === 4 && dot(d[0]))) { sfx.play('streak'); cheer('dots', v, { interrupt: true }); } else {
         const runs = e.x ? (e.xr || 0) : e.r;
         const key = e.x === 'b' || e.x === 'lb' ? 'byes' : dot(e) ? 'dot' : runs === 1 ? 'one' : runs === 2 ? 'two' : runs === 3 ? 'three' : 'two';
-        cheer(key, { ...v, n: runs, s: runs === 1 ? '' : 's' }, { interrupt: true, lead: key === 'byes' ? '' : lead });
+        cheer(key, { ...v, n: runs, s: runs === 1 ? '' : 's' }, { interrupt: true });
       }
       spoke = true;
     }
@@ -2823,7 +2815,6 @@ function cricketAlerts(matches) {
     const b = inn.bat.find((x) => x.id === e.bat);
     if (b && !e.x && !e.w) {
       if (b.r >= 50 && b.r - e.r < 50) { setTimeout(() => sfx.play('milestone'), 900); cheer('fifty', v, { big: true }); spoke = true; kind = kind === 'six' || kind === 'four' || !kind ? 'fifty' : kind; } else if (b.r >= 25 && b.r - e.r < 25) { cheer('twentyfive', v); spoke = true; } else if (b.r >= 40 && b.r < 50 && b.r - e.r < 40) cheer('nearFifty', { ...v, k: 50 - b.r });
-      else if (e.r > 0 && (Math.floor(b.r / 10) > Math.floor((b.r - e.r) / 10) || Math.random() < 0.25)) cheer('batterScore', { ...v, r: b.r, n: b.b }); // "Deepa moves to 24 off 12"
     }
     if (!e.w && inn.s && inn.n) { // partnership milestones
       const pr = inn.part.r, before = pr - (e.total || 0);
@@ -2840,18 +2831,16 @@ function cricketAlerts(matches) {
     } else if (overDone && !inn.closed) {
       const po = inn.perOver[Math.floor((inn.balls - 1) / 6)];
       const maiden = po && po.r === 0 && inn.overs[inn.overs.length - 1]?.balls.length === 6;
-      if (maiden) { sfx.play('streak'); cheer('maiden', v); } else if (po) { // the bowler's spell (one over each)
+      // one line for the whole over: how it went and the score (or what is needed)
+      if (maiden) { sfx.play('streak'); cheer('maiden', v); } else if (po) {
         const bwr = inn.bowl.find((x) => x.id === e.bowler);
-        const sv = { w: v.w, r2: po.r, wk2: bwr?.w || 0 };
-        cheer(po.r >= 14 ? 'spellBig' : sv.wk2 && po.r <= 10 ? 'spellGood' : po.r <= 4 ? 'spellTight' : 'spellEnd', sv);
+        const ov = { t: v.t, tk: v.tk, r: inn.runs, wk: inn.wkts, off: po.r, w: v.w, wk2: bwr?.w || 0 };
+        cheer(po.r >= 14 ? 'overBig' : ov.wk2 && po.r <= 10 ? 'overWicket' : po.r <= 4 ? 'overTight' : 'overEnd', ov);
       }
       if (chase && left === 6 && need > 0) {
         setTimeout(() => sfx.play('tension'), 900);
         cheer('lastOver', { t: v.t, need }, { big: true });
-      } else if (!maiden) {
-        if (chase && need > 0) cheer('needs', { t: v.t, need, left, rrr: (need * 6 / left).toFixed(1) });
-        else cheer('over', { t: v.t, tk: v.tk, r: inn.runs, wk: inn.wkts });
-      }
+      } else if (chase && need > 0) cheer('needs', { t: v.t, need, left, rrr: (need * 6 / left).toFixed(1) });
     } else if (chase && !inn.closed && left <= 6 && need > 0 && need <= 24 && !kind) {
       // last over of a chase: the equation after every ball
       cheer('needs', { t: v.t, need, left, rrr: (need * 6 / left).toFixed(1) });
