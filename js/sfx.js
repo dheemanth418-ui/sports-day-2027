@@ -268,6 +268,28 @@ function variant(name, n) {
   lastPick[name] = i;
   return i;
 }
+// IPL-style anthem riff for a six: driving drums, a heroic brass melody and a roar (our own tunes).
+const ANTHEMS = [
+  // [note frequency, start beat, length in beats]
+  [[293.66, 0, 0.5], [293.66, 0.5, 0.5], [349.23, 1, 0.5], [392, 1.5, 0.5], [440, 2, 1.5], [392, 3.5, 0.5], [440, 4, 0.5], [523.25, 4.5, 0.5], [587.33, 5, 2.5]],
+  [[392, 0, 0.75], [440, 0.75, 0.25], [466.16, 1, 1], [523.25, 2, 0.5], [466.16, 2.5, 0.5], [440, 3, 1], [392, 4, 0.5], [523.25, 4.5, 0.5], [587.33, 5, 2.5]],
+  [[349.23, 0, 0.5], [440, 0.5, 0.5], [523.25, 1, 1], [523.25, 2, 0.5], [587.33, 2.5, 0.5], [523.25, 3, 0.5], [440, 3.5, 0.5], [466.16, 4, 1], [523.25, 5, 2.5]],
+];
+function anthem(at, which) {
+  const beat = 0.2;
+  const tune = ANTHEMS[which % ANTHEMS.length];
+  tune.forEach(([f, b, len]) => { brass(f, at + b * beat, len * beat + 0.08, 0.09); brass(f / 2, at + b * beat, len * beat + 0.08, 0.05); });
+  for (let i = 0; i < 32; i++) { // driving beat under the tune
+    const t = at + i * beat / 2;
+    if (i % 4 === 0) tone('sine', 95, t, { peak: 0.6, attack: 0.002, decay: 0.25, toFreq: 55, wet: 0.25 });
+    if (i % 4 === 2) hiss(t, { freq: 2200, q: 0.8, peak: 0.25, decay: 0.08, wet: 0.3 });
+    hiss(t, { type: 'highpass', freq: 7000, peak: 0.05, decay: 0.02, wet: 0.1 });
+  }
+  const end = at + 5 * beat;
+  [ANTHEMS[which % ANTHEMS.length].at(-1)[0] / 2, ANTHEMS[which % ANTHEMS.length].at(-1)[0] * 0.75].forEach((f) => brass(f, end, 2.5 * beat + 0.4, 0.05));
+  cymbal(end, 1.8, 0.24);
+  boom(end, 0.9);
+}
 
 // Marimba note (for the bids).
 function marimba(f, at, peak = 0.3) {
@@ -428,11 +450,13 @@ const sounds = {
   six(at) {
     sounds.bat(at);
     boom(at + 0.1, 0.9);
+    anthem(at + 0.2, variant('anthem', ANTHEMS.length)); // the IPL-style riff, every six
+    crowd(at + 0.3, 3.6, 1.3);
     [
-      () => { fanfare(at + 0.25); crowd(at + 0.4, 4, 1.3); firework(at + 1.3, -0.4); },
-      () => { djHorn(at + 0.25); siren(at + 1.3); crowd(at + 0.3, 4, 1.3); },
-      () => { dhol(at + 0.25, variant('dhol', 3), 0.1); crowd(at + 0.3, 3.5, 1.2); firework(at + 1.6, 0.4); },
-      () => { airHorn(at + 0.3, 0.9, 587.33); cymbal(at + 0.3, 1.6, 0.22); chant(at + 0.8); },
+      () => { firework(at + 1.4, -0.4); firework(at + 1.8, 0.4); },
+      () => djHorn(at + 1.9),
+      () => dhol(at + 1.9, variant('dhol', 3), 0.1),
+      () => claps(at + 2.2),
     ][variant('six', 4)]();
   },
   // WICKET: the stumps rattle, then one of three reactions.
@@ -448,8 +472,55 @@ const sounds = {
       () => { dhol(at + 0.3, variant('dhol', 3)); crowd(at + 0.35, 2.5, 1); },
     ][variant('wicket', 3)]();
   },
-  // Wide or no-ball: a short whistle.
+  // Wide or no-ball (old name): a short whistle.
   extra(at) { whistle(at, 0.25); },
+  // ── GullyCrix-style fun (our own sounds) ──
+  // Dot ball: a different funny sound each time.
+  dot(at) {
+    [
+      () => { // cartoon boing
+        tone('sine', 180, at, { peak: 0.6, attack: 0.005, decay: 0.55, toFreq: 520, wet: 0.15, vibrato: [14, 90] });
+        tone('triangle', 360, at, { peak: 0.24, attack: 0.005, decay: 0.45, toFreq: 1040, wet: 0.1, vibrato: [14, 90] });
+      },
+      () => tone('sine', 1700, at, { peak: 0.6, attack: 0.02, decay: 0.7, toFreq: 260, wet: 0.2, vibrato: [7, 25] }), // slide whistle down
+      () => { // "wah wah wah waaah", short
+        const trom = (f, t, len, vib) => tone('sawtooth', f, at + t, { peak: 0.44, attack: 0.04, decay: len, toFreq: f * 0.97, wet: 0.3, filter: { type: 'lowpass', freq: 1200, q: 1.5 }, vibrato: vib });
+        trom(277.18, 0, 0.2); trom(261.63, 0.24, 0.2); trom(246.94, 0.48, 0.7, [5.5, 40]);
+      },
+      () => { // cartoon bonk on the head, and a little dizzy tweet
+        tone('sine', 700, at, { peak: 0.6, attack: 0.002, decay: 0.12, toFreq: 180, wet: 0.2 });
+        hiss(at, { freq: 1200, q: 4, peak: 0.6, decay: 0.04, wet: 0.2 });
+        [0.2, 0.34, 0.48].forEach((t, i) => tone('sine', 2400 + i * 200, at + t, { peak: 0.16, attack: 0.01, decay: 0.08, toFreq: 2900, wet: 0.4 }));
+      },
+      () => { // crickets chirping in the silence
+        for (let i = 0; i < 3; i++) for (let k = 0; k < 4; k++) tone('sine', 4300, at + i * 0.32 + k * 0.035, { peak: 0.16, attack: 0.003, decay: 0.025, wet: 0.5, pan: i % 2 ? 0.4 : -0.4 });
+      },
+      () => { // a duck says no
+        [0, 0.22].forEach((t) => tone('sawtooth', 620, at + t, { peak: 0.5, attack: 0.01, decay: 0.16, toFreq: 380, wet: 0.15, filter: { type: 'bandpass', freq: 1100, q: 3 } }));
+      },
+      () => { // yawn: "booooring"
+        tone('triangle', 330, at, { peak: 0.5, attack: 0.15, decay: 0.9, toFreq: 150, wet: 0.3, vibrato: [4, 30] });
+        hiss(at, { freq: 700, q: 2, peak: 0.12, attack: 0.15, decay: 0.8, wet: 0.3 });
+      },
+    ][variant('dot', 7)]();
+  },
+  // No ball: a siren every time (three kinds).
+  noball(at) {
+    [
+      () => { for (let i = 0; i < 3; i++) { tone('sine', 650, at + i * 0.6, { peak: 0.4, attack: 0.02, decay: 0.3, toFreq: 1400, wet: 0.25 }); tone('sine', 1400, at + i * 0.6 + 0.3, { peak: 0.4, attack: 0.01, decay: 0.3, toFreq: 650, wet: 0.25 }); } },
+      () => { for (let i = 0; i < 6; i++) tone('square', i % 2 ? 760 : 960, at + i * 0.28, { peak: 0.18, attack: 0.01, decay: 0.26, wet: 0.2, filter: { type: 'lowpass', freq: 2500 } }); },
+      () => { tone('sawtooth', 300, at, { peak: 0.28, attack: 0.3, decay: 1.4, toFreq: 900, wet: 0.35, filter: { type: 'lowpass', freq: 2200 } }); tone('sawtooth', 302, at, { peak: 0.2, attack: 0.3, decay: 1.4, toFreq: 905, wet: 0.35, filter: { type: 'lowpass', freq: 2200 } }); },
+    ][variant('noball', 3)]();
+  },
+  // Wide: a funny "oops".
+  wide(at) {
+    [
+      () => { [0, 0.22].forEach((t) => tone('square', 140, at + t, { peak: 0.12, attack: 0.005, decay: 0.18, wet: 0.1, filter: { type: 'lowpass', freq: 900 } })); }, // wrong-answer buzzer
+      () => tone('sine', 300, at, { peak: 0.28, attack: 0.02, decay: 0.55, toFreq: 1800, wet: 0.2, vibrato: [7, 25] }), // slide whistle up
+      () => { whistle(at, 0.15); tone('sine', 900, at + 0.25, { peak: 0.25, attack: 0.005, decay: 0.4, toFreq: 250, wet: 0.2, vibrato: [12, 60] }); }, // whistle and a wobble
+    ][variant('wide', 3)]();
+  },
+
   // A new batter walks in: claps and a light cheer.
   walkin(at) { claps(at, 'xxxxxxxx'); crowd(at, 1.6, 0.5); },
   // Streaks (two in two, three dots, a maiden): a quick sting.

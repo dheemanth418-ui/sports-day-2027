@@ -1,21 +1,21 @@
-import { createStore } from './store.js?v=20261227g';
-import { sfx } from './sfx.js?v=20261227g';
-import { readPicture } from './picture.js?v=20261227g';
+import { createStore } from './store.js?v=20261227h';
+import { sfx } from './sfx.js?v=20261227h';
+import { readPicture } from './picture.js?v=20261227h';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261227g';
+} from './auction.js?v=20261227h';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261227g';
+} from './fixtures.js?v=20261227h';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261227g';
+} from './points.js?v=20261227h';
 import {
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261227g';
+} from './scoring.js?v=20261227h';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -1586,7 +1586,7 @@ function adminData() {
       <p class="muted" style="margin-top:0">Sound effects. Each team's bid has its own notes. Click to hear:</p>
       <div class="row">${previews.map(([n, l]) => `<button class="btn sm" data-act="preview-sound" data-sound="${n}">${l}</button>`).join('')}</div>
       <h3 class="voice-head">🏏 Match commentary (English &amp; ಕನ್ನಡ)</h3>
-      <p class="muted" style="margin-top:0">Stadium sounds (fanfare, dhol, chants, DJ horn) for fours, sixes, wickets and wides, and a voice calling them out with a different line each time, plus streaks, over summaries, the last-over equation, milestones, kick-offs, results and badminton game points. For <b>this screen only</b>; scorers' phones play the sounds but never the voice.</p>
+      <p class="muted" style="margin-top:0">Stadium sounds: an IPL-style anthem riff for every six, a funny sound for every dot ball, a siren for no-balls, an "oops" for wides, and fanfare, dhol, chants or DJ horn for fours and wickets, and a voice calling them out with a different line each time, plus streaks, over summaries, the last-over equation, milestones, kick-offs, results and badminton game points. For <b>this screen only</b>; scorers' phones play the sounds but never the voice.</p>
       <div class="row" style="margin-bottom:10px">
         <label class="field" style="flex-direction:row;align-items:center;gap:10px">Commentary voice
           <select class="input" id="cr-lang" style="width:auto">${[['mix', 'Mix: English & ಕನ್ನಡ 50:50'], ['both', 'English + ಕನ್ನಡ every time'], ['en', 'English only'], ['kn', 'ಕನ್ನಡ only'], ['off', 'Off (sounds only)']].map(([v, l]) => `<option value="${v}" ${sfx.crLang === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
@@ -1597,7 +1597,9 @@ function adminData() {
         <button class="btn sm" data-act="preview-cr" data-k="four">🏏 Four</button>
         <button class="btn sm" data-act="preview-cr" data-k="six">🏏 Six</button>
         <button class="btn sm" data-act="preview-cr" data-k="wicket">🏏 Wicket</button>
-        <button class="btn sm" data-act="preview-cr" data-k="extra">🏏 Wide</button>
+        <button class="btn sm" data-act="preview-cr" data-k="dot">🏏 Dot ball</button>
+        <button class="btn sm" data-act="preview-cr" data-k="wide">🏏 Wide</button>
+        <button class="btn sm" data-act="preview-cr" data-k="noball">🏏 No ball</button>
         <button class="btn sm" data-act="preview-cr" data-k="milestone">🏏 Fifty</button>
         <button class="btn sm" data-act="preview-cr" data-k="streak">🏏 Three dots</button>
         <button class="btn sm" data-act="preview-cr" data-k="walkin">🏏 New batter</button>
@@ -2735,7 +2737,7 @@ function cricketAlerts(matches) {
         cheer(bw.w === 3 ? 'threeWkts' : 'twoWkts', v, { delay: 1600, big: bw.w === 3 });
       }
     } else if (e.x === 'wd' || e.x === 'nb') {
-      sfx.play('extra');
+      sfx.play(e.x === 'wd' ? 'wide' : 'noball');
       cheer(e.x === 'wd' ? 'wide' : 'noball', v);
       spoke = true;
     } else if (e.r === 6 || e.r === 4) {
@@ -2744,7 +2746,7 @@ function cricketAlerts(matches) {
       if (boundary(prev)) { setTimeout(() => sfx.play('streak'), 1400); cheer('twoInTwo', v, { interrupt: true }); } else cheer(kind, v, { interrupt: true });
       spoke = true;
     } else {
-      sfx.play('bat');
+      sfx.play(dot(e) ? 'dot' : 'bat'); // a funny sound for every dot ball
       const d = balls.slice(-4);
       if (dot(e) && d.length >= 3 && d.slice(-3).every(dot) && !(d.length === 4 && dot(d[0]))) { sfx.play('streak'); cheer('dots', v); spoke = true; }
     }
@@ -3187,9 +3189,9 @@ const handlers = {
   'preview-cr': (el) => {
     const k = el.dataset.k;
     const v = { b: 'Arjun', w: 'Akhil', f: 'Ahamed', t: 'Team Blue', tk: 'ನೀಲಿ ತಂಡ', need: 9, left: 6, r: 42, wk: 3 };
-    const key = { four: 'four', six: 'six', wicket: 'bowled', extra: 'wide', milestone: 'fifty', tension: 'lastOver', walkin: 'walkin', streak: 'dots' }[k];
+    const key = { four: 'four', six: 'six', wicket: 'bowled', wide: 'wide', noball: 'noball', milestone: 'fifty', tension: 'lastOver', walkin: 'walkin', streak: 'dots' }[k];
     sfx.preview(k);
-    sfx.call(fill(pickLine(key, 'en'), v), fill(pickLine(key, 'kn'), v), { interrupt: true, force: true, big: ['milestone', 'tension'].includes(k), delay: k === 'tension' ? 2600 : 0 });
+    if (key) sfx.call(fill(pickLine(key, 'en'), v), fill(pickLine(key, 'kn'), v), { interrupt: true, force: true, big: ['milestone', 'tension'].includes(k), delay: k === 'tension' ? 2600 : 0 });
   },
   'preview-music': () => {
     if (!sfx.on || !sfx.music) return toast('Turn on sound and suspense music first', 'error');
