@@ -557,6 +557,17 @@ export function scoreOp(s, body) {
       Object.assign(m, { status: 'live', winner: null, resultId: null, scoreA: '', scoreB: '', note: '' });
       return 'Match reopened for scoring';
     }
+    case 'reset': { // back to an upcoming match: result, players and every point or ball scored are removed
+      if (m.status === 'scheduled' && !m.sheet) return 'Nothing to reset';
+      if (m.status === 'done') {
+        const busy = dependentsStarted(s, m);
+        if (busy) throw new Error(`${busy.label} has already started with the teams from this result. Reset that match first.`);
+      }
+      delete m.sheet; delete m.mom; delete m.startedAt; delete m.doneAt;
+      Object.assign(m, { status: 'scheduled', winner: null, resultId: null, scoreA: '', scoreB: '', note: '' });
+      for (const side of ['a', 'b']) if (m[`${side}From`]) m[side] = null; // teams from earlier results are worked out again
+      return `${m.label} reset: back to upcoming`;
+    }
     case 'mom': {
       setMom(m, body.mom);
       return body.mom ? 'Player of the match saved' : 'Player of the match removed';

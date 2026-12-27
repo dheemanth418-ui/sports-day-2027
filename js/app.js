@@ -1,21 +1,21 @@
-import { createStore } from './store.js?v=20261227e';
-import { sfx } from './sfx.js?v=20261227e';
-import { readPicture } from './picture.js?v=20261227e';
+import { createStore } from './store.js?v=20261227g';
+import { sfx } from './sfx.js?v=20261227g';
+import { readPicture } from './picture.js?v=20261227g';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261227e';
+} from './auction.js?v=20261227g';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261227e';
+} from './fixtures.js?v=20261227g';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261227e';
+} from './points.js?v=20261227g';
 import {
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261227e';
+} from './scoring.js?v=20261227g';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -1012,7 +1012,7 @@ function adminMatchButtons(m) {
     live: [`<a class="btn sm gold" href="#/score/${m.id}">🎯 Score live</a>`, b('fx-result', '🏁 Enter result'), b('fx-unstart', 'Back to upcoming', 'ghost'), b('fx-edit', 'Edit')],
     done: [b('fx-result', 'Edit result'), b('fx-clear', 'Clear result', 'ghost'), b('fx-edit', 'Edit')],
   }[m.status];
-  if (m.sheet && m.status !== 'done') btns.push(b('fx-reset-sheet', 'Reset scoring', 'ghost'));
+  if (m.status !== 'scheduled' || m.sheet) btns.push(b('sc-reset', '⟲ Reset match', 'ghost'));
   return `<div class="madmin">${!ready && m.status === 'scheduled' ? '<span class="muted small">Waiting for the teams</span>' : ''}${btns.join('')}</div>`;
 }
 
@@ -1589,7 +1589,7 @@ function adminData() {
       <p class="muted" style="margin-top:0">Stadium sounds (fanfare, dhol, chants, DJ horn) for fours, sixes, wickets and wides, and a voice calling them out with a different line each time, plus streaks, over summaries, the last-over equation, milestones, kick-offs, results and badminton game points. For <b>this screen only</b>; scorers' phones play the sounds but never the voice.</p>
       <div class="row" style="margin-bottom:10px">
         <label class="field" style="flex-direction:row;align-items:center;gap:10px">Commentary voice
-          <select class="input" id="cr-lang" style="width:auto">${[['mix', 'Mix: mostly English, some ಕನ್ನಡ'], ['both', 'English + ಕನ್ನಡ every time'], ['en', 'English only'], ['kn', 'ಕನ್ನಡ only'], ['off', 'Off (sounds only)']].map(([v, l]) => `<option value="${v}" ${sfx.crLang === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <select class="input" id="cr-lang" style="width:auto">${[['mix', 'Mix: English & ಕನ್ನಡ 50:50'], ['both', 'English + ಕನ್ನಡ every time'], ['en', 'English only'], ['kn', 'ಕನ್ನಡ only'], ['off', 'Off (sounds only)']].map(([v, l]) => `<option value="${v}" ${sfx.crLang === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
         </label>
       </div>
       ${sfx.kannadaVoice ? `<p class="voice-ok">✓ Kannada voice: <b>${esc(sfx.kannadaVoice)}</b></p>` : '<div class="notice"><b>No Kannada voice on this computer</b>, so the calls are in English only. Open the site in <b>Microsoft Edge</b> (it has <b>Microsoft Gagan (Natural), Kannada</b>), or on Android Chrome with Google\'s Kannada voice.</div>'}
@@ -2092,7 +2092,7 @@ function scoreConsole(m, admin) {
       <h2>✓ ${m.winner === 'draw' ? 'Drawn' : `Team ${esc(teamById(m[m.winner])?.name)} won`}</h2>
       <p>${esc(m.scoreA)} – ${esc(m.scoreB)}${m.note ? ` · ${esc(m.note)}` : ''}</p>
       ${m.sheet?.setup ? momPicker(m) : ''}
-      ${admin ? `<div class="row" style="margin-top:12px"><button class="btn ghost" data-act="sc-reopen" data-id="${m.id}">↺ Reopen for scoring</button></div>` : '<p class="muted small">To change a saved result, ask the admin.</p>'}
+      ${admin ? `<div class="row" style="margin-top:12px"><button class="btn ghost" data-act="sc-reopen" data-id="${m.id}">↺ Reopen for scoring</button><button class="btn ghost danger-ink" data-act="sc-reset" data-id="${m.id}">⟲ Reset match</button></div>` : '<p class="muted small">To change or reset a saved result, ask the admin.</p>'}
     </div>`;
   }
   if (!m.sheet?.setup || ui.scEdit === m.id) return title + setupForm(m);
@@ -2101,6 +2101,7 @@ function scoreConsole(m, admin) {
     <div class="row sc-foot">
       <button class="btn ghost sm" data-act="sc-edit" data-id="${m.id}">✎ Players &amp; rules</button>
       ${admin ? `<button class="btn ghost sm" data-act="sc-unstart" data-id="${m.id}">Back to upcoming</button>` : ''}
+      <button class="btn ghost sm danger-ink" data-act="sc-reset" data-id="${m.id}">⟲ Reset match</button>
     </div>`;
 }
 
@@ -2533,7 +2534,7 @@ function graphsPanel(m) {
     <div class="bt-row">${bound}</div>`;
 }
 
-// Big FOUR / SIX / WICKET flash, stadium sounds and calls (mostly English, some Kannada)
+// Big FOUR / SIX / WICKET flash, stadium sounds and calls (English and Kannada, 50:50)
 // on every screen watching a live match (no voice on the scorer's own phone).
 // Every call picks a different line each time: Bengaluru gully slang, player names, friendly teasing.
 const KN_TEAM = { red: 'ಕೆಂಪು', blue: 'ನೀಲಿ', purple: 'ನೇರಳೆ', yellow: 'ಹಳದಿ', green: 'ಹಸಿರು', orange: 'ಕಿತ್ತಳೆ' };
@@ -3260,6 +3261,11 @@ const handlers = {
     }
     scoreAct({ matchId: m.id, op: 'finish', mom }, 'Result saved');
   },
+  'sc-reset': (el) => {
+    const m = matchById(el.dataset.id);
+    confirmModal(`Reset ${esc(m.label)}?`, `The match goes back to <b>upcoming</b>: ${m.status === 'done' ? 'the result, ' : ''}the players picked and every ${m.game === 'Cricket' ? 'ball' : m.game === 'Carrom' ? 'board' : 'point'} scored are deleted. This cannot be undone.`, 'Reset match',
+      () => scoreAct({ matchId: m.id, op: 'reset' }));
+  },
   'sc-finish-early': (el) => finishEarlyModal(matchById(el.dataset.id)),
   'sc-reopen': (el) => confirmModal('Reopen this match?', 'The result is taken away and the match goes back to live, so the score can be corrected. Matches that already used this result must be cleared first.', 'Reopen',
     () => scoreAct({ matchId: el.dataset.id, op: 'reopen' }, 'Match reopened')),
@@ -3767,6 +3773,7 @@ function setConn() {
   });
   store.onAuth(render);
   store.subscribe(onState);
+  setupInstall();
   window.addEventListener('hashchange', () => {
     render();
     view.classList.remove('enter');
@@ -3776,3 +3783,41 @@ function setConn() {
     scrollTo(0, 0);
   });
 })();
+
+// ── Phone app: install to the home screen ──────────
+let installEvt = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const installHidden = () => { try { return localStorage.getItem('sd2027_install_hide') === '1'; } catch { return false; } };
+function setupInstall() {
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (standalone() || SCREEN_NAME) return;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; installPill(); });
+  window.addEventListener('appinstalled', () => { installEvt = null; document.getElementById('install-pill')?.remove(); toast('Installed: open Sports Day from your home screen'); });
+  if (isIOS()) installPill();
+}
+function installPill() {
+  if (document.getElementById('install-pill') || standalone() || installHidden()) return;
+  const el = document.createElement('div');
+  el.id = 'install-pill';
+  el.innerHTML = '<button type="button" class="ip-go">📲 Install the Sports Day app</button><button type="button" class="ip-x" aria-label="Hide">✕</button>';
+  el.querySelector('.ip-go').addEventListener('click', installApp);
+  el.querySelector('.ip-x').addEventListener('click', () => { try { localStorage.setItem('sd2027_install_hide', '1'); } catch { /* private mode */ } el.remove(); });
+  document.body.append(el);
+}
+async function installApp() {
+  if (installEvt) {
+    installEvt.prompt();
+    const { outcome } = await installEvt.userChoice;
+    if (outcome === 'accepted') document.getElementById('install-pill')?.remove();
+    installEvt = null;
+    return;
+  }
+  const steps = isIOS()
+    ? '<ol class="ip-steps"><li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button <span class="ip-ico">⬆︎</span> at the bottom.</li><li>Scroll and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>'
+    : '<ol class="ip-steps"><li>Open this page in <b>Chrome</b>.</li><li>Tap the menu <span class="ip-ico">⋮</span> at the top right.</li><li>Tap <b>Install app</b> (or <b>Add to Home screen</b>), then <b>Install</b>.</li></ol>';
+  openModal(`<h2>📲 Install the Sports Day app</h2>
+    <p class="muted" style="margin-top:0">Live scores, fixtures, leaderboards and the scorer screen, opening full screen from your home screen. Free, nothing to download from a store.</p>
+    ${steps}
+    <div class="foot"><button type="button" class="btn gold" data-close>Got it</button></div>`, () => {});
+}

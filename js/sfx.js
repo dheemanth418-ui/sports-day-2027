@@ -4,7 +4,7 @@
 
 const PREF_KEY = 'sd2027_sound';
 // Announcer voice is off by default (sound effects only); a screen can still turn it on in Admin → Data & sound.
-// cr: match commentary calls: 'mix' = mostly English with some Kannada (both on big moments),
+// cr: match commentary calls: 'mix' = English and Kannada half and half (both on big moments),
 // 'both' = English then Kannada every time, 'en', 'kn' or 'off'.
 const DEFAULTS = { on: true, volume: 0.8, voice: false, voiceName: '', rate: 1.2, music: true, cr: 'mix', v: 4 };
 const prefs = (() => {
@@ -632,9 +632,9 @@ export const sfx = {
   call(en, kn, { delay = 0, interrupt = false, force = false, big = false } = {}) {
     if (!force && (!prefs.on || prefs.cr === 'off')) return;
     let mode = force && prefs.cr === 'off' ? 'mix' : prefs.cr;
-    if (mode === 'mix') { // about 7 in 10 English, 1.5 Kannada, 1.5 both
+    if (mode === 'mix') { // 50:50 English and Kannada (and now and then both)
       const r = Math.random();
-      mode = big ? 'both' : r < 0.7 ? 'en' : r < 0.85 ? 'kn' : 'both';
+      mode = big ? 'both' : r < 0.45 ? 'en' : r < 0.9 ? 'kn' : 'both';
     }
     const hasKn = !!kannadaVoice();
     const sayKn = (mode === 'kn' || mode === 'both') && hasKn && kn;

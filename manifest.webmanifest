@@ -1,0 +1,23 @@
+{
+  "name": "MCA Sports Day 2027",
+  "short_name": "Sports Day",
+  "description": "Live scores, fixtures, leaderboards and awards for MCA Sports Day 2027.",
+  "id": "./",
+  "start_url": "./#/",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#004D59",
+  "theme_color": "#004D59",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Score a match", "short_name": "Score", "url": "./#/score", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Fixtures & live scores", "short_name": "Fixtures", "url": "./#/fixtures", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Leaderboards", "short_name": "Leaders", "url": "./#/leaders", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Points table", "short_name": "Points", "url": "./#/points", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
