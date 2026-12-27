@@ -3,12 +3,14 @@
 // LocalStore  → this browser only (tabs on the same computer stay in sync)
 // FirebaseStore → Firestore real-time document, shared with every viewer
 
-import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261216cz';
-import { defaultState } from './auction.js?v=20261216cz';
+import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261227a';
+import { defaultState } from './auction.js?v=20261227a';
+import { scoreOp } from './scoring.js?v=20261227a';
 
 const KEY = 'sd2027_state';
 const PW_KEY = 'sd2027_admin_hash';
 const SESSION_KEY = 'sd2027_admin';
+const SCORER_KEY = 'sd2027_scorer'; // { token, game }: a scorer signed in with a PIN on this phone
 const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
 
 function normalize(s) {
@@ -43,6 +45,8 @@ class Emitter {
   subscribe(fn) { this.subs.add(fn); fn(this.state); return () => this.subs.delete(fn); }
   emit() { this.subs.forEach((f) => f(this.state)); }
   onAuth(fn) { this.authSubs.add(fn); }
+  scorer() { return safe(() => JSON.parse(localStorage.getItem(SCORER_KEY))) || null; }
+  scorerLogout() { safe(() => localStorage.removeItem(SCORER_KEY)); this.emitAuth(); }
   emitAuth() { this.authSubs.forEach((f) => f()); }
 }
 
@@ -81,6 +85,9 @@ class LocalStore extends Emitter {
     this.emitAuth();
   }
   async logout() { safe(() => sessionStorage.removeItem(SESSION_KEY)); this.emitAuth(); }
+  score(body) { return this.update((s) => scoreOp(s, body)); }
+  async scorerLogin() { throw new Error('Scorer PINs need the Vercel server'); }
+  async scorers() { throw new Error('Scorer PINs need the Vercel server'); }
   async savePhotos(set) {
     const all = { ...(safe(() => JSON.parse(localStorage.getItem('sd2027_photos'))) || {}) };
     Object.entries(set).forEach(([id, url]) => { if (url) all[id] = url; else delete all[id]; });
@@ -136,7 +143,7 @@ class ServerStore extends Emitter {
       // The admin makes the changes itself and reads the database directly, so it
       // polls slowly; viewers share the CDN copy and can poll fast at no extra cost.
       const adminPage = this.isAdminTab() && location.hash.startsWith('#/admin');
-      const going = this.state?.auction?.status && this.state.auction.status !== 'idle';
+      const going = (this.state?.auction?.status && this.state.auction.status !== 'idle') || (this.state?.matches || []).some((m) => m.status === 'live');
       setTimeout(tick, adminPage ? POLL_ADMIN_MS : this.isProjector() ? 500 : going ? POLL_LIVE_MS : POLL_MS);
     };
     setTimeout(tick, POLL_MS);
@@ -163,10 +170,10 @@ class ServerStore extends Emitter {
   statePath() { return this.isAdminTab() || this.isProjector() ? `state?fresh=${Date.now()}` : 'state'; }
 
   async poll() {
-    if (this.busy) return;
+    if (this.busy || this.scoring) return;
     try {
       const r = await api(this.statePath(), { shared: !this.isAdminTab() && !this.isProjector() });
-      if (!r.ok || this.busy) return;
+      if (!r.ok || this.busy || this.scoring) return;
       this.needs = r.json.needsSetup;
       if ((r.json.photosRev || 0) !== this.photosRev) await this.loadPhotos(r.json.photosRev, true);
       const remote = r.json.state;
@@ -263,6 +270,56 @@ class ServerStore extends Emitter {
     this.emit();
   }
 
+  // ── Live scoring ──
+  // A scorer's tap shows at once on this phone, then is sent to the server in order.
+  // If the server says no, the screen goes back to the server's data.
+  scoring = 0;
+  scoreQueue = Promise.resolve();
+  score(body) {
+    // A tap means "one more" on what this phone shows now, so number it from the latest data here.
+    if (['ev', 'undo'].includes(body.op)) {
+      const m = (this.state.matches || []).find((x) => x.id === body.matchId);
+      body = { ...body, n: m?.sheet?.ev?.length || 0 };
+    }
+    const draft = structuredClone(this.state);
+    const msg = scoreOp(draft, body); // a rule says no: nothing is sent
+    if (['ev', 'undo'].includes(body.op)) { this.state = draft; this.emit(); } // taps show at once; results wait for the server
+    this.scoring++;
+    const send = async () => {
+      const r = await api('score', {
+        method: 'POST', timeout: 12000,
+        headers: { 'x-admin-token': this.token || '' },
+        body: JSON.stringify({ ...body, token: this.scorer()?.token || '' }),
+      }).catch(() => ({ ok: false, status: 0, json: {} }));
+      this.scoring--;
+      if (r.json.state && (!r.ok || this.scoring === 0)) { this.state = normalize(r.json.state); this.backup(); this.emit(); }
+      if (r.ok) { this.setSync('saved'); return r.json.msg ?? msg; }
+      if (r.json.signedOut) this.scorerLogout();
+      if (r.status === 0) { await this.poll(); this.setSync('offline'); }
+      throw new Error(r.status === 0 ? 'Not saved: no internet connection. Check the score and tap again.' : r.json.error || 'Not saved. Please try again.');
+    };
+    this.setSync('saving');
+    const job = this.scoreQueue.then(send);
+    this.scoreQueue = job.catch(() => {});
+    return job;
+  }
+  async scorerLogin(pin) {
+    const r = await api('score', { method: 'POST', body: JSON.stringify({ pin }) }).catch(() => ({ ok: false, status: 0, json: {} }));
+    if (!r.ok) throw new Error(r.status === 0 ? 'No internet connection' : r.json.error || 'Could not sign in');
+    safe(() => localStorage.setItem(SCORER_KEY, JSON.stringify({ token: r.json.token, game: r.json.game })));
+    this.emitAuth();
+    return r.json.game;
+  }
+  // Scorer PINs (admin only).
+  async scorers(body) {
+    const r = await api('scorers', {
+      method: body ? 'PUT' : 'GET',
+      headers: { 'x-admin-token': this.token || '' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    }).catch(() => ({ ok: false, status: 0, json: {} }));
+    if (!r.ok) throw new Error(r.status === 0 ? 'No internet connection' : r.json.error || 'Could not load the scorer PINs');
+    return r.json;
+  }
   // Player form links and e-mails (admin only).
   async forms(body) {
     const r = await api('forms', {

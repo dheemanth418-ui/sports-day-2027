@@ -98,6 +98,20 @@ League tables: win 2 pts, draw 1 (changeable under Fixtures & results). Teams le
 If the top teams are still level, the Sports Committee decides; the admin can set the Final teams by editing the Final, or add a play-off as a Final.
 A result that later matches depend on cannot be changed until those matches are cleared, so the draw never gets out of step.
 
+## Live scoring & awards
+
+- **Formats** (Admin → Fixtures → Create fixtures picks these by default):
+  - Chess and Carrom: each team plays 5 games against opponents drawn by chit, then 3rd place and Final from the league table.
+  - Badminton: every team plays every other team twice, then 3rd place and Final.
+  - Cricket: two semi-finals, 3rd place and Final.
+- **Scorers** use `#/score` on their phone and sign in with a PIN. Set the PINs in Admin → 🎯 Scoring & awards: one per game, plus "All games" for the head scorer. A PIN only scores its own game; changing it signs that scorer out.
+- **Every tap shows live** on match cards, the projector and `#/match/<id>`, the public match centre with the full cricket scorecard (batting, bowling, extras, fall of wickets, over by over).
+- **Scoring is a list of taps** (`match.sheet.ev`), so ↶ Undo removes the last one. "Finish now" saves a result when time is up. Only the admin can reopen a saved result.
+- **Match rules**: chess minutes, carrom target, badminton points/cap/games for league and Final, cricket overs, players, overs per bowler and wide/no-ball runs. Set in Admin; each match can override them on the scorer screen.
+- **Awards** (`#/awards`) are worked out from the scores: Orange and Purple Caps, Player of the series, Players of the match (suggested by impact points, umpires confirm), highest score, best bowling, most sixes, best fielder, badminton best pair and player, Grandmaster of MCA, best carrom duo, Sports Day MVP and Best Female Player. The committee adds special awards (Fair Play, Best Catch…) in Admin.
+- **Rule 17**: the scorer list and Admin show which teams have fielded a woman in each sport.
+- Code: `js/scoring.js` (rules, no imports, also used by the server), `/api/score` and `/api/scorers` in `lib/core.js`, tests in `tests/scoring.test.mjs`.
+
 ## Points table & Overall Champions (Phase 3)
 
 - Each game gives points for **1st, 2nd, 3rd and 4th** place. Default 10 · 7 · 5 · 3, set separately per game in **Admin → 🏅 Points** (e.g. give Cricket more weight).

@@ -1,0 +1,728 @@
+// Live scoring for every game. The scorer's taps are kept on the match as a list
+// of events (match.sheet.ev); every score, scorecard and award is worked out from
+// that list, so Undo is simply "take the last event away".
+//
+// No imports: the server (lib/core.js) applies scorers' changes with this same file.
+//
+//   match.sheet = { setup: { a: [playerIds], b: [playerIds], …rules }, ev: [ … ] }
+//   Chess      ev: { t: 'res', w: 'a' | 'b' | 'd' }
+//   Carrom     ev: { t: 'board', w: 'a' | 'b', p: points, q: true if the queen was covered }
+//   Badminton  ev: { t: 'pt', w: 'a' | 'b' }                       (rally scoring)
+//   Cricket    ev: { t: 'bat', id, end: 's' | 'n' }  a new batter (striker / non-striker end)
+//                  { t: 'bowl', id }                 the bowler for the over
+//                  { t: 'ball', r, x, xr, w, out, f } r runs off the bat; x '' | 'wd' | 'nb' | 'b' | 'lb';
+//                                                    xr extra runs run (byes, wides run); w how out; f fielder
+//                  { t: 'swap' } change strike · { t: 'end' } close the innings · { t: 'retire', id }
+
+export const SCORE_GAMES = ['Chess', 'Carrom', 'Badminton', 'Cricket'];
+
+export const DEFAULT_SCORE_RULES = {
+  Chess: { minutes: 10 },
+  Carrom: { to: 25 },
+  // League and 3rd place: one game to 21. Final: best of 3 games to 15.
+  Badminton: { to: 21, cap: 30, games: 1, finalTo: 15, finalCap: 21, finalGames: 3 },
+  Cricket: { overs: 6, players: 11, maxPerBowler: 2, wideRuns: 1, nbRuns: 1 },
+};
+
+// Players on each side: [fewest, most].
+export const SIDE_SIZE = { Chess: [1, 1], Carrom: [2, 2], Badminton: [1, 2], Cricket: [2, 15] };
+
+export const HOW_OUT = {
+  bowled: 'Bowled', caught: 'Caught', lbw: 'LBW', stumped: 'Stumped', runout: 'Run out', hitwicket: 'Hit wicket',
+};
+const BOWLER_WICKET = new Set(['bowled', 'caught', 'lbw', 'stumped', 'hitwicket']);
+const FIELDER_WICKET = new Set(['caught', 'stumped', 'runout']);
+
+const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
+const int = (v, lo, hi, d) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d;
+};
+const other = (side) => (side === 'a' ? 'b' : 'a');
+
+export function scoreRules(s) {
+  const r = s.scoreRules || {};
+  return Object.fromEntries(SCORE_GAMES.map((g) => [g, { ...DEFAULT_SCORE_RULES[g], ...(r[g] || {}) }]));
+}
+
+// The players of a team who can be picked to play.
+export const squadOf = (s, teamId) => (s.players || []).filter((p) => p.team === teamId && ['sold', 'assigned'].includes(p.status));
+
+const findMatch = (s, id) => (s.matches || []).find((m) => m.id === id);
+const sheetOf = (m) => m.sheet || { setup: null, ev: [] };
+export const hasSetup = (m) => !!m.sheet?.setup;
+
+// ── Setting up a match (who plays, the rules for this match) ─────
+export function defaultSetup(s, m) {
+  const R = scoreRules(s)[m.game];
+  if (m.game === 'Carrom') return { a: [], b: [], to: R.to };
+  if (m.game === 'Badminton') {
+    const fin = m.stage === 'final';
+    return { a: [], b: [], to: fin ? R.finalTo : R.to, cap: fin ? R.finalCap : R.cap, games: fin ? R.finalGames : R.games, serve: 'a' };
+  }
+  if (m.game === 'Cricket') return { a: [], b: [], overs: R.overs, players: R.players, maxPerBowler: R.maxPerBowler, wideRuns: R.wideRuns, nbRuns: R.nbRuns, toss: '', bat: '' };
+  return { a: [], b: [] };
+}
+
+export function cleanSetup(s, m, data = {}) {
+  const base = { ...defaultSetup(s, m), ...(m.sheet?.setup || {}) };
+  const [lo, hi] = SIDE_SIZE[m.game] || [1, 15];
+  const out = { ...base };
+  for (const side of ['a', 'b']) {
+    const team = m[side];
+    if (!team) throw new Error('Start the match first: both teams must be known');
+    const ids = [...new Set((data[side] ?? base[side] ?? []).map(String))];
+    const squad = new Set(squadOf(s, team).map((p) => p.id));
+    const stranger = ids.find((id) => !squad.has(id));
+    if (stranger) throw new Error('Pick players from the team\'s own squad');
+    if (ids.length < lo || ids.length > hi) {
+      throw new Error(lo === hi ? `Pick ${lo} player${lo > 1 ? 's' : ''} for each team` : `Pick ${lo} to ${hi} players for each team`);
+    }
+    out[side] = ids;
+  }
+  if (m.game === 'Badminton' && out.a.length !== out.b.length) throw new Error('Both sides need the same number of players (singles or doubles)');
+  if (m.game === 'Carrom') out.to = int(data.to ?? base.to, 1, 200, 25);
+  if (m.game === 'Badminton') {
+    out.to = int(data.to ?? base.to, 1, 99, 21);
+    out.cap = Math.max(out.to, int(data.cap ?? base.cap, 1, 99, 30));
+    out.games = [1, 3, 5].includes(Number(data.games ?? base.games)) ? Number(data.games ?? base.games) : 1;
+    out.serve = (data.serve ?? base.serve) === 'b' ? 'b' : 'a';
+  }
+  if (m.game === 'Cricket') {
+    out.overs = int(data.overs ?? base.overs, 1, 50, 6);
+    out.players = int(data.players ?? base.players, 2, 15, 11);
+    out.maxPerBowler = int(data.maxPerBowler ?? base.maxPerBowler, 0, 50, 0);
+    out.wideRuns = int(data.wideRuns ?? base.wideRuns, 0, 5, 1);
+    out.nbRuns = int(data.nbRuns ?? base.nbRuns, 0, 5, 1);
+    out.toss = ['a', 'b'].includes(data.toss ?? base.toss) ? (data.toss ?? base.toss) : '';
+    out.bat = ['a', 'b'].includes(data.bat ?? base.bat) ? (data.bat ?? base.bat) : '';
+    if (!out.toss || !out.bat) throw new Error('Choose who won the toss and who bats first');
+    if (out.a.length > out.players || out.b.length > out.players) throw new Error(`Pick at most ${out.players} players for each team`);
+    const ev = m.sheet?.ev || [];
+    if (ev.length && base.bat && out.bat !== base.bat) throw new Error('The match has started: who bats first cannot change now. Undo every ball first.');
+    // anyone who has already batted or bowled must stay in the team
+    const used = new Set(ev.flatMap((e) => [e.id, e.out, e.f].filter(Boolean)));
+    const dropped = [...used].find((id) => !out.a.includes(id) && !out.b.includes(id));
+    if (dropped) throw new Error('A player who has already played in this match cannot be left out');
+  }
+  return out;
+}
+
+// ── Cricket ─────────────────────────────────────────
+export const oversText = (balls) => `${Math.floor(balls / 6)}${balls % 6 ? `.${balls % 6}` : ''}`;
+
+function newInnings(side, setup) {
+  const xi = setup?.[side]?.length || setup?.players || 11;
+  return {
+    side, runs: 0, wkts: 0, balls: 0, maxWkts: Math.max(1, xi - 1),
+    ext: { wd: 0, nb: 0, b: 0, lb: 0 },
+    bat: [], bowl: [], fow: [], overs: [],
+    s: null, n: null, bowler: null, lastBowler: null,
+    over: [], overConceded: 0, part: { r: 0, b: 0 },
+    closed: false, why: '', target: null,
+  };
+}
+const batter = (inn, id) => {
+  let b = inn.bat.find((x) => x.id === id);
+  if (!b) { b = { id, r: 0, b: 0, f4: 0, f6: 0, out: null, retired: false }; inn.bat.push(b); }
+  return b;
+};
+const bowlerRec = (inn, id) => {
+  let b = inn.bowl.find((x) => x.id === id);
+  if (!b) { b = { id, balls: 0, r: 0, w: 0, m: 0, wd: 0, nb: 0 }; inn.bowl.push(b); }
+  return b;
+};
+
+function playBall(inn, e, setup) {
+  const x = e.x || '';
+  const r = Number(e.r) || 0;
+  const xr = Number(e.xr) || 0;
+  const legal = x !== 'wd' && x !== 'nb';
+  const bw = bowlerRec(inn, inn.bowler);
+  const st = batter(inn, inn.s);
+  let total = 0;
+  let charged = 0; // runs against the bowler
+  let label;
+  if (x === 'wd') {
+    const pen = (setup.wideRuns ?? 1) + xr;
+    inn.ext.wd += pen; total = pen; charged = pen; bw.wd++;
+    label = `${pen > 1 ? pen : ''}wd`;
+  } else if (x === 'nb') {
+    const pen = setup.nbRuns ?? 1;
+    inn.ext.nb += pen; inn.ext.b += xr;
+    st.r += r; st.b++;
+    if (r === 4) st.f4++;
+    if (r === 6) st.f6++;
+    total = pen + r + xr; charged = pen + r; bw.nb++;
+    label = `${r + xr ? r + xr : ''}nb`;
+  } else if (x === 'b' || x === 'lb') {
+    inn.ext[x] += xr; total = xr; st.b++;
+    label = `${xr}${x}`;
+  } else {
+    st.r += r; st.b++;
+    if (r === 4) st.f4++;
+    if (r === 6) st.f6++;
+    total = r; charged = r;
+    label = String(r);
+  }
+  if (legal) { inn.balls++; bw.balls++; }
+  bw.r += charged;
+  inn.runs += total;
+  inn.overConceded += charged;
+  inn.part.r += total;
+  if (legal) inn.part.b++;
+
+  // the batters swap ends for every odd run they ran
+  const ran = x === 'wd' ? xr : x === 'nb' ? r + xr : x ? xr : r;
+  const boundary = !x && (r === 4 || r === 6);
+  if (ran % 2 === 1 && !boundary) [inn.s, inn.n] = [inn.n, inn.s];
+
+  if (e.w) {
+    const outId = e.out || st.id;
+    const ob = batter(inn, outId);
+    ob.out = { k: e.w, bw: BOWLER_WICKET.has(e.w) ? inn.bowler : null, f: e.f || null };
+    if (BOWLER_WICKET.has(e.w)) bw.w++;
+    inn.wkts++;
+    if (inn.s === outId) inn.s = null;
+    else if (inn.n === outId) inn.n = null;
+    inn.fow.push({ runs: inn.runs, w: inn.wkts, id: outId, ov: oversText(inn.balls) });
+    inn.part = { r: 0, b: 0 };
+    label = label === '0' ? 'W' : `${label}+W`;
+  }
+  inn.over.push(label);
+
+  if (legal && inn.balls % 6 === 0) {
+    if (inn.overConceded === 0 && inn.over.length === 6) bw.m++;
+    inn.overs.push({ bowler: inn.bowler, balls: inn.over, runs: inn.overConceded });
+    inn.over = [];
+    inn.overConceded = 0;
+    inn.lastBowler = inn.bowler;
+    inn.bowler = null;
+    [inn.s, inn.n] = [inn.n, inn.s];
+  }
+}
+
+function closeCheck(inn, setup) {
+  if (inn.closed) return;
+  if (inn.target && inn.runs >= inn.target) { inn.closed = true; inn.why = 'target'; return; }
+  if (inn.wkts >= inn.maxWkts) { inn.closed = true; inn.why = 'all out'; return; }
+  if (inn.balls >= (setup.overs || 6) * 6) { inn.closed = true; inn.why = 'overs'; }
+}
+
+// The whole match worked out from the events.
+export function cricket(m) {
+  const { setup, ev } = sheetOf(m);
+  const first = setup?.bat || 'a';
+  const inns = [newInnings(first, setup), newInnings(other(first), setup)];
+  let i = 0;
+  if (setup?.bat) {
+    for (const e of ev) {
+      if (inns[i].closed) {
+        if (i === 1) break;
+        i = 1;
+        inns[1].target = inns[0].runs + 1;
+      }
+      const inn = inns[i];
+      if (e.t === 'bat') {
+        const b = batter(inn, e.id);
+        b.retired = false;
+        const end = e.end === 'n' ? 'n' : 's';
+        const alt = end === 's' ? 'n' : 's';
+        if (!inn[end]) inn[end] = e.id;
+        else if (!inn[alt]) inn[alt] = e.id;
+      } else if (e.t === 'bowl') {
+        inn.bowler = e.id;
+        bowlerRec(inn, e.id);
+      } else if (e.t === 'swap') [inn.s, inn.n] = [inn.n, inn.s];
+      else if (e.t === 'retire') {
+        const b = batter(inn, e.id);
+        b.retired = true;
+        if (inn.s === e.id) inn.s = null; else if (inn.n === e.id) inn.n = null;
+      } else if (e.t === 'end') { inn.closed = true; inn.why = 'closed'; } else if (e.t === 'ball') playBall(inn, e, setup);
+      closeCheck(inn, setup);
+    }
+    if (inns[0].closed && i === 0) { i = 1; inns[1].target = inns[0].runs + 1; }
+  }
+  const cur = inns[i];
+  const done = inns[1].closed;
+  let need = null;
+  if (!setup?.bat) need = 'setup';
+  else if (done) need = null;
+  else if (!cur.s || !cur.n) need = 'batter';
+  else if (!cur.bowler) need = 'bowler';
+  else need = 'ball';
+  let winner = null, tie = false, note = '';
+  if (done) {
+    const [A, B] = inns;
+    if (B.runs >= B.target) {
+      winner = B.side;
+      const w = B.maxWkts - B.wkts;
+      const left = (setup.overs || 6) * 6 - B.balls;
+      note = `won by ${w} wicket${w === 1 ? '' : 's'}${left ? ` (${left} ball${left === 1 ? '' : 's'} left)` : ''}`;
+    } else if (B.runs === A.runs) { tie = true; note = 'Match tied'; } else {
+      winner = A.side;
+      const d = A.runs - B.runs;
+      note = `won by ${d} run${d === 1 ? '' : 's'}`;
+    }
+  }
+  return { inns, i, cur, need, done, winner, tie, note, setup };
+}
+
+export const inningsScore = (inn) => `${inn.runs}/${inn.wkts} (${oversText(inn.balls)})`;
+export const runRate = (runs, balls) => (balls ? (runs * 6 / balls).toFixed(2) : '0.00');
+export const extrasTotal = (inn) => inn.ext.wd + inn.ext.nb + inn.ext.b + inn.ext.lb;
+
+// "c Arjun b Neha", "run out (Ravi)", "not out"
+export function howOut(b, name) {
+  if (b.retired && !b.out) return 'retired';
+  if (!b.out) return 'not out';
+  const { k, bw, f } = b.out;
+  const n = (id) => (id ? name(id) : '');
+  if (k === 'bowled') return `b ${n(bw)}`;
+  if (k === 'caught') return f && f === bw ? `c & b ${n(bw)}` : `c ${n(f) || '?'} b ${n(bw)}`;
+  if (k === 'lbw') return `lbw b ${n(bw)}`;
+  if (k === 'stumped') return `st ${n(f) || '?'} b ${n(bw)}`;
+  if (k === 'hitwicket') return `hit wicket b ${n(bw)}`;
+  if (k === 'runout') return `run out${f ? ` (${n(f)})` : ''}`;
+  return k;
+}
+
+// ── Badminton (rally scoring) ───────────────────────
+export function rally(m) {
+  const { setup, ev } = sheetOf(m);
+  const to = setup?.to || 21, cap = setup?.cap || 30, games = setup?.games || 1;
+  const need = Math.floor(games / 2) + 1;
+  const gs = [{ a: 0, b: 0, w: null }];
+  const won = { a: 0, b: 0 };
+  let server = setup?.serve || 'a';
+  let done = false, winner = null;
+  for (const e of ev) {
+    if (done || e.t !== 'pt') continue;
+    const g = gs[gs.length - 1];
+    g[e.w]++;
+    server = e.w;
+    const hi = Math.max(g.a, g.b), lo = Math.min(g.a, g.b);
+    if ((hi >= to && hi - lo >= 2) || hi >= cap) {
+      g.w = e.w;
+      won[e.w]++;
+      if (won[e.w] >= need) { done = true; winner = e.w; } else gs.push({ a: 0, b: 0, w: null });
+    }
+  }
+  const g = gs[gs.length - 1];
+  const point = !done && (() => { // game point / match point
+    const lead = g.a > g.b ? 'a' : g.b > g.a ? 'b' : null;
+    if (!lead) return null;
+    const hi = g[lead], lo = g[other(lead)];
+    if (!((hi + 1 >= to && hi + 1 - lo >= 2) || hi + 1 >= cap)) return null;
+    return { side: lead, match: won[lead] + 1 >= need };
+  })();
+  return { gs, won, need, done, winner, server, to, cap, games, point };
+}
+
+// ── Carrom ──────────────────────────────────────────
+export function carrom(m) {
+  const { setup, ev } = sheetOf(m);
+  const to = setup?.to || 25;
+  const tot = { a: 0, b: 0 };
+  const boards = [];
+  let done = false, winner = null;
+  for (const e of ev) {
+    if (done || e.t !== 'board') continue;
+    tot[e.w] += e.p;
+    boards.push({ ...e, a: tot.a, b: tot.b });
+    if (tot[e.w] >= to) { done = true; winner = e.w; }
+  }
+  return { tot, boards, to, done, winner };
+}
+
+// ── Chess ───────────────────────────────────────────
+export function chess(m) {
+  const e = (sheetOf(m).ev || []).find((x) => x.t === 'res');
+  const w = e ? (e.w === 'd' ? 'draw' : e.w) : null;
+  return { done: !!e, winner: w };
+}
+
+// ── The same summary for every game ─────────────────
+// done: the scorer's events decide the match · winner 'a' | 'b' | 'draw' | null
+export function summary(m) {
+  if (m.game === 'Cricket') {
+    const c = cricket(m);
+    const [x, y] = c.inns;
+    const by = { [x.side]: x, [y.side]: y };
+    const txt = (inn) => (inn.balls || inn.runs || inn.wkts || inn.closed ? `${inn.runs}/${inn.wkts} (${oversText(inn.balls)})` : '');
+    return { done: c.done, winner: c.winner, tie: c.tie, scoreA: txt(by.a), scoreB: txt(by.b), note: c.note };
+  }
+  if (m.game === 'Badminton') {
+    const r = rally(m);
+    const list = r.gs.filter((g) => g.a || g.b).map((g) => `${g.a}-${g.b}`).join(', ');
+    if (r.games === 1) return { done: r.done, winner: r.winner, scoreA: String(r.gs[0].a), scoreB: String(r.gs[0].b), note: '' };
+    return { done: r.done, winner: r.winner, scoreA: String(r.won.a), scoreB: String(r.won.b), note: list ? `Games ${list}` : '' };
+  }
+  if (m.game === 'Carrom') {
+    const c = carrom(m);
+    return { done: c.done, winner: c.winner, scoreA: String(c.tot.a), scoreB: String(c.tot.b), note: c.boards.length ? `${c.boards.length} board${c.boards.length === 1 ? '' : 's'}` : '' };
+  }
+  const c = chess(m);
+  const pts = (side) => (c.winner === 'draw' ? '½' : c.winner === side ? '1' : c.winner ? '0' : '');
+  return { done: c.done, winner: c.winner, scoreA: pts('a'), scoreB: pts('b'), note: '' };
+}
+
+// ── Checking a scorer's tap before it is saved ──────
+export function checkEvent(m, raw) {
+  const e = raw || {};
+  const st = sheetOf(m).setup;
+  if (!st) throw new Error('Pick the players first');
+  if (m.game === 'Chess') {
+    if (e.t !== 'res' || !['a', 'b', 'd'].includes(e.w)) throw new Error('Choose the result');
+    if (chess(m).done) throw new Error('This game already has a result');
+    return { t: 'res', w: e.w };
+  }
+  if (m.game === 'Carrom') {
+    if (e.t !== 'board' || !['a', 'b'].includes(e.w)) throw new Error('Choose who won the board');
+    const p = Math.round(Number(e.p));
+    if (!(p >= 1 && p <= 40)) throw new Error('Board points must be from 1 to 40');
+    if (carrom(m).done) throw new Error(`The game is over: a side has reached ${st.to}`);
+    return { t: 'board', w: e.w, p, q: !!e.q };
+  }
+  if (m.game === 'Badminton') {
+    if (e.t !== 'pt' || !['a', 'b'].includes(e.w)) throw new Error('Tap the side that won the rally');
+    if (rally(m).done) throw new Error('The match is over');
+    return { t: 'pt', w: e.w };
+  }
+  // Cricket
+  const c = cricket(m);
+  if (c.done) throw new Error('The match is over');
+  const inn = c.cur;
+  const batting = st[inn.side] || [];
+  const bowling = st[other(inn.side)] || [];
+  if (e.t === 'bat') {
+    if (!batting.includes(e.id)) throw new Error('Pick a batter from the batting team');
+    const b = inn.bat.find((x) => x.id === e.id);
+    if (b && (b.out || [inn.s, inn.n].includes(e.id))) throw new Error('That batter has already batted');
+    if (inn.s && inn.n) throw new Error('Both batters are already in');
+    const end = e.end === 'n' && !inn.n ? 'n' : !inn.s ? 's' : 'n';
+    return { t: 'bat', id: e.id, end };
+  }
+  if (e.t === 'bowl') {
+    if (!bowling.includes(e.id)) throw new Error('Pick a bowler from the fielding team');
+    if (inn.over.length) throw new Error('The over has started: finish it first');
+    if (e.id === inn.lastBowler) throw new Error('A bowler cannot bowl two overs in a row');
+    const max = st.maxPerBowler || 0;
+    const done = Math.floor((inn.bowl.find((x) => x.id === e.id)?.balls || 0) / 6);
+    if (max && done >= max) throw new Error(`Each bowler can bowl at most ${max} over${max === 1 ? '' : 's'}`);
+    return { t: 'bowl', id: e.id };
+  }
+  if (e.t === 'swap') { if (!inn.s && !inn.n) throw new Error('No batters in'); return { t: 'swap' }; }
+  if (e.t === 'end') return { t: 'end' };
+  if (e.t === 'retire') {
+    if (![inn.s, inn.n].includes(e.id)) throw new Error('Pick a batter who is in');
+    return { t: 'retire', id: e.id };
+  }
+  if (e.t !== 'ball') throw new Error('Unknown action');
+  if (c.need === 'batter') throw new Error('Choose the new batter first');
+  if (c.need === 'bowler') throw new Error('Choose the bowler for this over first');
+  const x = ['', 'wd', 'nb', 'b', 'lb'].includes(e.x || '') ? e.x || '' : null;
+  if (x === null) throw new Error('Unknown extra');
+  const r = int(e.r, 0, 7, 0), xr = int(e.xr, 0, 7, 0);
+  if ((x === 'wd' || x === 'b' || x === 'lb') && r) throw new Error('No runs off the bat on a wide, bye or leg bye');
+  if ((x === 'b' || x === 'lb') && !xr) throw new Error('How many byes?');
+  const out = { t: 'ball', r, x, xr };
+  if (e.w) {
+    if (!HOW_OUT[e.w]) throw new Error('Choose how the batter is out');
+    if (x === 'wd' && !['stumped', 'runout', 'hitwicket'].includes(e.w)) throw new Error('Off a wide, only stumped, run out or hit wicket');
+    if (x === 'nb' && e.w !== 'runout') throw new Error('Off a no-ball, only run out');
+    if ((x === 'b' || x === 'lb') && e.w !== 'runout') throw new Error('Off a bye, only run out');
+    const who = e.w === 'runout' ? e.out : inn.s;
+    if (![inn.s, inn.n].includes(who)) throw new Error('Choose which batter is out');
+    if (FIELDER_WICKET.has(e.w) && e.f && !bowling.includes(e.f)) throw new Error('The fielder must be from the fielding team');
+    if (e.w === 'caught' && !e.f) throw new Error('Who took the catch?');
+    Object.assign(out, { w: e.w, out: who, f: FIELDER_WICKET.has(e.w) ? e.f || null : null });
+  }
+  return out;
+}
+
+// ── Can this result be changed? (nothing built on it has started) ──
+export function dependentsStarted(s, m) {
+  return (s.matches || []).find((k) => k.game === m.game && k.id !== m.id && k.status !== 'scheduled' && ['aFrom', 'bFrom'].some((f) => {
+    const src = k[f] || '';
+    return src === `W:${m.id}` || src === `L:${m.id}` || (m.stage === 'league' && src.startsWith('R:'));
+  }));
+}
+
+// Who plays this match, once the earlier results are in. Teams from the league
+// table (R:n) are worked out on the scorer's screen and checked loosely here.
+function knownSide(s, m, side, depth = 0) {
+  if (m[side]) return m[side];
+  const src = m[`${side}From`] || '';
+  const [kind, ref] = src.split(':');
+  if (kind === 'W' || kind === 'L') {
+    const from = findMatch(s, ref);
+    if (!from || from.status !== 'done' || !['a', 'b'].includes(from.winner) || depth > 8) return null;
+    return knownSide(s, from, kind === 'W' ? from.winner : other(from.winner), depth + 1);
+  }
+  return kind === 'R' ? undefined : null; // undefined: decided by the table
+}
+
+// ── Scorer actions (used by the server and by the offline copy) ──
+export function scoreOp(s, body) {
+  const m = findMatch(s, body.matchId);
+  if (!m) throw new Error('Match not found');
+  const sheet = () => { if (!m.sheet) m.sheet = { setup: null, ev: [] }; return m.sheet; };
+  const len = m.sheet?.ev?.length || 0;
+  const sameLength = () => {
+    if (Number(body.n) !== len) {
+      const err = new Error('Someone else is scoring this match too: the screen has been refreshed. Check the score and tap again.');
+      err.conflict = true;
+      throw err;
+    }
+  };
+  switch (body.op) {
+    case 'start': {
+      if (m.status === 'live') return 'Already live';
+      if (m.status === 'done') throw new Error(`${m.label} already has a result`);
+      const teams = new Set((s.teams || []).map((t) => t.id));
+      const pick = {};
+      for (const side of ['a', 'b']) {
+        const known = knownSide(s, m, side);
+        if (known === null) throw new Error('Both teams must be known before the match starts');
+        if (known === undefined) { // from the league table: every league match must be over
+          const league = (s.matches || []).filter((k) => k.game === m.game && k.stage === 'league');
+          if (!league.length || league.some((k) => k.status !== 'done')) throw new Error('The league is not finished yet');
+          if (!teams.has(body[side])) throw new Error('Both teams must be known before the match starts');
+          pick[side] = body[side];
+        } else pick[side] = known;
+      }
+      if (pick.a === pick.b) throw new Error('A team cannot play itself');
+      Object.assign(m, { a: pick.a, b: pick.b, status: 'live', startedAt: Date.now() });
+      return 'Match is live';
+    }
+    case 'setup': {
+      if (m.status !== 'live') throw new Error('Start the match first');
+      const setup = cleanSetup(s, m, body.setup || {});
+      sheet().setup = setup;
+      return 'Players saved';
+    }
+    case 'ev': {
+      if (m.status !== 'live') throw new Error('This match is not live');
+      sameLength();
+      const e = checkEvent(m, body.ev);
+      sheet().ev.push(e);
+      return null;
+    }
+    case 'undo': {
+      if (m.status !== 'live') throw new Error('This match is not live');
+      sameLength();
+      if (!len) throw new Error('Nothing to undo');
+      m.sheet.ev.pop();
+      return 'Undone';
+    }
+    case 'finish': {
+      if (m.status !== 'live') throw new Error('This match is not live');
+      if (!m.sheet?.setup) throw new Error('Pick the players first');
+      const sm = summary(m);
+      let w = sm.winner;
+      const asked = ['a', 'b', 'draw'].includes(body.winner) ? body.winner : null;
+      if (!sm.done || sm.tie) {
+        if (!asked) throw new Error(sm.tie ? 'Tied: choose the winner of the super over' : 'The match is not finished: choose the winner (e.g. time up)');
+        w = asked;
+      }
+      if (w === 'draw' && m.stage !== 'league') throw new Error(`The ${m.label} needs a winner`);
+      const extra = String(body.note || '').trim().slice(0, 140);
+      const note = [sm.done && !sm.tie ? sm.note : sm.tie ? 'Tied, won the super over' : 'Finished early', extra].filter(Boolean).join(' · ');
+      Object.assign(m, {
+        status: 'done', winner: w, scoreA: sm.scoreA, scoreB: sm.scoreB, note, doneAt: Date.now(), resultId: uid(),
+      });
+      if (body.mom !== undefined) setMom(m, body.mom);
+      return 'Result saved';
+    }
+    case 'reopen': {
+      if (m.status !== 'done') throw new Error('This match has no result');
+      const busy = dependentsStarted(s, m);
+      if (busy) throw new Error(`${busy.label} has already started with the teams from this result`);
+      Object.assign(m, { status: 'live', winner: null, resultId: null, scoreA: '', scoreB: '', note: '' });
+      return 'Match reopened for scoring';
+    }
+    case 'mom': {
+      setMom(m, body.mom);
+      return body.mom ? 'Player of the match saved' : 'Player of the match removed';
+    }
+    default:
+      throw new Error('Unknown scoring action');
+  }
+}
+
+function setMom(m, id) {
+  if (!id) { delete m.mom; return; }
+  const st = m.sheet?.setup;
+  if (!st || ![...(st.a || []), ...(st.b || [])].includes(id)) throw new Error('The player of the match must have played in it');
+  m.mom = id;
+}
+
+// ── Short live score for cards and tickers ─────────
+export function liveLine(m, teamName) {
+  if (!m.sheet?.setup) return '';
+  if (m.game === 'Cricket') {
+    const c = cricket(m);
+    const inn = c.cur;
+    if (!inn.balls && !inn.runs && c.i === 0) return `${teamName(inn.side)} batting first`;
+    let t = `${teamName(inn.side)} ${inn.runs}/${inn.wkts} (${oversText(inn.balls)})`;
+    if (c.i === 1 && !c.done) {
+      const left = (c.setup.overs || 6) * 6 - inn.balls;
+      t += ` · need ${Math.max(0, inn.target - inn.runs)} off ${left}`;
+    }
+    return t;
+  }
+  if (m.game === 'Badminton') {
+    const r = rally(m);
+    const g = r.gs[r.gs.length - 1];
+    return `${r.games > 1 ? `Games ${r.won.a}–${r.won.b} · Game ${r.gs.length}: ` : ''}${g.a}–${g.b}`;
+  }
+  if (m.game === 'Carrom') {
+    const c = carrom(m);
+    return `${c.tot.a}–${c.tot.b}${c.boards.length ? ` · after ${c.boards.length} board${c.boards.length === 1 ? '' : 's'}` : ''} · first to ${c.to}`;
+  }
+  return 'Game in progress';
+}
+
+// ── Statistics & awards ─────────────────────────────
+const sideOfPlayer = (m, id) => (m.sheet?.setup?.a?.includes(id) ? 'a' : m.sheet?.setup?.b?.includes(id) ? 'b' : null);
+const blankStats = (p) => ({
+  id: p.id, team: p.team, gender: p.gender,
+  chess: { p: 0, w: 0, d: 0, l: 0, pts: 0 },
+  carrom: { p: 0, w: 0, l: 0, d: 0, pf: 0, pa: 0 },
+  bad: { p: 0, w: 0, l: 0, pf: 0, pa: 0 },
+  cr: { m: 0, inn: 0, r: 0, b: 0, f4: 0, f6: 0, outs: 0, hs: 0, hsNo: false, bb: 0, rc: 0, wk: 0, ct: 0, st: 0, ro: 0, best: null, mom: 0, impact: 0 },
+  mvp: 0, played: new Set(),
+});
+
+// Cricket impact for one match: 1 per run, 20 per wicket, 10 per catch, stumping or run-out.
+export function cricketImpact(m) {
+  const c = cricket(m);
+  const imp = new Map();
+  const add = (id, n) => id && imp.set(id, (imp.get(id) || 0) + n);
+  c.inns.forEach((inn) => {
+    inn.bat.forEach((b) => add(b.id, b.r));
+    inn.bowl.forEach((b) => add(b.id, 20 * b.w));
+    inn.bat.forEach((b) => { if (b.out && FIELDER_WICKET.has(b.out.k) && b.out.f) add(b.out.f, 10); });
+  });
+  return imp;
+}
+
+// MVP points across every game (shown on the Awards page):
+export const MVP_POINTS = { win: 3, draw: 1, perRuns: 10, wicket: 2, field: 1, mom: 3 };
+
+export function playerStats(s) {
+  const map = new Map((s.players || []).filter((p) => p.team).map((p) => [p.id, blankStats(p)]));
+  const get = (id) => map.get(id);
+  const pairs = { Carrom: new Map(), Badminton: new Map() };
+  for (const m of s.matches || []) {
+    const st = m.sheet?.setup;
+    if (!st || m.status === 'scheduled') continue;
+    const done = m.status === 'done';
+    const res = (side) => (!done ? null : m.winner === 'draw' ? 'd' : m.winner === side ? 'w' : 'l');
+    for (const side of ['a', 'b']) (st[side] || []).forEach((id) => get(id)?.played.add(m.game));
+    if (m.game === 'Chess' && done) {
+      for (const side of ['a', 'b']) (st[side] || []).forEach((id) => {
+        const x = get(id)?.chess; if (!x) return;
+        const r = res(side); x.p++; x[r]++; x.pts += r === 'w' ? 1 : r === 'd' ? 0.5 : 0;
+      });
+    }
+    if ((m.game === 'Carrom' || m.game === 'Badminton') && done) {
+      const pts = m.game === 'Carrom' ? carrom(m).tot : (() => { const r = rally(m); return r.gs.reduce((t, g) => ({ a: t.a + g.a, b: t.b + g.b }), { a: 0, b: 0 }); })();
+      for (const side of ['a', 'b']) {
+        const r = res(side);
+        const key = m.game === 'Carrom' ? 'carrom' : 'bad';
+        (st[side] || []).forEach((id) => {
+          const x = get(id)?.[key]; if (!x) return;
+          x.p++; x[r] = (x[r] || 0) + 1; x.pf += pts[side]; x.pa += pts[other(side)];
+        });
+        if ((st[side] || []).length === 2) {
+          const k = [...st[side]].sort().join('+');
+          const pr = pairs[m.game].get(k) || { ids: [...st[side]].sort(), team: m[side], p: 0, w: 0, l: 0, d: 0, pf: 0, pa: 0 };
+          pr.p++; pr[r]++; pr.pf += pts[side]; pr.pa += pts[other(side)];
+          pairs[m.game].set(k, pr);
+        }
+      }
+    }
+    if (m.game === 'Cricket') {
+      const c = cricket(m);
+      const seen = new Set();
+      c.inns.forEach((inn) => {
+        inn.bat.forEach((b) => {
+          const x = get(b.id)?.cr; if (!x) return;
+          x.inn++; x.r += b.r; x.b += b.b; x.f4 += b.f4; x.f6 += b.f6;
+          if (b.out) x.outs++;
+          if (b.r > x.hs || (b.r === x.hs && !b.out)) { x.hs = b.r; x.hsNo = !b.out; }
+        });
+        inn.bowl.forEach((b) => {
+          const x = get(b.id)?.cr; if (!x) return;
+          x.bb += b.balls; x.rc += b.r; x.wk += b.w;
+          if (!x.best || b.w > x.best.w || (b.w === x.best.w && b.r < x.best.r)) x.best = { w: b.w, r: b.r };
+        });
+        inn.bat.forEach((b) => {
+          if (!b.out?.f) return;
+          const x = get(b.out.f)?.cr; if (!x) return;
+          if (b.out.k === 'caught') x.ct++; else if (b.out.k === 'stumped') x.st++; else if (b.out.k === 'runout') x.ro++;
+        });
+      });
+      for (const side of ['a', 'b']) (st[side] || []).forEach((id) => { if (!seen.has(id)) { seen.add(id); const x = get(id)?.cr; if (x) x.m++; } });
+      cricketImpact(m).forEach((n, id) => { const x = get(id)?.cr; if (x) x.impact += n; });
+      if (m.mom && get(m.mom)) get(m.mom).cr.mom++;
+    }
+  }
+  const P = MVP_POINTS;
+  map.forEach((x) => {
+    const c = x.cr;
+    x.mvp = Math.round(10 * (
+      P.win * (x.chess.w + x.carrom.w + x.bad.w) + P.draw * (x.chess.d + (x.carrom.d || 0))
+      + c.r / P.perRuns + P.wicket * c.wk + P.field * (c.ct + c.st + c.ro) + P.mom * c.mom)) / 10;
+    x.played = [...x.played];
+  });
+  return { players: map, pairs };
+}
+
+// Players of one side who are women (rule 17: every sport needs a woman from each team).
+export function womenCheck(s, game) {
+  const female = new Set((s.players || []).filter((p) => p.gender === 'F').map((p) => p.id));
+  const out = Object.fromEntries((s.teams || []).map((t) => [t.id, new Set()]));
+  for (const m of s.matches || []) {
+    if (m.game !== game || !m.sheet?.setup || m.status === 'scheduled') continue;
+    for (const side of ['a', 'b']) (m.sheet.setup[side] || []).forEach((id) => { if (female.has(id) && out[m[side]]) out[m[side]].add(id); });
+  }
+  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, [...v]]));
+}
+
+export const scoringActions = {
+  saveRules(s, data) {
+    const r = scoreRules(s);
+    const n = (v, lo, hi, d) => int(v, lo, hi, d);
+    s.scoreRules = {
+      Chess: { minutes: n(data.chess_minutes, 0, 300, r.Chess.minutes) },
+      Carrom: { to: n(data.carrom_to, 1, 200, r.Carrom.to) },
+      Badminton: {
+        to: n(data.bad_to, 1, 99, r.Badminton.to), cap: n(data.bad_cap, 1, 99, r.Badminton.cap), games: [1, 3, 5].includes(Number(data.bad_games)) ? Number(data.bad_games) : r.Badminton.games,
+        finalTo: n(data.bad_finalTo, 1, 99, r.Badminton.finalTo), finalCap: n(data.bad_finalCap, 1, 99, r.Badminton.finalCap), finalGames: [1, 3, 5].includes(Number(data.bad_finalGames)) ? Number(data.bad_finalGames) : r.Badminton.finalGames,
+      },
+      Cricket: {
+        overs: n(data.cr_overs, 1, 50, r.Cricket.overs), players: n(data.cr_players, 2, 15, r.Cricket.players),
+        maxPerBowler: n(data.cr_maxPerBowler, 0, 50, r.Cricket.maxPerBowler), wideRuns: n(data.cr_wideRuns, 0, 5, r.Cricket.wideRuns), nbRuns: n(data.cr_nbRuns, 0, 5, r.Cricket.nbRuns),
+      },
+    };
+  },
+  addAward(s, { title, player, team, note }) {
+    const t = String(title || '').trim().slice(0, 60);
+    if (!t) throw new Error('Give the award a name, e.g. Best Catch');
+    if (player && !(s.players || []).some((p) => p.id === player)) throw new Error('Unknown player');
+    if (team && !(s.teams || []).some((x) => x.id === team)) throw new Error('Unknown team');
+    if (!player && !team) throw new Error('Choose a player or a team');
+    s.awards = [...(s.awards || []), { id: uid(), title: t, player: player || null, team: team || (s.players.find((p) => p.id === player)?.team ?? null), note: String(note || '').trim().slice(0, 140), t: Date.now() }];
+  },
+  deleteAward(s, id) { s.awards = (s.awards || []).filter((a) => a.id !== id); },
+  clearSheet(s, id) {
+    const m = findMatch(s, id);
+    if (!m) throw new Error('Match not found');
+    if (m.status === 'done') throw new Error('Clear the result first');
+    delete m.sheet;
+    delete m.mom;
+  },
+};

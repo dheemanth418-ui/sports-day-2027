@@ -1,17 +1,21 @@
-import { createStore } from './store.js?v=20261216cz';
-import { sfx } from './sfx.js?v=20261216cz';
-import { readPicture } from './picture.js?v=20261216cz';
+import { createStore } from './store.js?v=20261227a';
+import { sfx } from './sfx.js?v=20261227a';
+import { readPicture } from './picture.js?v=20261227a';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261216cz';
+} from './auction.js?v=20261227a';
 import {
-  FORMATS, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
+  FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261216cz';
+} from './fixtures.js?v=20261227a';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261216cz';
+} from './points.js?v=20261227a';
+import {
+  scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
+  playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
+} from './scoring.js?v=20261227a';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -96,6 +100,8 @@ const ui = {
   adminSection: 'auction', // auction | fixtures | data
   adminTab: 'auction', // inside Auction: auction | players | teams
   fxGame: GAMES[0], // inside Fixtures
+  scGame: GAMES[0], // scorer screen: which game's matches
+  scEdit: '', // scorer screen: match whose players are being changed
 };
 
 const teamById = (id) => S.teams.find((t) => t.id === id);
@@ -105,7 +111,7 @@ const matchById = (id) => (S.matches || []).find((m) => m.id === id);
 // Routes: #/<section>/<sub>, e.g. #/auction/teams, #/fixtures/cricket.
 // The old one-level links (#/live, #/teams…) still work.
 const LEGACY = { live: 'auction/live', teams: 'auction/teams', players: 'auction/players', rules: 'auction/rules' };
-const SECTIONS = ['home', 'auction', 'sports', 'fixtures', 'results', 'points', 'admin'];
+const SECTIONS = ['home', 'auction', 'sports', 'fixtures', 'results', 'points', 'awards', 'match', 'score', 'admin'];
 function where() {
   let h = location.hash.replace(/^#\/?/, '').split('?')[0];
   h = LEGACY[h] || h;
@@ -116,12 +122,12 @@ const route = () => where().section;
 
 // The site has two areas: Auction, and Sports (fixtures, results, points).
 // The top menu shows only the pages of the area you are in.
-const AREA_OF = { home: 'home', auction: 'auction', sports: 'sports', fixtures: 'sports', results: 'sports', points: 'sports', admin: 'admin' };
+const AREA_OF = { home: 'home', auction: 'auction', sports: 'sports', fixtures: 'sports', results: 'sports', points: 'sports', awards: 'sports', match: 'sports', score: 'score', admin: 'admin' };
 const AREA_NAV = {
   auction: [['auction/live', '🔨 Live auction'], ['auction/teams', '🛡️ Teams'], ['auction/players', '👥 Players'], ['auction/rules', '📋 Rules']],
-  sports: [['sports', '🏟️ Overview'], ['fixtures', '📅 Fixtures'], ['results', '🏆 Results'], ['points', '🏅 Points']],
+  sports: [['sports', '🏟️ Overview'], ['fixtures', '📅 Fixtures'], ['results', '🏆 Results'], ['points', '🏅 Points'], ['awards', '🎖️ Awards']],
 };
-const AREA_LABEL = { auction: '🔨 Auction', sports: '🏅 Sports' };
+const AREA_LABEL = { auction: '🔨 Auction', sports: '🏅 Sports', score: '🎯 Scoring' };
 function renderNav(r, sub) {
   const area = AREA_OF[r] || 'home';
   const here = area === 'auction' ? `auction/${AUCTION_TABS.some(([id]) => id === sub) ? sub : 'live'}` : r;
@@ -134,11 +140,11 @@ function renderNav(r, sub) {
   const tag = document.getElementById('area');
   tag.hidden = !AREA_LABEL[area];
   tag.textContent = AREA_LABEL[area] || '';
-  tag.href = area === 'sports' ? '#/sports' : '#/auction/live';
+  tag.href = area === 'sports' ? '#/sports' : area === 'score' ? '#/score' : '#/auction/live';
   document.body.dataset.area = area;
   const on = document.querySelector('#nav a.active'); // on phones the menu scrolls: keep this page's link in view
   if (on) on.parentElement.scrollLeft = on.offsetLeft - 60;
-  document.title = `${SCREEN_NAME ? SCREEN_NAME + ' · ' : ''}${{ auction: 'Auction · ', sports: 'Sports · ', admin: 'Admin · ' }[area] || ''}Sports Day 2027 · MCA`;
+  document.title = `${SCREEN_NAME ? SCREEN_NAME + ' · ' : ''}${{ auction: 'Auction · ', sports: 'Sports · ', admin: 'Admin · ', score: 'Scoring · ' }[area] || ''}Sports Day 2027 · MCA`;
 }
 // ?projector in the link opens a screen straight in projector layout (no full-screen prompt), for OBS or a second laptop;
 // ?screen=Name puts a name in the window title so OBS can tell two screens apart.
@@ -608,6 +614,7 @@ function matchCard(m, admin = false) {
       <div class="mteams">${sideHtml(m, 'a')}<span class="vs">vs</span>${sideHtml(m, 'b')}</div>
       ${status}
       ${resultLine(m)}
+      ${matchExtra(m)}
       ${admin ? adminMatchButtons(m) : ''}
     </article>`;
 }
@@ -865,9 +872,10 @@ function loginView() {
 // ── Admin: console ─────────────────────────────────
 function adminView() {
   if (!store.isAdmin()) return loginView();
-  const sections = [['auction', '🔨 Auction'], ['fixtures', '📅 Fixtures & results'], ['points', '🏅 Points'], ['data', '💾 Data & sound']];
+  const sections = [['auction', '🔨 Auction'], ['fixtures', '📅 Fixtures & results'], ['scoring', '🎯 Scoring & awards'], ['points', '🏅 Points'], ['data', '💾 Data & sound']];
   let body;
   if (ui.adminSection === 'fixtures') body = adminFixtures();
+  else if (ui.adminSection === 'scoring') body = adminScoring();
   else if (ui.adminSection === 'points') body = adminPoints();
   else if (ui.adminSection === 'data') body = adminData();
   else {
@@ -875,7 +883,7 @@ function adminView() {
     body = `<div class="tabs sub" role="tablist">${tabs.map(([id, l]) => `<button role="tab" data-ui="adminTab:${id}" class="${ui.adminTab === id ? 'active' : ''}">${l}</button>`).join('')}</div>
       ${{ auction: adminAuction, players: adminPlayers, forms: adminForms, teams: adminTeams }[ui.adminTab]()}`;
   }
-  const screen = { auction: '#/auction/live', fixtures: `#/fixtures/${slug(ui.fxGame)}`, points: '#/points', data: '#/results' }[ui.adminSection];
+  const screen = { auction: '#/auction/live', fixtures: `#/fixtures/${slug(ui.fxGame)}`, scoring: '#/awards', points: '#/points', data: '#/results' }[ui.adminSection];
   return `
     <div class="page-head">
       <div><div class="kicker">Admin console</div><h1>${esc(S.settings.eventName)}</h1></div>
@@ -946,9 +954,10 @@ function adminFixtures() {
     body = `
       <form class="panel card" data-form="fx-generate">
         <h2>Create the ${GAME_ICON[game]} ${game} fixtures</h2>
-        <div class="format-pick">${Object.entries(FORMATS).map(([id, f], i) => `
-          <label><input type="radio" name="format" value="${id}" ${i === 0 ? 'checked' : ''}><span><b>${f.label}</b>${f.help}</span></label>`).join('')}
+        <div class="format-pick">${Object.entries(FORMATS).map(([id, f]) => `
+          <label><input type="radio" name="format" value="${id}" ${id === (DEFAULT_FORMAT[game] || 'league_final') ? 'checked' : ''}><span><b>${f.label}</b>${f.help}</span></label>`).join('')}
         </div>
+        <label class="field" style="margin-top:12px;max-width:260px">Games per team (chit draw only)<input class="input" type="number" min="1" max="20" name="perTeam" value="5"></label>
         <label class="check" style="margin-top:14px"><input type="checkbox" name="shuffle" checked> 🎲 Random draw (shuffle which teams meet)</label>
         <h3 class="mini-head">Schedule (optional: you can change each match later)</h3>
         <div class="grid-4">
@@ -996,9 +1005,10 @@ function adminMatchButtons(m) {
   const b = (act, label, cls = '', dis = false) => `<button class="btn sm ${cls}" data-act="${act}" data-id="${m.id}" ${dis ? 'disabled' : ''}>${label}</button>`;
   const btns = {
     scheduled: [b('fx-start', '▶ Start', 'teal', !ready), b('fx-result', 'Enter result', 'gold', !ready), b('fx-edit', 'Edit'), b('fx-delete', 'Delete', 'danger')],
-    live: [b('fx-result', '🏁 Enter result', 'gold'), b('fx-unstart', 'Back to upcoming', 'ghost'), b('fx-edit', 'Edit')],
+    live: [`<a class="btn sm gold" href="#/score/${m.id}">🎯 Score live</a>`, b('fx-result', '🏁 Enter result'), b('fx-unstart', 'Back to upcoming', 'ghost'), b('fx-edit', 'Edit')],
     done: [b('fx-result', 'Edit result'), b('fx-clear', 'Clear result', 'ghost'), b('fx-edit', 'Edit')],
   }[m.status];
+  if (m.sheet && m.status !== 'done') btns.push(b('fx-reset-sheet', 'Reset scoring', 'ghost'));
   return `<div class="madmin">${!ready && m.status === 'scheduled' ? '<span class="muted small">Waiting for the teams</span>' : ''}${btns.join('')}</div>`;
 }
 
@@ -1768,6 +1778,605 @@ function resultModal(m) {
   (fd) => run((s) => fixtureActions.result(s, m.id, Object.fromEntries(fd)), 'Result saved'));
 }
 
+// ── Live scoring: shared pieces ────────────────────
+const pname = (id) => playerById(id)?.name || 'Unknown player';
+const fem = (id) => (playerById(id)?.gender === 'F' ? ' <span class="fem" title="Woman">♀</span>' : '');
+const sideTeamOf = (m, side) => teamById(m[side] || sideTeam(S, m, side));
+const sidePlayers = (m, side) => (m.sheet?.setup?.[side] || []).map((id) => `${esc(pname(id))}${fem(id)}`).join(' &amp; ');
+const evCount = (m) => m.sheet?.ev?.length || 0;
+const sideName = (m) => (side) => `Team ${teamById(m[side])?.name || ''}`;
+
+// One scorer action: shows at once, then confirmed by the server.
+async function scoreAct(body, okMsg) {
+  try {
+    const msg = await store.score(body);
+    if (okMsg !== false && (okMsg || msg)) toast(okMsg || msg);
+    return true;
+  } catch (e) {
+    toast(e.message || String(e), 'error');
+    sfx.play('error');
+    return false;
+  }
+}
+const tap = (m, ev) => scoreAct({ matchId: m.id, op: 'ev', n: evCount(m), ev }, false);
+
+// Under a match card: live score, who is playing, a link to the full scorecard.
+function matchExtra(m) {
+  if (!m.sheet?.setup) return m.status === 'done' && m.mom ? `<div class="mmom">⭐ Player of the match: <b>${esc(pname(m.mom))}</b></div>` : '';
+  const players = m.game !== 'Cricket' ? `<div class="mplayers"><span>${sidePlayers(m, 'a')}</span><span class="muted">vs</span><span>${sidePlayers(m, 'b')}</span></div>` : '';
+  return `${players}
+    ${m.status === 'live' ? `<div class="mlive"><span class="pulse"></span> ${esc(liveLine(m, sideName(m)))}</div>` : ''}
+    ${m.mom ? `<div class="mmom">⭐ Player of the match: <b>${esc(pname(m.mom))}</b></div>` : ''}
+    <a class="mlink" href="#/match/${m.id}">📋 ${m.game === 'Cricket' ? 'Full scorecard' : 'Match details'} →</a>`;
+}
+
+// ── Match centre: the public scorecard ─────────────
+function matchView(id) {
+  const m = matchById(id);
+  if (!m) return '<div class="card empty">Match not found. <a href="#/fixtures">See all fixtures →</a></div>';
+  const A = sideTeamOf(m, 'a'), B = sideTeamOf(m, 'b');
+  const sm = m.sheet?.setup ? summary(m) : null;
+  const score = (side) => (m.status === 'done' ? (side === 'a' ? m.scoreA : m.scoreB) : sm ? (side === 'a' ? sm.scoreA : sm.scoreB) : '');
+  const won = (side) => m.status === 'done' && m.winner === side;
+  const sideBox = (side, t) => `
+    <div class="mc-side ${won(side) ? 'won' : ''}" style="${t ? teamVars(t) : ''}">
+      <div class="mc-team">${t ? `<span class="swatch"></span><b>Team ${esc(t.name)}</b>` : `<span class="tbd">${esc(sourceLabel(S, m[`${side}From`]))}</span>`}${won(side) ? ' 🏆' : ''}</div>
+      ${m.game !== 'Cricket' && m.sheet?.setup ? `<div class="mc-pl">${sidePlayers(m, side)}</div>` : ''}
+      <div class="mc-score">${esc(score(side) || (m.status === 'scheduled' ? '' : '–'))}</div>
+    </div>`;
+  const status = m.status === 'live' ? `<span class="mstatus live"><span class="pulse"></span> Live</span>`
+    : m.status === 'done' ? '<span class="mstatus done">✓ Result</span>' : '<span class="mstatus">Upcoming</span>';
+  const line = m.status === 'done'
+    ? (m.winner !== 'draw' && /^won /.test(m.note || '') ? `Team ${esc(teamById(m[m.winner])?.name)} ${esc(m.note)}` : `${m.winner === 'draw' ? 'Match drawn' : `Team ${esc(teamById(m[m.winner])?.name)} won`}${m.note ? ` · ${esc(m.note)}` : ''}`)
+    : m.status === 'live' && m.sheet?.setup ? esc(liveLine(m, sideName(m))) : m.status === 'live' ? 'Getting ready…' : `${m.date ? esc(fmtDate(m.date)) : 'Date to be announced'}${m.time ? ` · ${fmtTime(m.time)}` : ''}`;
+  let body = '';
+  if (m.sheet?.setup) {
+    if (m.game === 'Cricket') body = cricketScorecard(m);
+    else if (m.game === 'Badminton') body = badmintonDetail(m);
+    else if (m.game === 'Carrom') body = carromDetail(m);
+  } else if (m.status !== 'done') body = '<div class="card empty">The score will appear here once the match starts.</div>';
+  return `
+    <div class="page-head">
+      <div><div class="kicker"><a href="#/fixtures/${slug(m.game)}">${GAME_ICON[m.game]} ${esc(m.game)}</a> · ${esc(matchTitle(m))}</div><h1>${A ? esc(A.name) : '?'} vs ${B ? esc(B.name) : '?'}</h1></div>
+      <div class="row">${m.venue ? `<span class="muted">📍 ${esc(m.venue)}</span>` : ''}<button class="btn ghost sm" data-act="projector">⛶ Projector mode</button></div>
+    </div>
+    <section class="mc-head card ${m.status}">
+      <div class="mc-top">${status}<span class="muted small">${m.date ? esc(fmtDate(m.date)) : ''}${m.time ? ` · ${fmtTime(m.time)}` : ''}</span></div>
+      <div class="mc-teams">${sideBox('a', A)}<span class="vs">vs</span>${sideBox('b', B)}</div>
+      <div class="mc-line">${line}</div>
+      ${m.mom ? `<div class="mc-mom">⭐ Player of the match: <b>${esc(pname(m.mom))}</b></div>` : ''}
+    </section>
+    ${body}`;
+}
+
+function cricketScorecard(m) {
+  const c = cricket(m);
+  const live = m.status === 'live';
+  const cards = c.inns.map((inn, i) => {
+    const t = teamById(m[inn.side]);
+    const started = inn.bat.length || inn.balls || inn.runs;
+    if (!started) return i === 1 && c.inns[0].closed && live ? `<section class="card panel"><h2>Team ${esc(t?.name)} innings</h2><p class="muted" style="margin:0">Target <b>${c.inns[0].runs + 1}</b> from ${(c.setup.overs || 6) * 6} balls.</p></section>` : '';
+    const now = live && c.i === i && !inn.closed;
+    const bat = inn.bat.map((b) => {
+      const atCrease = now && [inn.s, inn.n].includes(b.id);
+      return `<tr class="${atCrease ? 'crease' : ''}"><td><b>${esc(pname(b.id))}</b>${fem(b.id)}${now && inn.s === b.id ? ' <span class="strike" title="On strike">*</span>' : ''}<div class="muted small">${esc(howOut(b, pname))}</div></td>
+        <td class="num"><b>${b.r}</b></td><td class="num">${b.b}</td><td class="num">${b.f4}</td><td class="num">${b.f6}</td><td class="num">${b.b ? (b.r * 100 / b.b).toFixed(0) : '–'}</td></tr>`;
+    }).join('');
+    const yet = (c.setup[inn.side] || []).filter((id) => !inn.bat.some((b) => b.id === id));
+    const bowl = inn.bowl.filter((b) => b.balls || b.r || b.wd || b.nb).map((b) => `<tr class="${now && inn.bowler === b.id ? 'crease' : ''}"><td><b>${esc(pname(b.id))}</b>${fem(b.id)}</td><td class="num">${oversText(b.balls)}</td><td class="num">${b.m}</td><td class="num">${b.r}</td><td class="num"><b>${b.w}</b></td><td class="num">${b.balls ? (b.r * 6 / b.balls).toFixed(2) : '–'}</td><td class="num muted">${b.wd}</td><td class="num muted">${b.nb}</td></tr>`).join('');
+    const overs = [...inn.overs.map((o) => ({ ...o, done: true })), ...(inn.over.length ? [{ bowler: inn.bowler, balls: inn.over, done: false }] : [])];
+    return `
+      <section class="card panel cr-inn">
+        <div class="row" style="justify-content:space-between"><h2 style="margin:0">${t ? `<span class="swatch" style="${teamVars(t)}"></span> ` : ''}Team ${esc(t?.name)} innings</h2>
+          <div class="cr-total"><b>${inn.runs}/${inn.wkts}</b> <span class="muted">(${oversText(inn.balls)} ov · RR ${runRate(inn.runs, inn.balls)})</span></div></div>
+        ${inn.target ? `<p class="muted small" style="margin:6px 0 0">Target ${inn.target}${now ? ` · need <b>${Math.max(0, inn.target - inn.runs)}</b> off <b>${(c.setup.overs || 6) * 6 - inn.balls}</b> balls (RRR ${runRate(Math.max(0, inn.target - inn.runs), (c.setup.overs || 6) * 6 - inn.balls)})` : ''}</p>` : ''}
+        <div class="table-wrap"><table class="tbl sc">
+          <thead><tr><th>Batter</th><th class="num">R</th><th class="num">B</th><th class="num">4s</th><th class="num">6s</th><th class="num">SR</th></tr></thead>
+          <tbody>${bat}</tbody>
+        </table></div>
+        <p class="small cr-extras">Extras <b>${extrasTotal(inn)}</b> <span class="muted">(wd ${inn.ext.wd}, nb ${inn.ext.nb}, b ${inn.ext.b}, lb ${inn.ext.lb})</span> · Total <b>${inn.runs}/${inn.wkts}</b> in ${oversText(inn.balls)} overs${now && inn.part.r + inn.part.b ? ` · Partnership ${inn.part.r} (${inn.part.b})` : ''}</p>
+        ${yet.length && !inn.closed ? `<p class="small muted">Yet to bat: ${yet.map((id) => esc(pname(id))).join(', ')}</p>` : ''}
+        ${inn.fow.length ? `<p class="small"><b>Fall of wickets:</b> ${inn.fow.map((f) => `${f.runs}-${f.w} (${esc(pname(f.id))}, ${f.ov} ov)`).join(' · ')}</p>` : ''}
+        ${bowl ? `<div class="table-wrap"><table class="tbl sc">
+          <thead><tr><th>Bowler</th><th class="num">O</th><th class="num">M</th><th class="num">R</th><th class="num">W</th><th class="num">Econ</th><th class="num">Wd</th><th class="num">Nb</th></tr></thead>
+          <tbody>${bowl}</tbody></table></div>` : ''}
+        ${overs.length ? `<details class="overs" ${now ? 'open' : ''}><summary>Over by over</summary><ol>${overs.map((o, k) => `<li><span class="muted">Over ${k + 1} · ${esc(pname(o.bowler))}</span> ${o.balls.map(ballChip).join('')}${o.done ? ` <b class="muted">= ${o.runs}</b>` : ''}</li>`).join('')}</ol></details>` : ''}
+      </section>`;
+  }).join('');
+  const toss = c.setup.toss ? `<p class="muted small">Toss: Team ${esc(teamById(m[c.setup.toss])?.name)} won and chose to ${c.setup.toss === c.setup.bat ? 'bat' : 'bowl'} · ${c.setup.overs} overs a side</p>` : '';
+  return `${toss}${cards}`;
+}
+const ballChip = (b) => {
+  const cls = /W/.test(b) ? 'w' : /^6$/.test(b) ? 'six' : /^4$/.test(b) ? 'four' : /wd|nb|b|lb/.test(b) ? 'x' : b === '0' ? 'dot' : '';
+  return `<span class="ball ${cls}">${b === '0' ? '•' : esc(b)}</span>`;
+};
+
+function badmintonDetail(m) {
+  const r = rally(m);
+  const rows = r.gs.filter((g, i) => g.a || g.b || i === 0).map((g, i) => `<tr><td>Game ${i + 1}${r.games > 1 ? '' : ''}</td><td class="num ${g.w === 'a' ? 'win' : ''}">${g.a}</td><td class="num ${g.w === 'b' ? 'win' : ''}">${g.b}</td></tr>`).join('');
+  const A = teamById(m.a), B = teamById(m.b);
+  return `<section class="card panel">
+    <h2>${r.games > 1 ? `Best of ${r.games} games to ${r.to}` : `One game to ${r.to}`}</h2>
+    <div class="table-wrap"><table class="tbl sc"><thead><tr><th></th><th class="num">${esc(A?.name)}</th><th class="num">${esc(B?.name)}</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${m.status === 'live' && !r.done ? `<p class="small muted">🏸 Serving: Team ${esc((r.server === 'a' ? A : B)?.name)}${r.point ? ` · <b>${r.point.match ? 'Match' : 'Game'} point</b> Team ${esc(teamById(m[r.point.side])?.name)}` : ''}</p>` : ''}
+  </section>`;
+}
+
+function carromDetail(m) {
+  const c = carrom(m);
+  const A = teamById(m.a), B = teamById(m.b);
+  return `<section class="card panel">
+    <h2>First to ${c.to} points</h2>
+    ${c.boards.length ? `<div class="table-wrap"><table class="tbl sc"><thead><tr><th>Board</th><th>Won by</th><th class="num">Points</th><th class="num">${esc(A?.name)}</th><th class="num">${esc(B?.name)}</th></tr></thead>
+      <tbody>${c.boards.map((b, i) => `<tr><td>${i + 1}</td><td>${teamBadge(teamById(m[b.w]))}${b.q ? ' <span title="Queen covered">👑</span>' : ''}</td><td class="num">+${b.p}</td><td class="num">${b.a}</td><td class="num">${b.b}</td></tr>`).join('')}</tbody></table></div>`
+      : '<p class="muted" style="margin:0">No boards played yet.</p>'}
+  </section>`;
+}
+
+// ── Awards & stats ─────────────────────────────────
+const rowsOf = (map) => [...map.values()];
+function leaders(title, icon, list, cols, empty) {
+  return `<section class="card panel award">
+    <h2>${icon} ${title}</h2>
+    ${list.length ? `<div class="table-wrap"><table class="tbl sc"><thead><tr><th>#</th>${cols.map((c) => `<th class="${c.num ? 'num' : ''}">${c.h}</th>`).join('')}</tr></thead>
+      <tbody>${list.map((x, i) => `<tr class="${i === 0 ? 'top' : ''}"><td>${i === 0 ? '🏅' : i + 1}</td>${cols.map((c) => `<td class="${c.num ? 'num' : ''}">${c.v(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+      : `<p class="muted" style="margin:0">${empty}</p>`}
+  </section>`;
+}
+const whoCell = (id) => { const p = playerById(id); const t = teamById(p?.team); return `<span class="who">${avatar(p, 'xs')}<span><b>${esc(p?.name)}</b>${fem(id)}${t ? `<br><span class="muted small">Team ${esc(t.name)}</span>` : ''}</span></span>`; };
+const pairCell = (pr) => `<span class="who"><span><b>${pr.ids.map((id) => esc(pname(id))).join(' &amp; ')}</b><br><span class="muted small">Team ${esc(teamById(pr.team)?.name)}</span></span></span>`;
+
+function awardsView() {
+  const { players, pairs } = playerStats(S);
+  const all = rowsOf(players);
+  const cr = all.filter((x) => x.cr.inn || x.cr.bb);
+  const orange = cr.filter((x) => x.cr.r > 0).sort((a, b) => b.cr.r - a.cr.r || a.cr.b - b.cr.b).slice(0, 5);
+  const purple = cr.filter((x) => x.cr.wk > 0).sort((a, b) => b.cr.wk - a.cr.wk || (a.cr.rc / a.cr.bb) - (b.cr.rc / b.cr.bb)).slice(0, 5);
+  const series = cr.filter((x) => x.cr.impact > 0).sort((a, b) => b.cr.impact - a.cr.impact || b.cr.mom - a.cr.mom).slice(0, 5);
+  const sixes = cr.filter((x) => x.cr.f6 > 0).sort((a, b) => b.cr.f6 - a.cr.f6).slice(0, 3);
+  const fielders = cr.filter((x) => x.cr.ct + x.cr.st + x.cr.ro > 0).sort((a, b) => (b.cr.ct + b.cr.st + b.cr.ro) - (a.cr.ct + a.cr.st + a.cr.ro)).slice(0, 3);
+  const hs = cr.filter((x) => x.cr.hs > 0).sort((a, b) => b.cr.hs - a.cr.hs || Number(b.cr.hsNo) - Number(a.cr.hsNo))[0];
+  const bb = cr.filter((x) => x.cr.best?.w).sort((a, b) => b.cr.best.w - a.cr.best.w || a.cr.best.r - b.cr.best.r)[0];
+  const moms = matchesFor(S, 'Cricket').filter((m) => m.mom).sort(byTime);
+  const chessTop = all.filter((x) => x.chess.p).sort((a, b) => b.chess.pts - a.chess.pts || b.chess.w - a.chess.w || a.chess.p - b.chess.p).slice(0, 5);
+  const duo = rowsOf(pairs.Carrom).sort((a, b) => b.w - a.w || (b.pf - b.pa) - (a.pf - a.pa)).slice(0, 3);
+  const badPairs = rowsOf(pairs.Badminton).sort((a, b) => b.w - a.w || (b.pf - b.pa) - (a.pf - a.pa)).slice(0, 3);
+  const badTop = all.filter((x) => x.bad.p).sort((a, b) => b.bad.w - a.bad.w || (b.bad.pf - b.bad.pa) - (a.bad.pf - a.bad.pa)).slice(0, 5);
+  const mvp = all.filter((x) => x.mvp > 0).sort((a, b) => b.mvp - a.mvp).slice(0, 10);
+  const women = all.filter((x) => x.gender === 'F' && x.mvp > 0).sort((a, b) => b.mvp - a.mvp).slice(0, 3);
+  const committee = (S.awards || []).slice().sort((a, b) => a.t - b.t);
+  const sr = (x) => (x.cr.b ? (x.cr.r * 100 / x.cr.b).toFixed(0) : '–');
+  const econ = (x) => (x.cr.bb ? (x.cr.rc * 6 / x.cr.bb).toFixed(2) : '–');
+  const P = MVP_POINTS;
+  const highlight = (label, icon, x, text) => `<div class="hl card">${icon}<div><div class="muted small">${label}</div>${x ? `<b>${esc(pname(x.id))}</b>${fem(x.id)} <span class="muted small">Team ${esc(teamById(x.team)?.name)}</span><div class="hl-val">${text}</div>` : '<span class="muted">To be decided</span>'}</div></div>`;
+  return `
+    <div class="page-head">
+      <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>🎖️ Awards &amp; stats</h1></div>
+      <div class="row"><span class="muted small">Updates live as matches are scored</span><button class="btn ghost sm" data-act="projector">⛶ Projector mode</button></div>
+    </div>
+    ${committee.length ? `<section class="card panel"><h2>🏆 Special awards</h2><ul class="award-list">${committee.map((a) => `<li><span class="aw-title">${esc(a.title)}</span><span>${a.player ? `${whoCell(a.player)}` : teamBadge(teamById(a.team))}</span>${a.note ? `<span class="muted small">${esc(a.note)}</span>` : ''}</li>`).join('')}</ul></section>` : ''}
+    <h2 class="section-title">⭐ Sports Day</h2>
+    <div class="aw-grid">
+      ${leaders('Sports Day MVP', '⭐', mvp, [{ h: 'Player', v: (x) => whoCell(x.id) }, { h: 'Sports', v: (x) => x.played.map((g) => GAME_ICON[g]).join(' ') }, { h: 'Points', num: true, v: (x) => `<b>${x.mvp}</b>` }], 'The most valuable player across all four games appears here.')}
+      ${leaders('Best Female Player', '👑', women, [{ h: 'Player', v: (x) => whoCell(x.id) }, { h: 'Sports', v: (x) => x.played.map((g) => GAME_ICON[g]).join(' ') }, { h: 'Points', num: true, v: (x) => `<b>${x.mvp}</b>` }], 'Appears once women have played.')}
+    </div>
+    <h2 class="section-title">🏏 Cricket</h2>
+    <div class="hl-grid">
+      ${highlight('Player of the series', '🌟', series[0], series[0] ? `${series[0].cr.r} runs · ${series[0].cr.wk} wkts · ${series[0].cr.ct + series[0].cr.st + series[0].cr.ro} catches/run-outs` : '')}
+      ${highlight('Highest score', '💯', hs, hs ? `${hs.cr.hs}${hs.cr.hsNo ? '*' : ''} runs` : '')}
+      ${highlight('Best bowling', '🎯', bb, bb ? `${bb.cr.best.w}/${bb.cr.best.r}` : '')}
+      ${highlight('Most sixes', '💥', sixes[0], sixes[0] ? `${sixes[0].cr.f6} sixes` : '')}
+      ${highlight('Best fielder', '🧤', fielders[0], fielders[0] ? `${fielders[0].cr.ct} catches · ${fielders[0].cr.st} stumpings · ${fielders[0].cr.ro} run-outs` : '')}
+    </div>
+    <div class="aw-grid">
+      ${leaders('Orange Cap · most runs', '<span class="cap orange"></span>', orange, [{ h: 'Player', v: (x) => whoCell(x.id) }, { h: 'Runs', num: true, v: (x) => `<b>${x.cr.r}</b>` }, { h: 'Inns', num: true, v: (x) => x.cr.inn }, { h: 'HS', num: true, v: (x) => `${x.cr.hs}${x.cr.hsNo ? '*' : ''}` }, { h: 'SR', num: true, v: sr }], 'Runs appear here as soon as cricket starts.')}
+      ${leaders('Purple Cap · most wickets', '<span class="cap purple"></span>', purple, [{ h: 'Player', v: (x) => whoCell(x.id) }, { h: 'Wkts', num: true, v: (x) => `<b>${x.cr.wk}</b>` }, { h: 'Overs', num: true, v: (x) => oversText(x.cr.bb) }, { h: 'Econ', num: true, v: econ }, { h: 'Best', num: true, v: (x) => (x.cr.best ? `${x.cr.best.w}/${x.cr.best.r}` : '–') }], 'Wickets appear here as soon as cricket starts.')}
+    </div>
+    ${moms.length ? `<section class="card panel"><h2>🏅 Players of the match</h2><ul class="award-list">${moms.map((m) => `<li><span class="aw-title">${esc(m.label)}</span>${whoCell(m.mom)}<a class="small" href="#/match/${m.id}">Scorecard →</a></li>`).join('')}</ul></section>` : ''}
+    <h2 class="section-title">🏸 Badminton</h2>
+    <div class="aw-grid">
+      ${leaders('Best pair', '🤝', badPairs, [{ h: 'Pair', v: pairCell }, { h: 'W–L', num: true, v: (x) => `<b>${x.w}</b>–${x.l}` }, { h: '+/−', num: true, v: (x) => `${x.pf - x.pa > 0 ? '+' : ''}${x.pf - x.pa}` }], 'Doubles pairs appear after their first result.')}
+      ${leaders('Player of the tournament', '🏸', badTop, [{ h: 'Player', v: (x) => whoCell(x.id) }, { h: 'W–L', num: true, v: (x) => `<b>${x.bad.w}</b>–${x.bad.l}` }, { h: '+/−', num: true, v: (x) => `${x.bad.pf - x.bad.pa > 0 ? '+' : ''}${x.bad.pf - x.bad.pa}` }], 'Appears after the first badminton result.')}
+    </div>
+    <h2 class="section-title">♞ Chess &amp; ◎ Carrom</h2>
+    <div class="aw-grid">
+      ${leaders('Grandmaster of MCA', '♞', chessTop, [{ h: 'Player', v: (x) => whoCell(x.id) }, { h: 'Points', num: true, v: (x) => `<b>${String(x.chess.pts).replace('.5', '½')}</b>` }, { h: 'W-D-L', num: true, v: (x) => `${x.chess.w}-${x.chess.d}-${x.chess.l}` }], 'Appears after the first chess result.')}
+      ${leaders('Best carrom duo', '◎', duo, [{ h: 'Pair', v: pairCell }, { h: 'W–L', num: true, v: (x) => `<b>${x.w}</b>–${x.l}` }, { h: 'Points', num: true, v: (x) => `${x.pf}–${x.pa}` }], 'Appears after the first carrom result.')}
+    </div>
+    <details class="card panel how"><summary><b>How the awards are worked out</b></summary>
+      <ul class="small">
+        <li><b>Sports Day MVP</b>: ${P.win} points for every chess, carrom or badminton win (${P.draw} for a draw), and in cricket 1 point per ${P.perRuns} runs, ${P.wicket} per wicket, ${P.field} per catch, stumping or run-out and ${P.mom} for Player of the match. <b>Best Female Player</b> uses the same points.</li>
+        <li><b>Orange Cap</b>: most runs (fewer balls faced breaks a tie). <b>Purple Cap</b>: most wickets (better economy breaks a tie).</li>
+        <li><b>Player of the series</b> and the suggested <b>Player of the match</b>: 1 point per run, 20 per wicket, 10 per catch, stumping or run-out. The umpires confirm the Player of the match.</li>
+        <li><b>Best pair / duo</b>: most wins, then the points difference. <b>Grandmaster</b>: 1 point a win, ½ a draw.</li>
+        <li>Special awards (Fair Play, Best Catch, Best Cheering…) are chosen by the Sports Committee.</li>
+      </ul>
+    </details>`;
+}
+
+// ── Scorer's console (phones) ──────────────────────
+function scoreView(sub) {
+  const admin = store.isAdmin();
+  const me = store.scorer();
+  if (!admin && !me) {
+    return `<form class="card panel narrow" data-form="sc-login" style="max-width:420px;margin:30px auto">
+      <h1 style="font-size:26px">🎯 Scorer sign-in</h1>
+      <p class="muted">Enter the scorer PIN the Sports Day team gave you.</p>
+      <label class="field">PIN<input class="input pin" name="pin" inputmode="numeric" autocomplete="one-time-code" pattern="\\d{4,8}" maxlength="8" required autofocus></label>
+      <div class="row" style="margin-top:14px"><button class="btn gold lg" style="flex:1">Sign in</button></div>
+    </form>`;
+  }
+  const game = admin ? 'All' : me.game;
+  const who = admin ? 'Admin' : `${game === 'All' ? 'All games' : `${GAME_ICON[game]} ${game}`} scorer`;
+  const head = `<div class="page-head sc-headbar">
+      <div><div class="kicker">🎯 Scoring · ${esc(who)}</div><h1>${sub ? '' : 'Matches to score'}</h1></div>
+      <div class="row">${sub ? '<a class="btn sm ghost" href="#/score">← All matches</a>' : ''}${!admin ? '<button class="btn sm ghost" data-act="sc-logout">Sign out</button>' : ''}</div>
+    </div>`;
+  if (sub) {
+    const m = matchById(sub);
+    if (!m) return `${head}<div class="card empty">Match not found.</div>`;
+    if (game !== 'All' && m.game !== game) return `${head}<div class="card empty">Your PIN is for ${esc(game)} only.</div>`;
+    return head + scoreConsole(m, admin);
+  }
+  const games = game === 'All' ? GAMES : [game];
+  const g = games.includes(ui.scGame) ? ui.scGame : games[0];
+  const list = matchesFor(S, g).slice().sort(byTime);
+  const ready = (m) => sideTeam(S, m, 'a') && sideTeam(S, m, 'b');
+  const row = (m) => {
+    const A = sideTeamOf(m, 'a'), B = sideTeamOf(m, 'b');
+    const side = (t, s) => (t ? teamBadge(t) : `<span class="muted small">${esc(sourceLabel(S, m[`${s}From`]))}</span>`);
+    const btn = m.status === 'live' ? `<a class="btn gold" href="#/score/${m.id}">🎯 Score</a>`
+      : m.status === 'scheduled' ? (ready(m) ? `<button class="btn teal" data-act="sc-start" data-id="${m.id}">▶ Start</button>` : '<span class="muted small">Waiting for teams</span>')
+        : `<a class="btn sm ghost" href="#/score/${m.id}">View</a>`;
+    return `<li class="sc-row ${m.status}"><div><div class="small muted">${esc(matchTitle(m))}${m.time ? ` · ${fmtTime(m.time)}` : ''}</div>
+      <div class="sc-teams">${side(A, 'a')}<span class="vs">vs</span>${side(B, 'b')}</div>
+      ${m.status === 'live' && m.sheet?.setup ? `<div class="small"><span class="pulse"></span> ${esc(liveLine(m, sideName(m)))}</div>` : ''}
+      ${m.status === 'done' ? `<div class="small muted">${m.winner === 'draw' ? 'Drawn' : `${esc(teamById(m[m.winner])?.name)} won`} ${esc(m.scoreA)}–${esc(m.scoreB)}</div>` : ''}</div>${btn}</li>`;
+  };
+  const live = list.filter((m) => m.status === 'live'), next = list.filter((m) => m.status === 'scheduled'), done = list.filter((m) => m.status === 'done').reverse();
+  return `${head}
+    ${games.length > 1 ? `<div class="tabs sub" role="tablist">${games.map((x) => `<button role="tab" data-ui="scGame:${x}" class="${x === g ? 'active' : ''}">${GAME_ICON[x]} ${x}${matchesFor(S, x).some((m) => m.status === 'live') ? ' <span class="pulse"></span>' : ''}</button>`).join('')}</div>` : ''}
+    ${womenPanel(g)}
+    ${!list.length ? `<div class="card empty">The ${esc(g)} fixtures have not been created yet.</div>` : ''}
+    ${live.length ? `<h2 class="section-title"><span class="pulse"></span> Live</h2><ul class="sc-list">${live.map(row).join('')}</ul>` : ''}
+    ${next.length ? `<h2 class="section-title">Upcoming</h2><ul class="sc-list">${next.map(row).join('')}</ul>` : ''}
+    ${done.length ? `<h2 class="section-title">Played</h2><ul class="sc-list">${done.map(row).join('')}</ul>` : ''}`;
+}
+
+// Rule 17: every sport needs a woman from each team.
+function womenPanel(game) {
+  if (!matchesFor(S, game).some((m) => m.sheet?.setup)) return '';
+  const w = womenCheck(S, game);
+  return `<div class="women card"><b>♀ Women played in ${esc(game)}:</b> ${S.teams.map((t) => `<span class="${w[t.id]?.length ? 'ok' : 'warn'}" style="${teamVars(t)}"><span class="swatch"></span>${esc(t.name)} ${w[t.id]?.length ? `✓ ${w[t.id].length}` : '⚠ none yet'}</span>`).join('')}</div>`;
+}
+
+function scoreConsole(m, admin) {
+  const A = sideTeamOf(m, 'a'), B = sideTeamOf(m, 'b');
+  const title = `<div class="sc-title card" style="${A ? `--ca:${A.color};` : ''}${B ? `--cb:${B.color}` : ''}">
+      <div class="small muted">${GAME_ICON[m.game]} ${esc(m.game)} · ${esc(matchTitle(m))}</div>
+      <div class="sc-teams big">${A ? teamBadge(A) : '?'}<span class="vs">vs</span>${B ? teamBadge(B) : '?'}</div>
+      <a class="small" href="#/match/${m.id}" target="_blank">Public scorecard ↗</a>
+    </div>`;
+  if (m.status === 'scheduled') {
+    const ok = sideTeam(S, m, 'a') && sideTeam(S, m, 'b');
+    return `${title}<div class="card panel center">${ok ? `<button class="btn teal lg" data-act="sc-start" data-id="${m.id}">▶ Start the match</button><p class="muted small">Starting shows the match as Live on every screen.</p>` : '<p class="muted">Both teams must be known before this match can start.</p>'}</div>`;
+  }
+  if (m.status === 'done') {
+    return `${title}<div class="card panel">
+      <h2>✓ ${m.winner === 'draw' ? 'Drawn' : `Team ${esc(teamById(m[m.winner])?.name)} won`}</h2>
+      <p>${esc(m.scoreA)} – ${esc(m.scoreB)}${m.note ? ` · ${esc(m.note)}` : ''}</p>
+      ${m.sheet?.setup ? momPicker(m) : ''}
+      ${admin ? `<div class="row" style="margin-top:12px"><button class="btn ghost" data-act="sc-reopen" data-id="${m.id}">↺ Reopen for scoring</button></div>` : '<p class="muted small">To change a saved result, ask the admin.</p>'}
+    </div>`;
+  }
+  if (!m.sheet?.setup || ui.scEdit === m.id) return title + setupForm(m);
+  const pad = { Chess: chessPad, Carrom: carromPad, Badminton: badmintonPad, Cricket: cricketPad }[m.game](m);
+  return `${title}${pad}
+    <div class="row sc-foot">
+      <button class="btn ghost sm" data-act="sc-edit" data-id="${m.id}">✎ Players &amp; rules</button>
+      ${admin ? `<button class="btn ghost sm" data-act="sc-unstart" data-id="${m.id}">Back to upcoming</button>` : ''}
+    </div>`;
+}
+
+function pickList(m, side, type, max) {
+  const t = teamById(m[side]);
+  const chosen = new Set(m.sheet?.setup?.[side] || []);
+  const squad = squadOf(S, m[side]).slice().sort((x, y) => x.name.localeCompare(y.name));
+  return `<fieldset class="pick" style="${teamVars(t)}"><legend><span class="swatch"></span> Team ${esc(t?.name)} <span class="muted small">${max === 1 ? 'pick 1' : `pick ${max}`}</span></legend>
+    <div class="pick-grid">${squad.map((p) => `<label class="pchip"><input type="${type}" name="${side}" value="${p.id}" ${chosen.has(p.id) ? 'checked' : ''}><span>${esc(p.name)}${p.gender === 'F' ? ' ♀' : ''}</span></label>`).join('')}</div></fieldset>`;
+}
+
+function setupForm(m) {
+  const st = m.sheet?.setup || defaultSetup(S, m);
+  const both = (type, max) => pickList(m, 'a', type, max) + pickList(m, 'b', type, max);
+  let extra = '', picks;
+  if (m.game === 'Chess') picks = both('radio', 1);
+  else if (m.game === 'Carrom') {
+    picks = both('checkbox', 2);
+    extra = `<label class="field">Game is won at<input class="input" type="number" name="to" min="1" max="200" value="${st.to}"></label>`;
+  } else if (m.game === 'Badminton') {
+    picks = both('checkbox', '1 (singles) or 2 (doubles)');
+    extra = `<div class="grid-4">
+      <label class="field">Points per game<input class="input" type="number" name="to" min="1" max="99" value="${st.to}"></label>
+      <label class="field">Cap (golden point)<input class="input" type="number" name="cap" min="1" max="99" value="${st.cap}"></label>
+      <label class="field">Games<select class="input" name="games">${[1, 3, 5].map((n) => `<option value="${n}" ${n === st.games ? 'selected' : ''}>${n === 1 ? 'One game' : `Best of ${n}`}</option>`).join('')}</select></label>
+      <label class="field">First serve<select class="input" name="serve"><option value="a" ${st.serve !== 'b' ? 'selected' : ''}>Team ${esc(teamById(m.a)?.name)}</option><option value="b" ${st.serve === 'b' ? 'selected' : ''}>Team ${esc(teamById(m.b)?.name)}</option></select></label>
+    </div>`;
+  } else {
+    picks = both('checkbox', `up to ${st.players}`);
+    const radio = (name, v, label) => `<label class="check"><input type="radio" name="${name}" value="${v}" ${st[name] === v ? 'checked' : ''} required> ${label}</label>`;
+    extra = `<div class="grid-2">
+      <div class="field">Toss won by<div class="checks">${radio('toss', 'a', `Team ${esc(teamById(m.a)?.name)}`)}${radio('toss', 'b', `Team ${esc(teamById(m.b)?.name)}`)}</div></div>
+      <div class="field">Batting first<div class="checks">${radio('bat', 'a', `Team ${esc(teamById(m.a)?.name)}`)}${radio('bat', 'b', `Team ${esc(teamById(m.b)?.name)}`)}</div></div>
+    </div>
+    <div class="grid-4">
+      <label class="field">Overs per innings<input class="input" type="number" name="overs" min="1" max="50" value="${st.overs}"></label>
+      <label class="field">Most overs per bowler<input class="input" type="number" name="maxPerBowler" min="0" max="50" value="${st.maxPerBowler}"></label>
+      <label class="field">Runs for a wide<input class="input" type="number" name="wideRuns" min="0" max="5" value="${st.wideRuns}"></label>
+      <label class="field">Runs for a no-ball<input class="input" type="number" name="nbRuns" min="0" max="5" value="${st.nbRuns}"></label>
+    </div>
+    <p class="muted small">Most overs per bowler: 0 means no limit. Up to ${st.players} players a side.</p>`;
+  }
+  return `<form class="card panel" data-form="sc-setup" data-id="${m.id}">
+    <h2>${m.sheet?.setup ? 'Players &amp; rules' : 'Who is playing?'}</h2>
+    ${picks}${extra}
+    <p class="muted small">♀ = woman. Rule 17: every team must field a woman in every sport.</p>
+    <div class="row">${ui.scEdit === m.id ? `<button type="button" class="btn ghost" data-act="sc-edit-cancel">Cancel</button>` : ''}<button class="btn gold lg">Save &amp; start scoring</button></div>
+  </form>`;
+}
+
+const finishBar = (m, sm, text) => `<div class="sc-finish card"><b>${text}</b><div class="row">${m.game === 'Cricket' ? momPicker(m, true) : ''}<button class="btn gold lg" data-act="sc-finish" data-id="${m.id}">✓ Save result</button><button class="btn ghost" data-act="sc-undo" data-id="${m.id}">↶ Undo last</button></div></div>`;
+const finishEarly = (m) => `<button class="btn ghost sm" data-act="sc-finish-early" data-id="${m.id}">⏱ Finish now (time up / retired)</button>`;
+
+function chessPad(m) {
+  const A = teamById(m.a), B = teamById(m.b);
+  const one = (side) => esc(pname(m.sheet.setup[side][0]));
+  return `<div class="card panel center">
+    <div class="sc-players"><span style="${teamVars(A)}" class="team-ink">${one('a')}${fem(m.sheet.setup.a[0])}</span><span class="vs">vs</span><span style="${teamVars(B)}" class="team-ink">${one('b')}${fem(m.sheet.setup.b[0])}</span></div>
+    <p class="muted">When the game ends, tap the result.</p>
+    <div class="sc-big3">
+      <button class="sc-side" style="${teamVars(A)}" data-act="sc-chess" data-id="${m.id}" data-w="a">🏆 ${one('a')} wins</button>
+      ${m.stage === 'league' ? `<button class="sc-side draw" data-act="sc-chess" data-id="${m.id}" data-w="d">🤝 Draw</button>` : ''}
+      <button class="sc-side" style="${teamVars(B)}" data-act="sc-chess" data-id="${m.id}" data-w="b">🏆 ${one('b')} wins</button>
+    </div>
+  </div>`;
+}
+
+function carromPad(m) {
+  const c = carrom(m);
+  const A = teamById(m.a), B = teamById(m.b);
+  if (c.done) return finishBar(m, null, `Team ${esc(teamById(m[c.winner])?.name)} reached ${c.to}: ${c.tot.a}–${c.tot.b}`) + carromDetail(m);
+  return `<div class="card panel">
+    <div class="sc-total"><div style="${teamVars(A)}"><span class="team-ink">${esc(A?.name)}</span><b>${c.tot.a}</b><small>${sidePlayers(m, 'a')}</small></div><div class="muted">first to ${c.to}</div><div style="${teamVars(B)}"><span class="team-ink">${esc(B?.name)}</span><b>${c.tot.b}</b><small>${sidePlayers(m, 'b')}</small></div></div>
+    <form data-form="sc-board" data-id="${m.id}" class="sc-board">
+      <div class="field">Board ${c.boards.length + 1} won by<div class="checks">${['a', 'b'].map((s) => `<label class="check" style="${teamVars(teamById(m[s]))}"><input type="radio" name="w" value="${s}" required> Team ${esc(teamById(m[s])?.name)}</label>`).join('')}</div></div>
+      <label class="field">Points for the board<input class="input" type="number" name="p" min="1" max="40" inputmode="numeric" required></label>
+      <label class="check"><input type="checkbox" name="q"> 👑 Queen covered</label>
+      <button class="btn gold lg">+ Add board</button>
+    </form>
+    <div class="row" style="margin-top:10px"><button class="btn ghost" data-act="sc-undo" data-id="${m.id}" ${evCount(m) ? '' : 'disabled'}>↶ Undo last board</button>${finishEarly(m)}</div>
+  </div>${carromDetail(m)}`;
+}
+
+function badmintonPad(m) {
+  const r = rally(m);
+  const g = r.gs[r.gs.length - 1];
+  if (r.done) return finishBar(m, null, `Team ${esc(teamById(m[r.winner])?.name)} win ${r.games > 1 ? `${r.won[r.winner]}–${r.won[r.winner === 'a' ? 'b' : 'a']} in games` : `${g.a}–${g.b}`}`) + badmintonDetail(m);
+  const side = (s) => {
+    const t = teamById(m[s]);
+    return `<button class="sc-rally" style="${teamVars(t)}" data-act="sc-pt" data-id="${m.id}" data-w="${s}">
+      <span class="sc-rally-team">${r.server === s ? '🏸 ' : ''}Team ${esc(t?.name)}</span>
+      <span class="sc-rally-score">${g[s]}</span>
+      <span class="sc-rally-pl">${sidePlayers(m, s)}</span>
+      ${r.games > 1 ? `<span class="sc-rally-games">Games ${r.won[s]}</span>` : ''}
+    </button>`;
+  };
+  return `<div class="card panel">
+    <p class="center muted small" style="margin-top:0">Game ${r.gs.length}${r.games > 1 ? ` of up to ${r.games}` : ''} · to ${r.to}${r.point ? ` · <b class="gold-ink">${r.point.match ? 'MATCH' : 'GAME'} POINT</b>` : ''} · tap the side that won the rally</p>
+    <div class="sc-rallies">${side('a')}${side('b')}</div>
+    <div class="row" style="margin-top:12px"><button class="btn ghost" data-act="sc-undo" data-id="${m.id}" ${evCount(m) ? '' : 'disabled'}>↶ Undo last point</button>${finishEarly(m)}</div>
+  </div>${r.games > 1 ? badmintonDetail(m) : ''}`;
+}
+
+function momPicker(m, compact = false) {
+  const imp = m.game === 'Cricket' ? cricketImpact(m) : new Map();
+  const ids = [...(m.sheet?.setup?.a || []), ...(m.sheet?.setup?.b || [])].sort((x, y) => (imp.get(y) || 0) - (imp.get(x) || 0));
+  const top = ids[0] && imp.get(ids[0]) ? ids[0] : '';
+  const cur = m.mom || (compact ? top : '');
+  return `<label class="field mom">⭐ Player of the match${compact ? '' : ' (umpires decide)'}
+    <select class="input" id="mom-${m.id}" data-keep data-act-change="sc-mom" data-id="${m.id}"><option value="">${compact ? 'Choose later' : 'Not chosen'}</option>
+    ${ids.map((id) => `<option value="${id}" ${id === cur ? 'selected' : ''}>${esc(pname(id))} · ${esc(teamById(playerById(id)?.team)?.name)}${imp.get(id) ? ` · ${imp.get(id)} pts` : ''}${id === top ? ' (suggested)' : ''}</option>`).join('')}</select></label>`;
+}
+
+function cricketPad(m) {
+  const c = cricket(m);
+  const inn = c.cur;
+  const bat = teamById(m[inn.side]), bowlT = teamById(m[inn.side === 'a' ? 'b' : 'a']);
+  const st = c.setup;
+  if (c.done) return finishBar(m, null, c.tie ? 'Scores level: match tied. Save the result and choose the super-over winner.' : `Team ${esc(teamById(m[c.winner])?.name)} ${esc(c.note)}`) + cricketScorecard(m);
+  const bRec = (id) => inn.bat.find((b) => b.id === id);
+  const bw = inn.bowler && inn.bowl.find((b) => b.id === inn.bowler);
+  const left = (st.overs || 6) * 6 - inn.balls;
+  const head = `<div class="cr-head card" style="${teamVars(bat)}">
+      <div><span class="team-ink">Team ${esc(bat?.name)}</span>${c.i === 1 ? ' <span class="muted small">2nd innings</span>' : ''}</div>
+      <div class="cr-big">${inn.runs}/${inn.wkts} <small>(${oversText(inn.balls)}/${st.overs})</small></div>
+      <div class="small">CRR ${runRate(inn.runs, inn.balls)}${inn.target ? ` · Need <b>${Math.max(0, inn.target - inn.runs)}</b> off <b>${left}</b> · RRR ${runRate(Math.max(0, inn.target - inn.runs), left)}` : ''}</div>
+      <div class="cr-now">
+        ${[inn.s, inn.n].map((id, k) => (id ? `<span class="${k === 0 ? 'on' : ''}">${k === 0 ? '🏏 ' : ''}${esc(pname(id))} <b>${bRec(id)?.r || 0}</b>(${bRec(id)?.b || 0})</span>` : '<span class="muted">—</span>')).join('')}
+        ${bw ? `<span>⚾ ${esc(pname(bw.id))} ${oversText(bw.balls)}-${bw.m}-${bw.r}-<b>${bw.w}</b></span>` : ''}
+      </div>
+      <div class="cr-over">${inn.over.length ? inn.over.map(ballChip).join('') : '<span class="muted small">New over</span>'}</div>
+    </div>`;
+  let pad;
+  if (c.need === 'batter') {
+    const yet = (st[inn.side] || []).filter((id) => !inn.bat.some((b) => b.id === id && (b.out || [inn.s, inn.n].includes(id))) && ![inn.s, inn.n].includes(id));
+    const brk = c.i === 1 && !inn.bat.length ? `<div class="notice">Innings break · Team ${esc(bat?.name)} need <b>${inn.target}</b> to win from ${st.overs} overs.</div>` : '';
+    pad = `${brk}<div class="card panel"><h2>${!inn.s && !inn.n ? 'Opening batters' : 'New batter'}: tap ${!inn.s && !inn.n ? 'the striker first' : 'who comes in'}</h2>
+      <div class="pick-grid">${yet.map((id) => `<button class="pchip btn" data-act="sc-bat" data-id="${m.id}" data-p="${id}">${esc(pname(id))}${fem(id)}</button>`).join('')}</div>
+      ${!yet.length ? `<p class="muted">Nobody left to bat. <button class="btn sm" data-act="sc-cr" data-id="${m.id}" data-e='{"t":"end"}'>End the innings</button></p>` : ''}</div>`;
+  } else if (c.need === 'bowler') {
+    const max = st.maxPerBowler || 0;
+    const list = (st[inn.side === 'a' ? 'b' : 'a'] || []).map((id) => {
+      const rec = inn.bowl.find((b) => b.id === id);
+      const ov = Math.floor((rec?.balls || 0) / 6);
+      const no = id === inn.lastBowler || (max && ov >= max);
+      return `<button class="pchip btn ${no ? 'off' : ''}" data-act="sc-bowl" data-id="${m.id}" data-p="${id}" ${no ? 'disabled' : ''}>${esc(pname(id))}${fem(id)}<small>${rec ? ` ${oversText(rec.balls)}-${rec.r}-${rec.w}` : ''}</small></button>`;
+    }).join('');
+    pad = `<div class="card panel"><h2>Over ${Math.floor(inn.balls / 6) + 1}: who bowls? <span class="muted small">Team ${esc(bowlT?.name)}</span></h2><div class="pick-grid">${list}</div>
+      ${max ? `<p class="muted small">Each bowler can bowl ${max} over${max === 1 ? '' : 's'}; nobody bowls two in a row.</p>` : ''}</div>`;
+  } else {
+    const run = (r, label = r, cls = '') => `<button class="cr-btn ${cls}" data-act="sc-run" data-id="${m.id}" data-r="${r}">${label}</button>`;
+    const x = (k, label) => `<button class="cr-btn x" data-act="sc-extra" data-id="${m.id}" data-x="${k}">${label}</button>`;
+    pad = `<div class="cr-pad">
+      ${run(0, '•', 'dot')}${run(1)}${run(2)}${run(3)}${run(4, '4', 'four')}${run(6, '6', 'six')}
+      ${x('wd', 'Wide')}${x('nb', 'No ball')}${x('b', 'Bye')}${x('lb', 'Leg bye')}
+      <button class="cr-btn w" data-act="sc-wicket" data-id="${m.id}">Wicket</button>
+      <button class="cr-btn undo" data-act="sc-undo" data-id="${m.id}" ${evCount(m) ? '' : 'disabled'}>↶ Undo</button>
+    </div>
+    <div class="row sc-more"><button class="btn ghost sm" data-act="sc-cr" data-id="${m.id}" data-e='{"t":"swap"}'>⇄ Swap strike</button>
+      <button class="btn ghost sm" data-act="sc-retire" data-id="${m.id}">Retire batter</button>
+      <button class="btn ghost sm" data-act="sc-end-inn" data-id="${m.id}">End innings</button>
+      <button class="btn ghost sm" data-act="sc-run5" data-id="${m.id}">5 runs</button></div>`;
+  }
+  return `${head}${pad}${c.need !== 'batter' && c.need !== 'bowler' ? '' : `<div class="row" style="margin:10px 0"><button class="btn ghost" data-act="sc-undo" data-id="${m.id}" ${evCount(m) ? '' : 'disabled'}>↶ Undo last</button></div>`}
+    <details class="card panel"><summary><b>Full scorecard</b></summary>${cricketScorecard(m)}</details>`;
+}
+
+// Extras and wickets ask one more question.
+function extraModal(m, x) {
+  const c = cricket(m);
+  const opts = (name, list, def) => `<div class="checks">${list.map(([v, l]) => `<label class="check"><input type="radio" name="${name}" value="${v}" ${v === def ? 'checked' : ''}> ${l}</label>`).join('')}</div>`;
+  const label = { wd: 'Wide', nb: 'No ball', b: 'Byes', lb: 'Leg byes' }[x];
+  let body;
+  if (x === 'wd') body = `<div class="field">Extra runs they ran (or 4 if it went to the boundary)${opts('xr', [[0, '0'], [1, '+1'], [2, '+2'], [3, '+3'], [4, '+4']], 0)}</div>`;
+  else if (x === 'nb') body = `<div class="field">Runs off the bat${opts('r', [[0, '0'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [6, '6']], 0)}</div>`;
+  else body = `<div class="field">Runs${opts('xr', [[1, '1'], [2, '2'], [3, '3'], [4, '4']], 1)}</div>`;
+  openModal(`<h2>${label}</h2>${body}<p class="muted small">${x === 'wd' ? `A wide is ${c.setup.wideRuns} run${c.setup.wideRuns === 1 ? '' : 's'} plus any they run, and is bowled again.` : x === 'nb' ? `A no-ball is ${c.setup.nbRuns} run${c.setup.nbRuns === 1 ? '' : 's'} plus the runs off the bat, and is bowled again.` : 'Byes count as extras, not against the bowler.'}</p>
+    <div class="foot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn gold">Add</button></div>`,
+  (fd) => { tap(m, { t: 'ball', x, r: Number(fd.get('r') || 0), xr: Number(fd.get('xr') || 0) }); });
+}
+
+function wicketModal(m) {
+  const c = cricket(m);
+  const inn = c.cur;
+  const fielders = c.setup[inn.side === 'a' ? 'b' : 'a'] || [];
+  openModal(`<h2>Wicket!</h2>
+    <div class="field">How out<div class="checks">${Object.entries(HOW_OUT).map(([k, l], i) => `<label class="check"><input type="radio" name="w" value="${k}" ${i === 1 ? 'checked' : ''} required> ${l}</label>`).join('')}</div></div>
+    <div class="grid-2">
+      <label class="field">Fielder (catch, stumping, run out)<select class="input" name="f"><option value="">—</option>${fielders.map((id) => `<option value="${id}" ${id === inn.bowler ? 'data-bowler' : ''}>${esc(pname(id))}${id === inn.bowler ? ' (bowler)' : ''}</option>`).join('')}</select></label>
+      <label class="field">Who is out (run out)<select class="input" name="out">${[inn.s, inn.n].filter(Boolean).map((id, k) => `<option value="${id}">${esc(pname(id))}${k === 0 ? ' (striker)' : ''}</option>`).join('')}</select></label>
+      <label class="field">Runs completed (run out)<select class="input" name="r">${[0, 1, 2, 3].map((n) => `<option>${n}</option>`).join('')}</select></label>
+      <label class="field">Off a<select class="input" name="x"><option value="">Fair ball</option><option value="wd">Wide (stumped / run out)</option><option value="nb">No ball (run out)</option></select></label>
+    </div>
+    <div class="foot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn danger">Out!</button></div>`,
+  (fd) => {
+    const w = fd.get('w');
+    const x = fd.get('x') || '';
+    const runout = w === 'runout';
+    const r = runout ? Number(fd.get('r') || 0) : 0;
+    tap(m, { t: 'ball', w, x, f: fd.get('f') || null, out: runout ? fd.get('out') : null, r: x === 'wd' ? 0 : r, xr: x === 'wd' ? r : 0 });
+  });
+}
+
+function finishEarlyModal(m) {
+  const A = teamById(m.a), B = teamById(m.b);
+  openModal(`<h2>Finish ${esc(m.label)} now?</h2>
+    <p class="muted">Use this when time is up or a player retires. Choose the result:</p>
+    <div class="checks">
+      <label class="check" style="${teamVars(A)}"><input type="radio" name="winner" value="a" required> 🏆 Team ${esc(A?.name)}</label>
+      <label class="check" style="${teamVars(B)}"><input type="radio" name="winner" value="b"> 🏆 Team ${esc(B?.name)}</label>
+      ${m.stage === 'league' ? '<label class="check"><input type="radio" name="winner" value="draw"> 🤝 Draw</label>' : ''}
+    </div>
+    <label class="field" style="margin-top:12px">Reason<input class="input" name="note" placeholder="e.g. Time up" value="Time up"></label>
+    <div class="foot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn gold">Save result</button></div>`,
+  (fd) => scoreAct({ matchId: m.id, op: 'finish', winner: fd.get('winner'), note: fd.get('note') }, 'Result saved'));
+}
+
+// ── Admin: scoring (PINs, rules, special awards) ───
+let scorersData = null;
+let scorersBusy = false;
+async function loadScorers() {
+  if (scorersBusy || !store.scorers) return;
+  scorersBusy = true;
+  try { scorersData = await store.scorers(); } catch (e) { scorersData = { error: e.message, pins: {} }; }
+  scorersBusy = false;
+  render();
+}
+const scorerUrl = () => `${location.origin}${location.pathname}#/score`;
+const scorerMessage = (game, pin) => `Hi! You are a scorer for ${game === 'All' ? 'all games' : game} at ${S.settings.eventName}.\n\n1. Open ${scorerUrl()} on your phone\n2. Enter the PIN: ${pin}\n3. Tap ▶ Start when the match begins, pick the players, then score every point / ball.\n\nEvery tap shows live on the big screen. Use ↶ Undo for mistakes.`;
+
+function adminScoring() {
+  if (!scorersData && !scorersBusy) setTimeout(loadScorers);
+  const pins = scorersData?.pins || {};
+  const R = scoreRules(S);
+  const num = (name, v, lo, hi) => `<input class="input" type="number" name="${name}" min="${lo}" max="${hi}" value="${v}" style="max-width:110px">`;
+  const games = (name, v) => `<select class="input" name="${name}" style="max-width:150px">${[1, 3, 5].map((n) => `<option value="${n}" ${n === v ? 'selected' : ''}>${n === 1 ? 'One game' : `Best of ${n}`}</option>`).join('')}</select>`;
+  const awards = (S.awards || []).slice().sort((a, b) => a.t - b.t);
+  return `
+    <section class="panel card">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">🎯 Scorer links &amp; PINs</h2><a class="btn sm" href="#/score" target="_blank">Open the scorer screen ↗</a></div>
+      <p class="muted small">Give each scorer the link and their game's PIN. They can only score that game. Changing a PIN signs out everyone who used the old one.</p>
+      ${scorersData?.error ? `<div class="notice">${esc(scorersData.error)}</div>` : ''}
+      <form data-form="sc-pins">
+        <div class="table-wrap"><table class="tbl"><thead><tr><th>Game</th><th>PIN (4–8 digits)</th><th></th></tr></thead><tbody>
+          ${[...GAMES, 'All'].map((g) => `<tr><td><b>${g === 'All' ? '⭐ All games (head scorer)' : `${GAME_ICON[g]} ${g}`}</b></td>
+            <td><input class="input pin" name="${g}" value="${esc(pins[g] || '')}" inputmode="numeric" pattern="\\d{4,8}" maxlength="8" placeholder="${scorersData ? 'not set' : 'loading…'}" style="max-width:150px"></td>
+            <td>${pins[g] ? `<button type="button" class="btn sm ghost" data-act="sc-copy-msg" data-game="${g}">📋 Copy message</button>` : ''}</td></tr>`).join('')}
+        </tbody></table></div>
+        <div class="row" style="margin-top:12px"><button class="btn gold">Save PINs</button><button type="button" class="btn ghost" data-act="sc-new-pins">🎲 Make new PINs</button><button type="button" class="btn ghost" data-act="sc-copy-link">📋 Copy scorer link</button></div>
+      </form>
+    </section>
+
+    <section class="panel card"><h2>♀ Women's rule (rule 17)</h2>
+      <div class="table-wrap"><table class="tbl"><thead><tr><th>Team</th>${GAMES.map((g) => `<th>${GAME_ICON[g]} ${g}</th>`).join('')}</tr></thead><tbody>
+      ${S.teams.map((t) => `<tr><td>${teamBadge(t)}</td>${GAMES.map((g) => { const w = womenCheck(S, g)[t.id] || []; return `<td>${w.length ? `✓ ${w.map((id) => esc(pname(id))).join(', ')}` : '<span class="muted">⚠ not yet</span>'}</td>`; }).join('')}</tr>`).join('')}
+      </tbody></table></div>
+      <p class="muted small" style="margin-bottom:0">Counted from the players picked on the scorer screen.</p>
+    </section>
+
+    <form class="panel card" data-form="sc-rules">
+      <h2>Match rules</h2>
+      <p class="muted small" style="margin-top:0">Used when a scorer starts a match; each match can still be changed on the scorer screen.</p>
+      <div class="grid-4">
+        <label class="field">♞ Chess: minutes per player${num('chess_minutes', R.Chess.minutes, 0, 300)}</label>
+        <label class="field">◎ Carrom: game won at${num('carrom_to', R.Carrom.to, 1, 200)}</label>
+      </div>
+      <h3 class="mini-head">🏸 Badminton</h3>
+      <div class="grid-4">
+        <label class="field">League & 3rd place: points${num('bad_to', R.Badminton.to, 1, 99)}</label>
+        <label class="field">Cap${num('bad_cap', R.Badminton.cap, 1, 99)}</label>
+        <label class="field">Games${games('bad_games', R.Badminton.games)}</label>
+      </div>
+      <div class="grid-4">
+        <label class="field">Final: points${num('bad_finalTo', R.Badminton.finalTo, 1, 99)}</label>
+        <label class="field">Cap${num('bad_finalCap', R.Badminton.finalCap, 1, 99)}</label>
+        <label class="field">Games${games('bad_finalGames', R.Badminton.finalGames)}</label>
+      </div>
+      <h3 class="mini-head">🏏 Cricket</h3>
+      <div class="grid-4">
+        <label class="field">Overs per innings${num('cr_overs', R.Cricket.overs, 1, 50)}</label>
+        <label class="field">Players a side${num('cr_players', R.Cricket.players, 2, 15)}</label>
+        <label class="field">Most overs per bowler (0 = no limit)${num('cr_maxPerBowler', R.Cricket.maxPerBowler, 0, 50)}</label>
+        <label class="field">Runs for a wide / no-ball<span class="row">${num('cr_wideRuns', R.Cricket.wideRuns, 0, 5)}${num('cr_nbRuns', R.Cricket.nbRuns, 0, 5)}</span></label>
+      </div>
+      <div class="row" style="margin-top:12px"><button class="btn gold">Save rules</button></div>
+    </form>
+
+    <form class="panel card" data-form="sc-award">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">🏆 Special awards</h2><a class="btn sm" href="#/awards" target="_blank">Awards page ↗</a></div>
+      <p class="muted small">Chosen by the Sports Committee: Fair Play, Best Catch, Best Cheering, Best March Past… Shown on the Awards page. (Team bonus points are under 🏅 Points.)</p>
+      <div class="grid-4">
+        <label class="field">Award<input class="input" name="title" list="award-names" placeholder="e.g. Best Catch" required></label>
+        <label class="field">Player<select class="input" name="player"><option value="">—</option>${S.players.filter((p) => p.team).sort((a, b) => a.name.localeCompare(b.name)).map((p) => `<option value="${p.id}">${esc(p.name)} · ${esc(teamById(p.team)?.name)}</option>`).join('')}</select></label>
+        <label class="field">or Team<select class="input" name="team"><option value="">—</option>${S.teams.map((t) => `<option value="${t.id}">Team ${esc(t.name)}</option>`).join('')}</select></label>
+        <label class="field">Note<input class="input" name="note" placeholder="optional"></label>
+      </div>
+      <datalist id="award-names">${['Best Catch', 'Fair Play Award', 'Best Cheering Team', 'Best March Past', 'Emerging Player', 'Spirit of the Game', 'Best Captain'].map((n) => `<option value="${n}">`).join('')}</datalist>
+      <div class="row" style="margin-top:12px"><button class="btn gold">Add award</button></div>
+      ${awards.length ? `<ul class="adj-list" style="margin-top:14px">${awards.map((a) => `<li><b>${esc(a.title)}</b><span class="grow">${a.player ? esc(pname(a.player)) : ''} ${teamBadge(teamById(a.team))} <span class="muted small">${esc(a.note)}</span></span><button type="button" class="btn sm danger" data-act="sc-del-award" data-id="${a.id}">Remove</button></li>`).join('')}</ul>` : ''}
+    </form>`;
+}
+
 // ── Downloads ──────────────────────────────────────
 function download(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -1944,6 +2553,72 @@ const handlers = {
   'clear-fixtures': () => confirmModal('Delete all fixtures & results?', 'Every match in every game is deleted. Players and the auction are kept. This cannot be undone.', 'Delete all fixtures',
     () => run((s) => fixtureActions.clearAll(s), 'All fixtures deleted')),
 
+  // live scoring
+  'sc-logout': () => { store.scorerLogout(); toast('Signed out'); render(); },
+  'sc-start': async (el) => {
+    const m = matchById(el.dataset.id);
+    const ok = await scoreAct({ matchId: m.id, op: 'start', a: sideTeam(S, m, 'a'), b: sideTeam(S, m, 'b') }, 'Match is live');
+    if (ok && !location.hash.includes(m.id)) location.hash = `#/score/${m.id}`;
+  },
+  'sc-unstart': (el) => confirmModal('Back to upcoming?', 'The match stops showing as live. The score so far is kept.', 'Back to upcoming', () => run((s) => fixtureActions.unstart(s, el.dataset.id), 'Moved back to upcoming')),
+  'sc-edit': (el) => { ui.scEdit = el.dataset.id; render(); },
+  'sc-edit-cancel': () => { ui.scEdit = ''; render(); },
+  'sc-pt': (el) => tap(matchById(el.dataset.id), { t: 'pt', w: el.dataset.w }),
+  'sc-run': (el) => tap(matchById(el.dataset.id), { t: 'ball', r: Number(el.dataset.r) }),
+  'sc-run5': (el) => tap(matchById(el.dataset.id), { t: 'ball', r: 5 }),
+  'sc-bat': (el) => tap(matchById(el.dataset.id), { t: 'bat', id: el.dataset.p }),
+  'sc-bowl': (el) => tap(matchById(el.dataset.id), { t: 'bowl', id: el.dataset.p }),
+  'sc-cr': (el) => tap(matchById(el.dataset.id), JSON.parse(el.dataset.e)),
+  'sc-extra': (el) => extraModal(matchById(el.dataset.id), el.dataset.x),
+  'sc-wicket': (el) => wicketModal(matchById(el.dataset.id)),
+  'sc-undo': (el) => { const m = matchById(el.dataset.id); scoreAct({ matchId: m.id, op: 'undo', n: evCount(m) }, false); },
+  'sc-retire': (el) => {
+    const m = matchById(el.dataset.id);
+    const inn = cricket(m).cur;
+    openModal(`<h2>Retire a batter</h2><p class="muted">Not out; they can come back later.</p><div class="checks">${[inn.s, inn.n].filter(Boolean).map((id) => `<label class="check"><input type="radio" name="id" value="${id}" required> ${esc(pname(id))}</label>`).join('')}</div>
+      <div class="foot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn gold">Retire</button></div>`, (fd) => { tap(m, { t: 'retire', id: fd.get('id') }); });
+  },
+  'sc-end-inn': (el) => confirmModal('End this innings?', 'Use this only if the innings closes early (e.g. the team runs out of batters). Innings also end by themselves after the last over, when all out, or when the target is reached.', 'End innings', () => { tap(matchById(el.dataset.id), { t: 'end' }); }),
+  'sc-chess': (el) => {
+    const m = matchById(el.dataset.id);
+    const w = el.dataset.w;
+    const text = w === 'd' ? 'The game is drawn.' : `${esc(pname(m.sheet.setup[w][0]))} (Team ${esc(teamById(m[w])?.name)}) wins.`;
+    confirmModal('Save this result?', text, 'Save result', async () => {
+      if (await tap(m, { t: 'res', w })) await scoreAct({ matchId: m.id, op: 'finish' }, 'Result saved');
+    });
+  },
+  'sc-finish': (el) => {
+    const m = matchById(el.dataset.id);
+    const mom = document.getElementById(`mom-${m.id}`)?.value || '';
+    if (m.game === 'Cricket' && cricket(m).tie) {
+      return openModal(`<h2>Tied! Who won the super over?</h2><div class="checks">${['a', 'b'].map((x) => `<label class="check" style="${teamVars(teamById(m[x]))}"><input type="radio" name="winner" value="${x}" required> 🏆 Team ${esc(teamById(m[x])?.name)}</label>`).join('')}${m.stage === 'league' ? '<label class="check"><input type="radio" name="winner" value="draw"> 🤝 Leave it tied</label>' : ''}</div>
+        <div class="foot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn gold">Save result</button></div>`,
+      (fd) => scoreAct({ matchId: m.id, op: 'finish', winner: fd.get('winner'), mom }, 'Result saved'));
+    }
+    scoreAct({ matchId: m.id, op: 'finish', mom }, 'Result saved');
+  },
+  'sc-finish-early': (el) => finishEarlyModal(matchById(el.dataset.id)),
+  'sc-reopen': (el) => confirmModal('Reopen this match?', 'The result is taken away and the match goes back to live, so the score can be corrected. Matches that already used this result must be cleared first.', 'Reopen',
+    () => scoreAct({ matchId: el.dataset.id, op: 'reopen' }, 'Match reopened')),
+  'sc-copy-link': async () => { try { await navigator.clipboard.writeText(scorerUrl()); toast('Scorer link copied'); } catch { prompt('Copy this link:', scorerUrl()); } },
+  'sc-copy-msg': async (el) => {
+    const text = scorerMessage(el.dataset.game, scorersData?.pins?.[el.dataset.game] || '');
+    try { await navigator.clipboard.writeText(text); toast('Message copied: paste it into WhatsApp'); } catch { prompt('Copy this message:', text); }
+  },
+  'sc-new-pins': () => {
+    const used = new Set();
+    document.querySelectorAll('form[data-form="sc-pins"] input.pin').forEach((inp) => {
+      let p;
+      do { p = String(Math.floor(1000 + Math.random() * 9000)); } while (used.has(p));
+      used.add(p);
+      inp.value = p;
+    });
+    toast('New PINs filled in: press Save PINs');
+  },
+  'sc-del-award': (el) => run((s) => scoringActions.deleteAward(s, el.dataset.id), 'Award removed'),
+  'fx-reset-sheet': (el) => confirmModal('Reset the live scoring?', 'Every point, board or ball scored for this match is deleted, and the players have to be picked again.', 'Reset scoring',
+    () => run((s) => scoringActions.clearSheet(s, el.dataset.id), 'Scoring reset')),
+
   // fixtures & results
   'fx-add': () => matchModal(null, ui.fxGame),
   'fx-edit': (el) => matchModal(matchById(el.dataset.id)),
@@ -1992,6 +2667,10 @@ view.addEventListener('input', (e) => {
 view.addEventListener('change', async (e) => {
   const map = { 'f-status': 'status', 'f-game': 'game', 'f-team': 'team' };
   if (map[e.target.id]) { ui[map[e.target.id]] = e.target.value; render(); }
+  if (e.target.dataset.actChange === 'sc-mom') {
+    const m = matchById(e.target.dataset.id);
+    if (m?.status === 'done') scoreAct({ matchId: m.id, op: 'mom', mom: e.target.value });
+  }
   if (e.target.id === 'snd-on') sfx.setOn(e.target.checked);
   if (e.target.id === 'voice-on') sfx.setVoice(e.target.checked);
   if (e.target.id === 'music-on') sfx.setMusic(e.target.checked);
@@ -2057,6 +2736,26 @@ view.addEventListener('submit', async (e) => {
       const game = ui.fxGame;
       const opts = { ...Object.fromEntries(fd), shuffle: fd.get('shuffle') === 'on' };
       await run((s) => fixtureActions.generate(s, game, fd.get('format'), opts), (n) => `${n ? `${n} ${game} matches created` : `${game}: add matches with + Add match`}`);
+    } else if (form.dataset.form === 'sc-login') {
+      const game = await store.scorerLogin(fd.get('pin'));
+      toast(`Signed in: ${game === 'All' ? 'all games' : game} scorer`);
+      render();
+    } else if (form.dataset.form === 'sc-setup') {
+      const m = matchById(form.dataset.id);
+      const setup = { ...Object.fromEntries(fd), a: fd.getAll('a'), b: fd.getAll('b') };
+      if (await scoreAct({ matchId: m.id, op: 'setup', setup }, 'Players saved')) { ui.scEdit = ''; render(); }
+    } else if (form.dataset.form === 'sc-board') {
+      const m = matchById(form.dataset.id);
+      if (await tap(m, { t: 'board', w: fd.get('w'), p: Number(fd.get('p')), q: fd.get('q') === 'on' })) form.reset();
+    } else if (form.dataset.form === 'sc-pins') {
+      scorersData = await store.scorers({ pins: Object.fromEntries(fd) });
+      toast('Scorer PINs saved');
+      render();
+    } else if (form.dataset.form === 'sc-rules') {
+      await run((s) => scoringActions.saveRules(s, Object.fromEntries(fd)), 'Match rules saved');
+    } else if (form.dataset.form === 'sc-award') {
+      const data = Object.fromEntries(fd);
+      if (await run((s) => scoringActions.addAward(s, data), 'Award added')) form.reset();
     } else if (form.dataset.form === 'fx-points') {
       await run((s) => fixtureActions.setLeaguePoints(s, fd.get('win'), fd.get('draw')), 'League points saved');
     } else if (form.dataset.form === 'pts-system') {
@@ -2157,7 +2856,7 @@ function render() {
   const sel = document.activeElement?.selectionStart;
   if (document.activeElement?.classList?.contains('form-email')) kept[focusId] = document.activeElement.value; // e-mail being typed
 
-  const fn = { home: homeView, auction: auctionView, sports: sportsView, fixtures: fixturesView, results: resultsView, points: pointsView, admin: adminView }[r] || homeView;
+  const fn = { home: homeView, auction: auctionView, sports: sportsView, fixtures: fixturesView, results: resultsView, points: pointsView, awards: awardsView, match: matchView, score: scoreView, admin: adminView }[r] || homeView;
   view.innerHTML = fn(sub);
 
   Object.entries(kept).forEach(([id, v]) => {

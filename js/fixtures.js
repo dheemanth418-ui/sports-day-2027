@@ -6,17 +6,22 @@
 // filled in once it is known:  W:<matchId> winner of a match,
 // L:<matchId> loser of a match,  R:<n> team ranked n in the league table.
 
-import { GAMES, uid } from './auction.js?v=20261216cz';
+import { GAMES, uid } from './auction.js?v=20261227a';
 
 export const FORMATS = {
+  chit_playoff: { label: 'Chit draw + 3rd place & Final', help: 'Each team plays a set number of games (5 by default) against opponents drawn by chit. Then 3rd place (3rd vs 4th in the table) and the Final (1st vs 2nd).' },
+  double_playoff: { label: 'Double league + 3rd place & Final', help: 'Every team plays every other team twice (12 matches). Then 3rd place (3rd vs 4th in the table) and the Final (1st vs 2nd).' },
+  league_playoff: { label: 'League + 3rd place & Final', help: 'Every team plays every other team once (6 matches). Then 3rd place (3rd vs 4th) and the Final (1st vs 2nd).' },
   league_final: { label: 'League + Final', help: 'Every team plays every other team once (6 matches). The top two in the table play the Final.' },
   knockout: { label: 'Knockout', help: 'Two semi-finals, then a 3rd-place match and the Final (4 matches).' },
   league: { label: 'League only', help: 'Every team plays every other team once (6 matches). Top of the table wins.' },
   custom: { label: 'Custom', help: 'Start with no matches and add each one yourself.' },
 };
+// The format each game starts with in Admin (Sports Day 2027 plan).
+export const DEFAULT_FORMAT = { Chess: 'chit_playoff', Carrom: 'chit_playoff', Badminton: 'double_playoff', Cricket: 'knockout' };
 export const STAGES = { league: 'League', semi: 'Semi-final', third: '3rd place', final: 'Final' };
 export const SCORE_HINT = { Chess: 'e.g. 2½', Carrom: 'e.g. 25', Badminton: 'e.g. 21-17, 21-15', Cricket: 'e.g. 86/4 (8 ov)' };
-export const MATCH_MINUTES = { Chess: 30, Carrom: 30, Badminton: 30, Cricket: 60 };
+export const MATCH_MINUTES = { Chess: 25, Carrom: 25, Badminton: 15, Cricket: 45 };
 
 export const slug = (g) => String(g).toLowerCase();
 export const gameFromSlug = (v) => GAMES.find((g) => slug(g) === String(v || '').toLowerCase()) || null;
@@ -68,27 +73,31 @@ export function standings(s, game) {
   const pts = s.leaguePoints || { win: 2, draw: 1 };
   const rows = new Map();
   const row = (id) => {
-    if (!rows.has(id)) rows.set(id, { id, p: 0, w: 0, d: 0, l: 0, pts: 0 });
+    if (!rows.has(id)) rows.set(id, { id, p: 0, w: 0, d: 0, l: 0, pts: 0, pd: 0 });
     return rows.get(id);
   };
   league.forEach((m) => [m.a, m.b].forEach((t) => t && row(t)));
   league.filter((m) => m.status === 'done' && m.a && m.b).forEach((m) => {
     const A = row(m.a), B = row(m.b);
     A.p++; B.p++;
+    const num = (v) => (String(v).trim() === '½' ? 0.5 : parseFloat(v));
+    const da = num(m.scoreA), db = num(m.scoreB);
+    if (Number.isFinite(da) && Number.isFinite(db) && !/\//.test(m.scoreA + m.scoreB)) { A.pd += da - db; B.pd += db - da; }
     if (m.winner === 'draw') { A.d++; B.d++; A.pts += pts.draw; B.pts += pts.draw; return; }
     const [W, L] = m.winner === 'a' ? [A, B] : [B, A];
     W.w++; L.l++; W.pts += pts.win;
   });
   // head-to-head between two level teams: negative when x beat y
   const h2h = (x, y) => {
-    const m = league.find((k) => k.status === 'done' && ((k.a === x && k.b === y) || (k.a === y && k.b === x)));
-    if (!m || !['a', 'b'].includes(m.winner)) return 0;
-    return m[m.winner] === x ? -1 : 1;
+    let n = 0;
+    league.filter((k) => k.status === 'done' && ((k.a === x && k.b === y) || (k.a === y && k.b === x)) && ['a', 'b'].includes(k.winner))
+      .forEach((k) => { n += k[k.winner] === x ? -1 : 1; });
+    return Math.sign(n);
   };
   const order = s.teams.map((t) => t.id);
-  const list = [...rows.values()].sort((x, y) => y.pts - x.pts || y.w - x.w || h2h(x.id, y.id) || order.indexOf(x.id) - order.indexOf(y.id));
+  const list = [...rows.values()].sort((x, y) => y.pts - x.pts || y.w - x.w || h2h(x.id, y.id) || y.pd - x.pd || order.indexOf(x.id) - order.indexOf(y.id));
   list.forEach((r, i) => {
-    const level = (o) => o && o.pts === r.pts && o.w === r.w && o.p > 0 && h2h(r.id, o.id) === 0;
+    const level = (o) => o && o.pts === r.pts && o.w === r.w && o.p > 0 && h2h(r.id, o.id) === 0 && o.pd === r.pd;
     r.tied = level(list[i - 1]) || level(list[i + 1]);
   });
   return list;
@@ -183,6 +192,25 @@ function shuffle(arr) {
   return arr;
 }
 
+// Chit draw: every team plays `per` games. Whole round robins first, then extra
+// rounds drawn at random, so nobody meets the same team twice before everyone else.
+// Returns rounds; in each round every team plays once (games side by side).
+function chitDraw(ids, per) {
+  const rounds = [];
+  const rr = () => { const r = []; const list = roundRobin(shuffle(ids.slice())); const k = Math.floor(ids.length / 2) || 1; for (let i = 0; i < list.length; i += k) r.push(list.slice(i, i + k)); return r; };
+  const full = Math.floor(per / Math.max(1, ids.length - 1));
+  for (let i = 0; i < full; i++) rounds.push(...shuffle(rr()));
+  const extra = per - full * Math.max(1, ids.length - 1);
+  if (extra > 0) {
+    // avoid repeating the last round's pairings straight away
+    const pool = shuffle(rr());
+    const last = rounds[rounds.length - 1]?.map((g) => g.slice().sort().join()) || [];
+    pool.sort((x, y) => Number(x.some((g) => last.includes(g.slice().sort().join()))) - Number(y.some((g) => last.includes(g.slice().sort().join()))));
+    rounds.push(...pool.slice(0, extra));
+  }
+  return rounds;
+}
+
 const toMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 const fromMin = (n) => `${String(Math.floor(n / 60) % 24).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
 
@@ -213,10 +241,24 @@ export const fixtureActions = {
     const list = [];
     const add = (...args) => { const m = newMatch(game, list.length + 1, ...args); list.push(m); return m; };
 
-    if (format === 'league' || format === 'league_final') {
+    if (format === 'league' || format === 'league_final' || format === 'league_playoff') {
       roundRobin(ids).forEach(([a, b], i) => add(`Match ${i + 1}`, 'league', a, b));
-      if (format === 'league_final') add('Final', 'final', null, null, 'R:1', 'R:2');
-    } else if (format === 'knockout') {
+    } else if (format === 'double_playoff') {
+      const first = roundRobin(ids);
+      [...first, ...first.map(([a, b]) => [b, a])].forEach(([a, b], i) => add(`Match ${i + 1}`, 'league', a, b));
+    } else if (format === 'chit_playoff') {
+      chitDraw(ids, Math.max(1, Math.min(20, parseInt(opts.perTeam, 10) || 5))).forEach((round, r) => round.forEach(([a, b]) => {
+        const m = add(`Game ${list.length + 1}`, 'league', a, b);
+        m.round = r + 1;
+      }));
+    }
+    if (['league_playoff', 'double_playoff', 'chit_playoff'].includes(format)) {
+      if (ids.length < 4) throw new Error('3rd place needs at least 4 teams');
+      add('3rd place', 'third', null, null, 'R:3', 'R:4');
+      add('Final', 'final', null, null, 'R:1', 'R:2');
+    }
+    if (format === 'league_final') add('Final', 'final', null, null, 'R:1', 'R:2');
+    else if (format === 'knockout') {
       if (ids.length !== 4) throw new Error('Knockout needs exactly 4 teams');
       const sf1 = add('Semi-final 1', 'semi', ids[0], ids[3]);
       const sf2 = add('Semi-final 2', 'semi', ids[1], ids[2]);
@@ -229,10 +271,14 @@ export const fixtureActions = {
     if (date && !DATE.test(date)) throw new Error('Date is not valid');
     const gap = Math.max(0, parseInt(opts.gap, 10) || MATCH_MINUTES[game]);
     let at = TIME.test(time) ? toMin(time) : null;
-    list.forEach((m) => {
+    list.forEach((m, i) => {
       m.date = date;
       m.venue = venue;
-      if (at != null) { m.time = fromMin(at); at += gap; }
+      if (at == null) return;
+      const prev = list[i - 1];
+      if (prev && m.round && prev.round === m.round) { m.time = prev.time; return; } // same round: played side by side
+      if (prev) at += gap;
+      m.time = fromMin(at);
     });
 
     s.matches = [...(s.matches || []).filter((m) => m.game !== game), ...list];
