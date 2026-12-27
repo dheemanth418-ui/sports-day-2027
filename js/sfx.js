@@ -793,24 +793,43 @@ function kannadaVoice() {
   return list.sort((a, b) => (/gagan/i.test(b.name) - /gagan/i.test(a.name)) || (natural(b) - natural(a)))[0] || null;
 }
 
-function speak(text, { delay = 0, interrupt = false, lang = 'en', big = false, match = false } = {}) {
+// Browsers have speech bugs this works around:
+//  - a line started right after cancel() is often dropped (Chrome, Edge): wait a moment after cancelling;
+//  - a line whose object is garbage-collected stops mid-way (Chrome): keep a reference until it ends;
+//  - the queue can get stuck "paused" (Chrome): resume() before speaking;
+//  - online "Natural" voices fail with a changed pitch: change the pitch only on the phone's own voices;
+//  - if a voice fails, say the line again with the default voice.
+const speaking = new Set();
+let lastCancel = 0;
+function speak(text, { delay = 0, interrupt = false, lang = 'en', big = false, match = false, retry = true } = {}) {
   if (!synth) return;
-  if (interrupt) { voiceTimers.forEach(clearTimeout); voiceTimers = []; synth.cancel(); }
+  if (interrupt) {
+    voiceTimers.forEach(clearTimeout); voiceTimers = [];
+    if (synth.speaking || synth.pending) { synth.cancel(); lastCancel = Date.now(); }
+  }
   if (!text) return;
-  const go = () => {
+  const go = (useDefault = false) => {
     const u = new SpeechSynthesisUtterance(text);
-    const v = lang === 'kn' ? kannadaVoice() : pickVoice();
+    const v = useDefault ? null : lang === 'kn' ? kannadaVoice() : pickVoice();
     if (v) { u.voice = v; u.lang = v.lang; } else u.lang = lang === 'kn' ? 'kn-IN' : 'en-IN';
     // match commentary: a natural pace, a touch faster and brighter on the big moments
     const base = match ? prefs.rate * 0.88 : prefs.rate;
     u.rate = lang === 'kn' ? Math.max(0.9, base * 0.95) : big ? base * 1.08 : base;
-    u.pitch = big ? 1.1 : 1;
+    u.pitch = big && v && !natural(v) ? 1.1 : 1;
     u.volume = Math.min(1, 0.4 + prefs.volume);
+    speaking.add(u);
     u.onstart = () => duck(true);
-    u.onend = u.onerror = () => { if (!synth.speaking) duck(false); };
+    u.onend = () => { speaking.delete(u); if (!synth.speaking) duck(false); };
+    u.onerror = (e) => {
+      speaking.delete(u);
+      if (!synth.speaking) duck(false);
+      if (retry && !useDefault && v && e.error !== 'interrupted' && e.error !== 'canceled') go(true);
+    };
+    synth.resume();
     synth.speak(u);
   };
-  if (delay) voiceTimers.push(setTimeout(go, delay)); else go();
+  const wait = Math.max(delay, lastCancel ? 120 - (Date.now() - lastCancel) : 0);
+  if (wait > 0) voiceTimers.push(setTimeout(go, wait)); else go();
 }
 synth?.addEventListener?.('voiceschanged', changed);
 
