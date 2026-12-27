@@ -1,21 +1,21 @@
-import { createStore } from './store.js?v=20261227k';
-import { sfx } from './sfx.js?v=20261227k';
-import { readPicture } from './picture.js?v=20261227k';
+import { createStore } from './store.js?v=20261227l';
+import { sfx } from './sfx.js?v=20261227l';
+import { readPicture } from './picture.js?v=20261227l';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261227k';
+} from './auction.js?v=20261227l';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261227k';
+} from './fixtures.js?v=20261227l';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261227k';
+} from './points.js?v=20261227l';
 import {
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261227k';
+} from './scoring.js?v=20261227l';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -2830,7 +2830,9 @@ const photo = (id, cls = '') => avatar(playerById(id), `anim-photo ${cls}`);
 const rnd = (a, b) => a + Math.random() * (b - a);
 const stumps = (cls = '', delay = 0) => `<div class="stumps ${cls}" style="animation-delay:${delay}s">
   <i class="st s1"></i><i class="st s2"></i><i class="st s3"></i><i class="bail b1" style="animation-delay:${delay + 0.25}s"></i><i class="bail b2" style="animation-delay:${delay + 0.25}s"></i></div>`;
+const BUZZ = { six: [90, 60, 90, 60, 250], four: [120, 60, 120], wicket: [300, 120, 300], hattrick: [300, 100, 300, 100, 300], fifty: [80, 50, 80, 50, 80, 50, 300], freehit: [60, 40, 60] };
 function playAnim(a) {
+  if (matchMedia('(pointer: coarse)').matches) navigator.vibrate?.(BUZZ[a.kind] || 100); // the phone buzzes (Android)
   const batT = teamById(a.m[a.inn.side]);
   const bowlT = teamById(a.m[a.inn.side === 'a' ? 'b' : 'a']);
   const e = a.e;
@@ -2842,7 +2844,7 @@ function playAnim(a) {
     ms = 3800;
     const rain = Array.from({ length: 34 }, (_, i) => {
       const ball = i % 3 === 0;
-      return `<span class="drop ${ball ? 'ball-r' : 'six-d'}" style="left:${rnd(0, 98).toFixed(1)}%;animation-delay:${rnd(0, 1.4).toFixed(2)}s;animation-duration:${rnd(1.6, 2.8).toFixed(2)}s;font-size:${rnd(28, 72).toFixed(0)}px;--rot:${rnd(-200, 200).toFixed(0)}deg">${ball ? '' : '6'}</span>`;
+      return `<span class="drop ${ball ? 'ball-r' : 'six-d'}" style="left:${rnd(0, 98).toFixed(1)}%;animation-delay:${rnd(0, 1.4).toFixed(2)}s;animation-duration:${rnd(1.6, 2.8).toFixed(2)}s;font-size:${rnd(28, 72).toFixed(0)}px;--rot:${(ball ? rnd(-300, 300) : rnd(-45, 45)).toFixed(0)}deg">${ball ? '' : '6'}</span>`;
     }).join('');
     html = `<div class="rain">${rain}</div>
       <div class="anim-center">${photo(e.bat, 'dance')}<div class="crf-big">SIX!</div><div class="crf-who">${esc(pname(e.bat))}</div><div class="crf-sc">${score}</div></div>`;
@@ -3614,6 +3616,8 @@ function render() {
 
   const fn = { home: homeView, auction: auctionView, sports: sportsView, fixtures: fixturesView, results: resultsView, points: pointsView, awards: awardsView, leaders: leadersView, match: matchView, score: scoreView, admin: adminView }[r] || homeView;
   view.innerHTML = fn(sub);
+  liveBar(r, sub);
+  keepAwake(r, sub);
 
   Object.entries(kept).forEach(([id, v]) => {
     const el = document.getElementById(id);
@@ -3846,7 +3850,7 @@ function setConn() {
     const tip = document.createElement('button');
     tip.type = 'button';
     tip.className = 'sound-tip';
-    tip.textContent = '🔊 Click anywhere to turn on sound & the announcer';
+    tip.textContent = matchMedia('(pointer: coarse)').matches ? '🔊 Tap here for sounds & live commentary' : '🔊 Click anywhere to turn on sound & the announcer';
     document.body.append(tip);
     const gone = () => { tip.remove(); ['pointerdown', 'keydown'].forEach((ev) => window.removeEventListener(ev, gone, true)); };
     ['pointerdown', 'keydown'].forEach((ev) => window.addEventListener(ev, gone, true));
@@ -3934,3 +3938,33 @@ setTimeout(checkVersion, 20000);
 setInterval(checkVersion, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
 try { if (sessionStorage.getItem('sd2027_updated')) { sessionStorage.removeItem('sd2027_updated'); setTimeout(() => toast('Updated to the latest version'), 1200); } } catch { /* private mode */ }
+
+
+// ── Phones: a Live-now bar on every page, and the screen kept awake while watching ──
+function liveBar(r, sub) {
+  let bar = document.getElementById('live-bar');
+  const live = (S.matches || []).filter((m) => m.status === 'live').sort(byTime);
+  const show = live.filter((m) => !(r === 'match' && sub === m.id));
+  if (!show.length || ['score', 'admin'].includes(r) || document.body.classList.contains('projector')) { bar?.remove(); return; }
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'live-bar';
+    document.querySelector('.topbar')?.after(bar);
+  }
+  bar.innerHTML = show.slice(0, 2).map((m) => {
+    const A = sideTeamOf(m, 'a'), B = sideTeamOf(m, 'b');
+    const line = m.sheet?.setup ? liveLine(m, sideName(m)) : 'Starting now';
+    return `<a class="lb-item" href="#/match/${m.id}"><span class="pulse"></span><b>LIVE</b><span>${GAME_ICON[m.game]} ${esc(A?.name || '')} vs ${esc(B?.name || '')}</span><span class="lb-line">${esc(line)}</span><span class="lb-go">Watch ›</span></a>`;
+  }).join('');
+}
+let wakeLock = null;
+async function keepAwake(r, sub) {
+  const want = r === 'match' && matchById(sub)?.status === 'live' && !document.hidden;
+  try {
+    if (want && !wakeLock && navigator.wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } else if (!want && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch { /* not allowed: fine */ }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S) { const w = where(); keepAwake(w.section, w.sub); } });

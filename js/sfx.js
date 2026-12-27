@@ -754,5 +754,15 @@ export const sfx = {
 };
 
 // Browsers only allow sound after the first click or key press on the page.
-const unlock = () => { if (prefs.on) audio(); };
+let voiceUnlocked = false;
+const unlock = () => {
+  if (!prefs.on) return;
+  audio();
+  if (!voiceUnlocked && synth) { // iPhone only lets a page speak after it has spoken once from a tap
+    voiceUnlocked = true;
+    const u = new SpeechSynthesisUtterance(' ');
+    u.volume = 0;
+    synth.speak(u);
+  }
+};
 ['pointerdown', 'keydown'].forEach((e) => window.addEventListener(e, unlock, { capture: true, passive: true }));
