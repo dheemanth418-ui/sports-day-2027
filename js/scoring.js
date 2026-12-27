@@ -364,9 +364,11 @@ export function carrom(m) {
   let done = false, winner = null;
   for (const e of ev) {
     if (done || e.t !== 'board') continue;
-    tot[e.w] += e.p;
-    boards.push({ ...e, a: tot.a, b: tot.b });
-    if (tot[e.w] >= to) { done = true; winner = e.w; }
+    const pa = e.pa ?? (e.w === 'a' ? e.p : 0), pb = e.pb ?? (e.w === 'b' ? e.p : 0);
+    const w = e.w || (pa > pb ? 'a' : 'b');
+    tot.a += pa; tot.b += pb;
+    boards.push({ ...e, w, pa, pb, p: Math.max(pa, pb), a: tot.a, b: tot.b });
+    if (tot.a >= to || tot.b >= to) { done = true; winner = tot.a === tot.b ? w : tot.a > tot.b ? 'a' : 'b'; }
   }
   return { tot, boards, to, done, winner };
 }
@@ -415,10 +417,17 @@ export function checkEvent(m, raw) {
     return { t: 'res', w: e.w };
   }
   if (m.game === 'Carrom') {
-    if (e.t !== 'board' || !['a', 'b'].includes(e.w)) throw new Error('Choose who won the board');
+    if (e.t !== 'board') throw new Error('Enter the board points');
+    if (carrom(m).done) throw new Error(`The game is over: a side has reached ${st.to}`);
+    if (e.pa !== undefined || e.pb !== undefined) { // points for both teams
+      const pa = Math.round(Number(e.pa) || 0), pb = Math.round(Number(e.pb) || 0);
+      if (pa < 0 || pb < 0 || pa > 40 || pb > 40) throw new Error('Board points must be from 0 to 40');
+      if (pa === pb) throw new Error(pa ? 'Both teams cannot have the same points: one team wins the board' : 'Enter the points for the board');
+      return { t: 'board', pa, pb, q: ['a', 'b'].includes(e.q) ? e.q : '' };
+    }
+    if (!['a', 'b'].includes(e.w)) throw new Error('Choose who won the board');
     const p = Math.round(Number(e.p));
     if (!(p >= 1 && p <= 40)) throw new Error('Board points must be from 1 to 40');
-    if (carrom(m).done) throw new Error(`The game is over: a side has reached ${st.to}`);
     return { t: 'board', w: e.w, p, q: !!e.q };
   }
   if (m.game === 'Badminton') {

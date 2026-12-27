@@ -349,4 +349,27 @@ const ev = (s, m, e) => op(s, { matchId: m.id, op: 'ev', n: m.sheet?.ev?.length 
   assert.equal(standings(s, 'Badminton').find((r) => r.id === m1.a).pd, 21);
 }
 
+// ── Carrom: points for both teams on each board ─────
+{
+  const s = setupState();
+  F.generate(s, 'Carrom', 'chit_playoff', { perTeam: 5, time: '18:00', date: '2027-01-07', gap: 25 });
+  const m = matchesFor(s, 'Carrom').find((k) => k.stage === 'league');
+  op(s, { matchId: m.id, op: 'start' });
+  op(s, { matchId: m.id, op: 'setup', setup: { a: [`${m.a}0`, `${m.a}5`], b: [`${m.b}0`, `${m.b}5`] } });
+  assert.throws(() => ev(s, m, { t: 'board', pa: 5, pb: 5 }), /same points/);
+  assert.throws(() => ev(s, m, { t: 'board', pa: 0, pb: 0 }), /Enter the points/);
+  ev(s, m, { t: 'board', pa: 9, pb: 4, q: 'a' });
+  ev(s, m, { t: 'board', pa: 3, pb: 11 });
+  const c = carrom(m);
+  assert.deepEqual(c.tot, { a: 12, b: 15 });
+  assert.equal(c.boards[0].w, 'a');
+  assert.equal(c.boards[1].w, 'b');
+  ev(s, m, { t: 'board', pa: 14, pb: 2 }); // a reaches 26
+  assert.equal(carrom(m).done, true);
+  op(s, { matchId: m.id, op: 'finish' });
+  assert.equal(m.winner, 'a');
+  assert.deepEqual(m.pts, { a: 26, b: 17 });
+  assert.equal(standings(s, 'Carrom').find((r) => r.id === m.a).pd, 9);
+}
+
 console.log('ALL TESTS PASSED');

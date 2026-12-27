@@ -1343,3 +1343,5 @@ body.projector #install-pill { display: none; }
 .standings .pd-down { color: var(--bad); }
 .pchip.played small { color: var(--gold-ink); }
 .pchip.played.off { opacity: 0.45; }
+.cb-pts span { display: inline-flex; gap: 6px; align-items: center; font-weight: 700; }
+.cb-pts input { font-size: 26px; font-weight: 800; text-align: center; }
