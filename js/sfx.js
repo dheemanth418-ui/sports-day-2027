@@ -4,12 +4,15 @@
 
 const PREF_KEY = 'sd2027_sound';
 // Announcer voice is off by default (sound effects only); a screen can still turn it on in Admin → Data & sound.
-const DEFAULTS = { on: true, volume: 0.8, voice: false, voiceName: '', rate: 1.2, music: true, v: 3 };
+// cr: match commentary calls: 'mix' = mostly English with some Kannada (both on big moments),
+// 'both' = English then Kannada every time, 'en', 'kn' or 'off'.
+const DEFAULTS = { on: true, volume: 0.8, voice: false, voiceName: '', rate: 1.2, music: true, cr: 'mix', v: 4 };
 const prefs = (() => {
   try {
     const saved = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
     if ((saved.v || 0) < 2) { delete saved.rate; delete saved.voiceName; } // new faster announcer, and pick the Indian voice afresh
     if ((saved.v || 0) < 3) delete saved.voice; // v3: the voice is switched off on every screen
+    if ((saved.v || 0) < 4) delete saved.cr; // v4: commentary starts on the mostly-English mix
     return { ...DEFAULTS, ...saved, v: DEFAULTS.v };
   } catch { return { ...DEFAULTS }; }
 })();
@@ -208,6 +211,64 @@ function whistle(at, len) {
   for (let t = 0, i = 0; t < len; t += 0.024, i++) tone('sine', i % 2 ? 3050 : 2880, at + t, { peak: 0.3, attack: 0.004, decay: 0.03, wet: 0.3 });
   hiss(at, { freq: 2950, q: 6, peak: 0.12, attack: 0.01, decay: len, wet: 0.25 });
 }
+// ── Cricket sound packs (original sounds, made in code) ──
+// Stadium brass fanfare: a rising call and a big held chord (an IPL-style "big moment" sting, our own tune).
+function brass(f, at, len, peak = 0.08) {
+  [-7, 0, 7].forEach((d) => tone('sawtooth', f, at, { peak, attack: 0.02, decay: len, detune: d, wet: 0.35, filter: { type: 'lowpass', freq: 2400, q: 1 }, vibrato: [5.5, 8] }));
+}
+function fanfare(at, k = 1, minor = false) {
+  const third = minor ? 311.13 : 329.63;
+  [[196, 0, 0.12], [261.63, 0.14, 0.12], [third, 0.28, 0.12]].forEach(([f, t, l]) => brass(f * k, at + t, l));
+  [261.63, third, 392, 523.25].forEach((f) => brass(f * k, at + 0.44, 1.1, 0.06));
+  boom(at + 0.44, 0.7);
+  cymbal(at + 0.44, 1.4, 0.18);
+}
+// Dhol: "dha" (low boom) and "na" (sharp slap) in a celebration rhythm.
+const DHOL = [
+  'D.n.D.n.DnDn.DDD', // bhangra-style
+  'D..nD..nD.nnD.DD', // nagada gallop
+  'DnnDnnDnDnnDnnDD', // fast teen-taal feel
+];
+function dhol(at, which = 0, speed = 0.11) {
+  [...DHOL[which % DHOL.length]].forEach((c, i) => {
+    const t = at + i * speed;
+    if (c === 'D') { tone('sine', 95, t, { peak: 0.6, attack: 0.002, decay: 0.28, toFreq: 60, wet: 0.3 }); hiss(t, { type: 'lowpass', freq: 500, peak: 0.25, decay: 0.08, wet: 0.2 }); }
+    if (c === 'n') { hiss(t, { freq: 2600, q: 2, peak: 0.35, decay: 0.05, wet: 0.25, pan: 0.2 }); tone('triangle', 520, t, { peak: 0.12, decay: 0.05, wet: 0.2 }); }
+  });
+}
+// Crowd claps in a chant rhythm, then a rising "ohhh".
+function claps(at, pattern = 'x.x.xxx.') {
+  [...pattern].forEach((c, i) => {
+    if (c !== 'x') return;
+    for (let k = 0; k < 6; k++) hiss(at + i * 0.18 + Math.random() * 0.02, { type: 'highpass', freq: 1800 + Math.random() * 1500, peak: 0.12, decay: 0.03, wet: 0.4, pan: Math.random() * 1.6 - 0.8 });
+  });
+}
+function chant(at) {
+  claps(at, 'x.x.xxx.');
+  claps(at + 1.5, 'x.x.xxx.');
+  hiss(at + 2.9, { freq: 500, sweepTo: 1400, q: 1, peak: 0.18, attack: 0.6, decay: 1.6, wet: 0.6 });
+  crowd(at + 2.9, 2.5, 1);
+}
+// Stadium DJ: rapid air-horn blasts and a rising siren.
+function djHorn(at) {
+  [0, 0.18, 0.36].forEach((t) => airHorn(at + t, 0.12, 466));
+  airHorn(at + 0.56, 0.9, 466);
+}
+function siren(at, n = 3) {
+  for (let i = 0; i < n; i++) {
+    tone('sine', 620, at + i * 0.5, { peak: 0.12, attack: 0.02, decay: 0.24, toFreq: 1250, wet: 0.3 });
+    tone('sine', 1250, at + i * 0.5 + 0.25, { peak: 0.12, attack: 0.01, decay: 0.24, toFreq: 620, wet: 0.3 });
+  }
+}
+// A different variant each time, never the same one twice in a row.
+const lastPick = {};
+function variant(name, n) {
+  let i = Math.floor(Math.random() * n);
+  if (n > 1 && i === lastPick[name]) i = (i + 1 + Math.floor(Math.random() * (n - 1))) % n;
+  lastPick[name] = i;
+  return i;
+}
+
 // Marimba note (for the bids).
 function marimba(f, at, peak = 0.3) {
   tone('sine', f, at, { peak, attack: 0.003, decay: 0.45, wet: 0.25 });
@@ -345,6 +406,64 @@ const sounds = {
 
   // Sound switched on.
   test(at) { sounds.bid(at, 2); },
+
+  // ── Cricket ──
+  // The crack of bat on ball.
+  bat(at) {
+    hiss(at, { type: 'highpass', freq: 2500, peak: 0.35, decay: 0.03, wet: 0.15 });
+    tone('triangle', 820, at, { peak: 0.3, decay: 0.07, toFreq: 600, wet: 0.2 });
+    tone('sine', 240, at, { peak: 0.25, decay: 0.12, wet: 0.1 });
+  },
+  // FOUR: crack, then one of four celebrations.
+  four(at) {
+    sounds.bat(at);
+    [
+      () => { crowd(at + 0.15, 2.6, 0.9); airHorn(at + 0.35, 0.5, 523.25); },
+      () => { dhol(at + 0.2, variant('dhol', 3)); crowd(at + 0.2, 2, 0.6); },
+      () => { claps(at + 0.25); crowd(at + 0.2, 2.2, 0.8); },
+      () => { fanfare(at + 0.2, 1.12); crowd(at + 0.5, 2, 0.7); },
+    ][variant('four', 4)]();
+  },
+  // SIX: crack, boom, then one of four big celebrations.
+  six(at) {
+    sounds.bat(at);
+    boom(at + 0.1, 0.9);
+    [
+      () => { fanfare(at + 0.25); crowd(at + 0.4, 4, 1.3); firework(at + 1.3, -0.4); },
+      () => { djHorn(at + 0.25); siren(at + 1.3); crowd(at + 0.3, 4, 1.3); },
+      () => { dhol(at + 0.25, variant('dhol', 3), 0.1); crowd(at + 0.3, 3.5, 1.2); firework(at + 1.6, 0.4); },
+      () => { airHorn(at + 0.3, 0.9, 587.33); cymbal(at + 0.3, 1.6, 0.22); chant(at + 0.8); },
+    ][variant('six', 4)]();
+  },
+  // WICKET: the stumps rattle, then one of three reactions.
+  wicket(at) {
+    [0, 0.035, 0.08, 0.13].forEach((d, i) => {
+      hiss(at + d, { freq: 1800 + i * 400, q: 3, peak: 0.3, decay: 0.06, wet: 0.25, pan: i % 2 ? 0.3 : -0.3 });
+      tone('square', 600 + i * 90, at + d, { peak: 0.07, decay: 0.05, wet: 0.2 });
+    });
+    boom(at + 0.05, 0.7);
+    [
+      () => { whistle(at + 0.3, 0.5); crowd(at + 0.35, 3, 1.1); },
+      () => { fanfare(at + 0.3, 1, true); crowd(at + 0.6, 2.5, 1); },
+      () => { dhol(at + 0.3, variant('dhol', 3)); crowd(at + 0.35, 2.5, 1); },
+    ][variant('wicket', 3)]();
+  },
+  // Wide or no-ball: a short whistle.
+  extra(at) { whistle(at, 0.25); },
+  // A new batter walks in: claps and a light cheer.
+  walkin(at) { claps(at, 'xxxxxxxx'); crowd(at, 1.6, 0.5); },
+  // Streaks (two in two, three dots, a maiden): a quick sting.
+  streak(at) { variant('streak', 2) ? dhol(at, 2, 0.08) : fanfare(at, 1.26); },
+  // Last over of a close chase: a heartbeat under a snare roll.
+  tension(at) {
+    for (let i = 0; i < 5; i++) { boom(at + i * 0.75, 0.45); boom(at + i * 0.75 + 0.22, 0.3); }
+    drumRoll(at + 2.2, 1.6, 0.03, 0.22);
+  },
+  // Fifty, hat-trick, three wickets: the "Charge!" call or the fanfare, and a roar.
+  milestone(at) {
+    if (variant('milestone', 2)) charge(at); else fanfare(at, 1.12);
+    crowd(at + 0.9, 4, 1.2);
+  },
 };
 
 // ── Suspense music ──────────────────────────────────
@@ -467,14 +586,22 @@ function duck(on) {
   master.gain.setTargetAtTime(prefs.volume * (on ? 0.35 : 1), t, on ? 0.08 : 0.4);
 }
 
-function speak(text, { delay = 0, interrupt = false } = {}) {
-  if (!synth || !text) return;
+// Kannada voice: Edge has "Microsoft Gagan / Sapna Online (Natural) - Kannada (India)",
+// Android Chrome has Google's Kannada voice. Prefer a natural male voice.
+function kannadaVoice() {
+  const list = (synth?.getVoices() || []).filter((v) => /^kn[-_]/i.test(v.lang));
+  return list.sort((a, b) => (/gagan/i.test(b.name) - /gagan/i.test(a.name)) || (natural(b) - natural(a)))[0] || null;
+}
+
+function speak(text, { delay = 0, interrupt = false, lang = 'en' } = {}) {
+  if (!synth) return;
   if (interrupt) { voiceTimers.forEach(clearTimeout); voiceTimers = []; synth.cancel(); }
+  if (!text) return;
   const go = () => {
     const u = new SpeechSynthesisUtterance(text);
-    const v = pickVoice();
-    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-IN';
-    u.rate = prefs.rate;
+    const v = lang === 'kn' ? kannadaVoice() : pickVoice();
+    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = lang === 'kn' ? 'kn-IN' : 'en-IN';
+    u.rate = lang === 'kn' ? Math.max(0.8, prefs.rate * 0.9) : prefs.rate;
     u.pitch = 1;
     u.volume = Math.min(1, 0.4 + prefs.volume);
     u.onstart = () => duck(true);
@@ -500,6 +627,25 @@ export const sfx = {
   // The announcer: speaks only when sound and the voice are both on.
   say(text, opts) { if (prefs.on && prefs.voice) speak(text, opts); },
   sayPreview(text) { speak(text, { interrupt: true }); },
+  // Match commentary in English and/or Kannada (its own setting, separate from the auction announcer).
+  // big: a big moment (hat-trick, fifty, last over, result) is said in both languages in the mix.
+  call(en, kn, { delay = 0, interrupt = false, force = false, big = false } = {}) {
+    if (!force && (!prefs.on || prefs.cr === 'off')) return;
+    let mode = force && prefs.cr === 'off' ? 'mix' : prefs.cr;
+    if (mode === 'mix') { // about 7 in 10 English, 1.5 Kannada, 1.5 both
+      const r = Math.random();
+      mode = big ? 'both' : r < 0.7 ? 'en' : r < 0.85 ? 'kn' : 'both';
+    }
+    const hasKn = !!kannadaVoice();
+    const sayKn = (mode === 'kn' || mode === 'both') && hasKn && kn;
+    const sayEn = en && (mode === 'en' || mode === 'both' || !sayKn);
+    if (interrupt) speak('', { interrupt: true });
+    if (sayEn) speak(en, { delay });
+    if (sayKn) speak(kn, { delay, lang: 'kn' });
+  },
+  get crLang() { return prefs.cr; },
+  setCrLang(v) { prefs.cr = ['mix', 'both', 'en', 'kn', 'off'].includes(v) ? v : 'mix'; savePrefs(); if (v === 'off') synth?.cancel(); changed(); },
+  get kannadaVoice() { return kannadaVoice()?.name || ''; },
   get on() { return prefs.on; },
   get volume() { return prefs.volume; },
   get voice() { return prefs.voice; },

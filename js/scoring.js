@@ -119,6 +119,7 @@ function newInnings(side, setup) {
     bat: [], bowl: [], fow: [], overs: [],
     s: null, n: null, bowler: null, lastBowler: null,
     over: [], overConceded: 0, part: { r: 0, b: 0 },
+    log: [], perOver: [], // ball by ball (commentary) and runs/wickets per over (graphs)
     closed: false, why: '', target: null,
   };
 }
@@ -138,6 +139,10 @@ function playBall(inn, e, setup) {
   const r = Number(e.r) || 0;
   const xr = Number(e.xr) || 0;
   const legal = x !== 'wd' && x !== 'nb';
+  const before = inn.balls;
+  const bowlerId = inn.bowler;
+  const strikerId = inn.s;
+  let outId = null;
   const bw = bowlerRec(inn, inn.bowler);
   const st = batter(inn, inn.s);
   let total = 0;
@@ -178,7 +183,7 @@ function playBall(inn, e, setup) {
   if (ran % 2 === 1 && !boundary) [inn.s, inn.n] = [inn.n, inn.s];
 
   if (e.w) {
-    const outId = e.out || st.id;
+    outId = e.out || st.id;
     const ob = batter(inn, outId);
     ob.out = { k: e.w, bw: BOWLER_WICKET.has(e.w) ? inn.bowler : null, f: e.f || null };
     if (BOWLER_WICKET.has(e.w)) bw.w++;
@@ -190,6 +195,14 @@ function playBall(inn, e, setup) {
     label = label === '0' ? 'W' : `${label}+W`;
   }
   inn.over.push(label);
+  const o = Math.floor(before / 6);
+  inn.perOver[o] = inn.perOver[o] || { r: 0, w: 0 };
+  inn.perOver[o].r += total;
+  if (e.w) inn.perOver[o].w++;
+  inn.log.push({
+    t: 'ball', o, b: (before % 6) + 1, bowler: bowlerId, bat: strikerId, x, r, xr, total,
+    w: e.w || null, out: outId, f: e.f || null, runs: inn.runs, wkts: inn.wkts, label,
+  });
 
   if (legal && inn.balls % 6 === 0) {
     if (inn.overConceded === 0 && inn.over.length === 6) bw.m++;
@@ -224,6 +237,7 @@ export function cricket(m) {
       }
       const inn = inns[i];
       if (e.t === 'bat') {
+        if (!inn.bat.some((x) => x.id === e.id)) inn.log.push({ t: 'bat', id: e.id });
         const b = batter(inn, e.id);
         b.retired = false;
         const end = e.end === 'n' ? 'n' : 's';
@@ -231,6 +245,7 @@ export function cricket(m) {
         if (!inn[end]) inn[end] = e.id;
         else if (!inn[alt]) inn[alt] = e.id;
       } else if (e.t === 'bowl') {
+        inn.log.push({ t: 'bowl', id: e.id, o: Math.floor(inn.balls / 6) });
         inn.bowler = e.id;
         bowlerRec(inn, e.id);
       } else if (e.t === 'swap') [inn.s, inn.n] = [inn.n, inn.s];

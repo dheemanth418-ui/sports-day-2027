@@ -1,21 +1,21 @@
-import { createStore } from './store.js?v=20261227a';
-import { sfx } from './sfx.js?v=20261227a';
-import { readPicture } from './picture.js?v=20261227a';
+import { createStore } from './store.js?v=20261227e';
+import { sfx } from './sfx.js?v=20261227e';
+import { readPicture } from './picture.js?v=20261227e';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261227a';
+} from './auction.js?v=20261227e';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261227a';
+} from './fixtures.js?v=20261227e';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261227a';
+} from './points.js?v=20261227e';
 import {
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261227a';
+} from './scoring.js?v=20261227e';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -102,6 +102,10 @@ const ui = {
   fxGame: GAMES[0], // inside Fixtures
   scGame: GAMES[0], // scorer screen: which game's matches
   scEdit: '', // scorer screen: match whose players are being changed
+  mcTab: '', // match page: scorecard / commentary / graphs
+  cmFilter: 'all', // commentary: all / boundaries / wickets
+  lbSport: 'All', // leaderboards
+  lbTeam: '',
 };
 
 const teamById = (id) => S.teams.find((t) => t.id === id);
@@ -111,7 +115,7 @@ const matchById = (id) => (S.matches || []).find((m) => m.id === id);
 // Routes: #/<section>/<sub>, e.g. #/auction/teams, #/fixtures/cricket.
 // The old one-level links (#/live, #/teams…) still work.
 const LEGACY = { live: 'auction/live', teams: 'auction/teams', players: 'auction/players', rules: 'auction/rules' };
-const SECTIONS = ['home', 'auction', 'sports', 'fixtures', 'results', 'points', 'awards', 'match', 'score', 'admin'];
+const SECTIONS = ['home', 'auction', 'sports', 'fixtures', 'results', 'points', 'awards', 'leaders', 'match', 'score', 'admin'];
 function where() {
   let h = location.hash.replace(/^#\/?/, '').split('?')[0];
   h = LEGACY[h] || h;
@@ -122,10 +126,10 @@ const route = () => where().section;
 
 // The site has two areas: Auction, and Sports (fixtures, results, points).
 // The top menu shows only the pages of the area you are in.
-const AREA_OF = { home: 'home', auction: 'auction', sports: 'sports', fixtures: 'sports', results: 'sports', points: 'sports', awards: 'sports', match: 'sports', score: 'score', admin: 'admin' };
+const AREA_OF = { home: 'home', auction: 'auction', sports: 'sports', fixtures: 'sports', results: 'sports', points: 'sports', awards: 'sports', leaders: 'sports', match: 'sports', score: 'score', admin: 'admin' };
 const AREA_NAV = {
   auction: [['auction/live', '🔨 Live auction'], ['auction/teams', '🛡️ Teams'], ['auction/players', '👥 Players'], ['auction/rules', '📋 Rules']],
-  sports: [['sports', '🏟️ Overview'], ['fixtures', '📅 Fixtures'], ['results', '🏆 Results'], ['points', '🏅 Points'], ['awards', '🎖️ Awards']],
+  sports: [['sports', '🏟️ Overview'], ['fixtures', '📅 Fixtures'], ['results', '🏆 Results'], ['points', '🏅 Points'], ['leaders', '📊 Leaderboards'], ['awards', '🎖️ Awards']],
 };
 const AREA_LABEL = { auction: '🔨 Auction', sports: '🏅 Sports', score: '🎯 Scoring' };
 function renderNav(r, sub) {
@@ -1581,6 +1585,25 @@ function adminData() {
       </div>
       <p class="muted" style="margin-top:0">Sound effects. Each team's bid has its own notes. Click to hear:</p>
       <div class="row">${previews.map(([n, l]) => `<button class="btn sm" data-act="preview-sound" data-sound="${n}">${l}</button>`).join('')}</div>
+      <h3 class="voice-head">🏏 Match commentary (English &amp; ಕನ್ನಡ)</h3>
+      <p class="muted" style="margin-top:0">Stadium sounds (fanfare, dhol, chants, DJ horn) for fours, sixes, wickets and wides, and a voice calling them out with a different line each time, plus streaks, over summaries, the last-over equation, milestones, kick-offs, results and badminton game points. For <b>this screen only</b>; scorers' phones play the sounds but never the voice.</p>
+      <div class="row" style="margin-bottom:10px">
+        <label class="field" style="flex-direction:row;align-items:center;gap:10px">Commentary voice
+          <select class="input" id="cr-lang" style="width:auto">${[['mix', 'Mix: mostly English, some ಕನ್ನಡ'], ['both', 'English + ಕನ್ನಡ every time'], ['en', 'English only'], ['kn', 'ಕನ್ನಡ only'], ['off', 'Off (sounds only)']].map(([v, l]) => `<option value="${v}" ${sfx.crLang === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        </label>
+      </div>
+      ${sfx.kannadaVoice ? `<p class="voice-ok">✓ Kannada voice: <b>${esc(sfx.kannadaVoice)}</b></p>` : '<div class="notice"><b>No Kannada voice on this computer</b>, so the calls are in English only. Open the site in <b>Microsoft Edge</b> (it has <b>Microsoft Gagan (Natural), Kannada</b>), or on Android Chrome with Google\'s Kannada voice.</div>'}
+      <div class="row" style="margin-bottom:16px">
+        <button class="btn sm" data-act="preview-cr" data-k="four">🏏 Four</button>
+        <button class="btn sm" data-act="preview-cr" data-k="six">🏏 Six</button>
+        <button class="btn sm" data-act="preview-cr" data-k="wicket">🏏 Wicket</button>
+        <button class="btn sm" data-act="preview-cr" data-k="extra">🏏 Wide</button>
+        <button class="btn sm" data-act="preview-cr" data-k="milestone">🏏 Fifty</button>
+        <button class="btn sm" data-act="preview-cr" data-k="streak">🏏 Three dots</button>
+        <button class="btn sm" data-act="preview-cr" data-k="walkin">🏏 New batter</button>
+        <button class="btn sm" data-act="preview-cr" data-k="tension">🏏 Last over</button>
+        <span class="muted small">Press again: a different sound and line each time.</span>
+      </div>
       <h3 class="voice-head">🎙️ Announcer voice</h3>
       ${sfx.canSpeak ? `
       <p class="muted" style="margin-top:0">The announcer calls out each player, every bid (team and points), SOLD and UNSOLD, and the match results. These settings are for <b>this screen only</b>: turn the voice on for the projector and off on the auctioneer's laptop if both are in the same room.</p>
@@ -1831,7 +1854,7 @@ function matchView(id) {
     : m.status === 'live' && m.sheet?.setup ? esc(liveLine(m, sideName(m))) : m.status === 'live' ? 'Getting ready…' : `${m.date ? esc(fmtDate(m.date)) : 'Date to be announced'}${m.time ? ` · ${fmtTime(m.time)}` : ''}`;
   let body = '';
   if (m.sheet?.setup) {
-    if (m.game === 'Cricket') body = cricketScorecard(m);
+    if (m.game === 'Cricket') body = cricketTabs(m);
     else if (m.game === 'Badminton') body = badmintonDetail(m);
     else if (m.game === 'Carrom') body = carromDetail(m);
   } else if (m.status !== 'done') body = '<div class="card empty">The score will appear here once the match starts.</div>';
@@ -1845,6 +1868,7 @@ function matchView(id) {
       <div class="mc-teams">${sideBox('a', A)}<span class="vs">vs</span>${sideBox('b', B)}</div>
       <div class="mc-line">${line}</div>
       ${m.mom ? `<div class="mc-mom">⭐ Player of the match: <b>${esc(pname(m.mom))}</b></div>` : ''}
+      ${m.status === 'done' && m.winner ? `<div class="row share-row"><button class="btn sm gold" data-act="share-card" data-kind="result" data-id="${m.id}">📤 Share result card</button>${m.mom ? `<button class="btn sm" data-act="share-card" data-kind="mom" data-id="${m.id}">📤 Player of the match card</button>` : ''}</div>` : ''}
     </section>
     ${body}`;
 }
@@ -1952,7 +1976,9 @@ function awardsView() {
   return `
     <div class="page-head">
       <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>🎖️ Awards &amp; stats</h1></div>
-      <div class="row"><span class="muted small">Updates live as matches are scored</span><button class="btn ghost sm" data-act="projector">⛶ Projector mode</button></div>
+      <div class="row"><a class="btn ghost sm" href="#/leaders">📊 Leaderboards</a><button class="btn ghost sm" data-act="projector">⛶ Projector mode</button></div>
+    </div>
+    <div class="row share-row" style="margin:-6px 0 14px"><span class="muted small">📤 Share on WhatsApp:</span><button class="btn sm" data-act="share-card" data-kind="orange">Orange Cap card</button><button class="btn sm" data-act="share-card" data-kind="purple">Purple Cap card</button><button class="btn sm" data-act="share-card" data-kind="mvp">MVP card</button>
     </div>
     ${committee.length ? `<section class="card panel"><h2>🏆 Special awards</h2><ul class="award-list">${committee.map((a) => `<li><span class="aw-title">${esc(a.title)}</span><span>${a.player ? `${whoCell(a.player)}` : teamBadge(teamById(a.team))}</span>${a.note ? `<span class="muted small">${esc(a.note)}</span>` : ''}</li>`).join('')}</ul></section>` : ''}
     <h2 class="section-title">⭐ Sports Day</h2>
@@ -2377,6 +2403,635 @@ function adminScoring() {
     </form>`;
 }
 
+// ── Commentary, graphs, live alerts (CricHeroes style) ──
+const first = (id) => String(pname(id)).split(/\s+/)[0];
+const COMMENT = {
+  4: ['FOUR! Cracking shot', 'FOUR! Races away to the fence', 'FOUR! Beautifully timed', 'FOUR! No stopping that one'],
+  6: ['SIX! Massive hit', 'SIX! Out of the ground', 'SIX! Huge, into the crowd', 'SIX! What a strike'],
+  0: ['no run', 'dot ball, well bowled', 'defended, no run', 'beaten! no run'],
+  W: ['OUT!', 'OUT! Big wicket', 'OUT! That is the breakthrough', 'OUT! Gone'],
+};
+const pickBy = (list, k) => list[Math.abs(k) % list.length];
+function ballText(e, k) {
+  const who = `${esc(first(e.bowler))} to ${esc(first(e.bat))}`;
+  let d;
+  if (e.x === 'wd') d = `wide${e.xr ? `, ${e.xr} more run${e.xr === 1 ? '' : 's'}` : ''}`;
+  else if (e.x === 'nb') d = `no ball${e.r ? `, ${e.r === 4 ? 'FOUR' : e.r === 6 ? 'SIX' : `${e.r} run${e.r === 1 ? '' : 's'}`} off the bat` : ''}${e.xr ? `, ${e.xr} bye${e.xr === 1 ? '' : 's'}` : ''}`;
+  else if (e.x === 'b' || e.x === 'lb') d = `${e.xr} ${e.x === 'b' ? 'bye' : 'leg bye'}${e.xr === 1 ? '' : 's'}`;
+  else if (e.r === 4 || e.r === 6) d = pickBy(COMMENT[e.r], k);
+  else if (e.r === 0 && !e.w) d = pickBy(COMMENT[0], k);
+  else d = `${e.r} run${e.r === 1 ? '' : 's'}`;
+  if (e.w) {
+    const out = esc(pname(e.out));
+    const f = e.f ? esc(pname(e.f)) : '';
+    const how = { bowled: 'bowled!', caught: `caught by ${f || 'the fielder'}`, lbw: 'LBW!', runout: `run out${f ? ` (${f})` : ''}`, stumped: `stumped${f ? ` by ${f}` : ''}`, hitwicket: 'hit wicket!' }[e.w] || 'out';
+    d = `${pickBy(COMMENT.W, k)} ${out} ${how}${e.r ? ` (${e.r} run${e.r === 1 ? '' : 's'} completed)` : ''}`;
+  }
+  return `${who}, ${d}`;
+}
+const ballClass = (e) => (e.w ? 'w' : e.x ? 'x' : e.r === 4 ? 'four' : e.r === 6 ? 'six' : e.r === 0 ? 'dot' : '');
+
+function commentary(m, filter = 'all', limit = 0) {
+  const c = cricket(m);
+  const out = [];
+  c.inns.forEach((inn, i) => {
+    const t = teamById(m[inn.side]);
+    const rows = [];
+    let k = 0;
+    inn.log.forEach((e, idx) => {
+      if (e.t === 'ball') {
+        k++;
+        const keep = filter === 'all' || (filter === 'wk' && e.w) || (filter === 'bd' && !e.x && (e.r === 4 || e.r === 6));
+        if (keep) rows.push(`<li class="cm ${ballClass(e)}"><span class="cm-ov">${e.o}.${e.b}</span><span class="ball ${ballClass(e)}">${esc(e.label === '0' ? '•' : e.label)}</span><span class="cm-txt">${ballText(e, k + idx)}</span><span class="cm-sc muted">${e.runs}/${e.wkts}</span></li>`);
+        const next = inn.log.slice(idx + 1).find((x) => x.t === 'ball');
+        if (filter === 'all' && (!next || next.o !== e.o) && inn.perOver[e.o] && ((inn.balls >= (e.o + 1) * 6) || !next)) {
+          const po = inn.perOver[e.o];
+          if (inn.balls >= (e.o + 1) * 6) rows.push(`<li class="cm-over">End of over ${e.o + 1} · <b>${po.r} run${po.r === 1 ? '' : 's'}</b>${po.w ? ` · ${po.w} wicket${po.w === 1 ? '' : 's'}` : ''} · Team ${esc(t?.name)} <b>${e.runs}/${e.wkts}</b></li>`);
+        }
+      } else if (filter === 'all' && e.t === 'bat') rows.push(`<li class="cm-note">🏏 ${esc(pname(e.id))} walks in</li>`);
+      else if (filter === 'all' && e.t === 'bowl') rows.push(`<li class="cm-note">⚾ ${esc(pname(e.id))} to bowl over ${e.o + 1}</li>`);
+    });
+    if (rows.length) out.push({ i, html: `<h3 class="mini-head" style="${t ? teamVars(t) : ''}"><span class="swatch"></span> Team ${esc(t?.name)} innings</h3><ol class="cm-list">${rows.reverse().join('')}</ol>` });
+  });
+  const html = out.reverse().map((x) => x.html).join('');
+  if (!limit) return html || '<p class="muted">Ball-by-ball commentary appears here as soon as the first ball is bowled.</p>';
+  return html;
+}
+
+// Last few balls of the live innings, shown on top of the match page.
+function recentBalls(m, n = 4) {
+  const inn = cricket(m).cur;
+  const balls = inn.log.filter((e) => e.t === 'ball').slice(-n).reverse();
+  if (!balls.length) return '';
+  return `<ol class="cm-list recent">${balls.map((e, i) => `<li class="cm ${ballClass(e)}"><span class="cm-ov">${e.o}.${e.b}</span><span class="ball ${ballClass(e)}">${esc(e.label === '0' ? '•' : e.label)}</span><span class="cm-txt">${ballText(e, inn.log.length - i)}</span></li>`).join('')}</ol>`;
+}
+
+function manhattanSvg(m) {
+  const c = cricket(m);
+  const overs = c.setup.overs || 6;
+  const max = Math.max(6, ...c.inns.flatMap((inn) => inn.perOver.map((p) => p?.r || 0)));
+  const W = 640, H = 260, L = 34, B = 30, T = 14;
+  const gw = (W - L - 10) / overs;
+  const bw = Math.min(26, (gw - 8) / 2);
+  const y = (v) => H - B - (v / max) * (H - B - T);
+  let g = '';
+  for (let v = 0; v <= max; v += Math.max(2, Math.ceil(max / 5 / 2) * 2)) g += `<line x1="${L}" x2="${W - 6}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" class="gt">${v}</text>`;
+  for (let o = 0; o < overs; o++) g += `<text x="${L + gw * o + gw / 2}" y="${H - 10}" text-anchor="middle" class="gt">${o + 1}</text>`;
+  c.inns.forEach((inn, i) => {
+    const col = teamById(m[inn.side])?.color || (i ? '#C29537' : '#025B6A');
+    inn.perOver.forEach((p, o) => {
+      if (!p) return;
+      const x = L + gw * o + gw / 2 + (i ? 2 : -bw - 2);
+      g += `<rect x="${x}" y="${y(p.r)}" width="${bw}" height="${Math.max(1, H - B - y(p.r))}" rx="4" fill="${col}"><title>Over ${o + 1}: ${p.r} runs</title></rect>`;
+      if (p.r) g += `<text x="${x + bw / 2}" y="${y(p.r) - 4}" text-anchor="middle" class="gv">${p.r}</text>`;
+      for (let w = 0; w < p.w; w++) g += `<circle cx="${x + bw / 2}" cy="${y(p.r) + 9 + w * 11}" r="4.5" fill="#fff" stroke="#CC3B3B" stroke-width="2.5"/>`;
+    });
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" class="graph" role="img" aria-label="Runs per over">${g}</svg>`;
+}
+
+function wormSvg(m) {
+  const c = cricket(m);
+  const overs = c.setup.overs || 6;
+  // points at the end of each over; a part over ends where the innings stands (e.g. 0.5 overs)
+  const lines = c.inns.map((inn) => { let t = 0; return [{ o: 0, v: 0 }, ...inn.perOver.map((p, o) => ({ o: Math.min(o + 1, inn.balls / 6 || o + 1), v: (t += p?.r || 0) }))]; });
+  const max = Math.max(10, ...lines.flat().map((p) => p.v), c.inns[1].target || 0);
+  const W = 640, H = 260, L = 34, B = 30, T = 14;
+  const x = (o) => L + (o / overs) * (W - L - 16);
+  const y = (v) => H - B - (v / max) * (H - B - T);
+  let g = '';
+  const step = Math.max(5, Math.ceil(max / 5 / 5) * 5);
+  for (let v = 0; v <= max; v += step) g += `<line x1="${L}" x2="${W - 6}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" class="gt">${v}</text>`;
+  for (let o = 0; o <= overs; o++) g += `<text x="${x(o)}" y="${H - 10}" text-anchor="middle" class="gt">${o}</text>`;
+  if (c.inns[1].target) g += `<line x1="${L}" x2="${W - 6}" y1="${y(c.inns[1].target)}" y2="${y(c.inns[1].target)}" class="gtarget"/><text x="${W - 8}" y="${y(c.inns[1].target) - 5}" text-anchor="end" class="gt">Target ${c.inns[1].target}</text>`;
+  c.inns.forEach((inn, i) => {
+    const pts = lines[i];
+    if (pts.length < 2) return;
+    const col = teamById(m[inn.side])?.color || (i ? '#C29537' : '#025B6A');
+    g += `<polyline points="${pts.map((p) => `${x(p.o)},${y(p.v)}`).join(' ')}" fill="none" stroke="${col}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>`;
+    pts.forEach((p, k) => { if (k) g += `<circle cx="${x(p.o)}" cy="${y(p.v)}" r="4" fill="${col}"><title>After ${oversText(Math.round(p.o * 6))} overs: ${p.v}</title></circle>`; });
+    inn.perOver.forEach((p, o) => { for (let w = 0; w < (p?.w || 0); w++) g += `<circle cx="${x(pts[o + 1].o)}" cy="${y(pts[o + 1].v) - 10 - w * 10}" r="4.5" fill="#fff" stroke="#CC3B3B" stroke-width="2.5"/>`; });
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" class="graph" role="img" aria-label="Runs after each over">${g}</svg>`;
+}
+
+function graphsPanel(m) {
+  const c = cricket(m);
+  if (!c.inns.some((inn) => inn.perOver.length)) return '<p class="muted">The graphs appear after the first ball.</p>';
+  const legend = `<div class="g-legend">${c.inns.map((inn) => { const t = teamById(m[inn.side]); return t ? `<span style="${teamVars(t)}"><span class="swatch"></span> Team ${esc(t.name)}</span>` : ''; }).join('')}<span><span class="wk-dot"></span> Wicket</span></div>`;
+  const bound = c.inns.map((inn) => {
+    const t = teamById(m[inn.side]);
+    const f4 = inn.bat.reduce((n, b) => n + b.f4, 0), f6 = inn.bat.reduce((n, b) => n + b.f6, 0);
+    const dots = inn.log.filter((e) => e.t === 'ball' && !e.x && !e.r && !e.w).length;
+    return t && inn.log.length ? `<div class="bt" style="${teamVars(t)}"><b class="team-ink">${esc(t.name)}</b><span><b>${f4}</b> four${f4 === 1 ? '' : 's'}</span><span><b>${f6}</b> six${f6 === 1 ? '' : 'es'}</span><span><b>${dots}</b> dot ball${dots === 1 ? '' : 's'}</span><span><b>${extrasTotal(inn)}</b> extras</span></div>` : '';
+  }).join('');
+  return `${legend}
+    <div class="grid-2 graphs">
+      <div><h3 class="mini-head">Manhattan · runs per over</h3>${manhattanSvg(m)}</div>
+      <div><h3 class="mini-head">Worm · runs after each over</h3>${wormSvg(m)}</div>
+    </div>
+    <div class="bt-row">${bound}</div>`;
+}
+
+// Big FOUR / SIX / WICKET flash, stadium sounds and calls (mostly English, some Kannada)
+// on every screen watching a live match (no voice on the scorer's own phone).
+// Every call picks a different line each time: Bengaluru gully slang, player names, friendly teasing.
+const KN_TEAM = { red: 'ಕೆಂಪು', blue: 'ನೀಲಿ', purple: 'ನೇರಳೆ', yellow: 'ಹಳದಿ', green: 'ಹಸಿರು', orange: 'ಕಿತ್ತಳೆ' };
+const KN_GAME = { Cricket: 'ಕ್ರಿಕೆಟ್', Badminton: 'ಬ್ಯಾಡ್ಮಿಂಟನ್', Chess: 'ಚೆಸ್', Carrom: 'ಕೇರಂ' };
+const knTeam = (id) => { const n = teamById(id)?.name || ''; return `${KN_TEAM[n.toLowerCase()] || n} ತಂಡ`; };
+const enTeam = (id) => `Team ${teamById(id)?.name || ''}`;
+
+// {b} batter, {w} bowler, {f} fielder, {t}/{tk} team in English/Kannada, {n}, {need}, {left}, {r}, {wk}, {target}
+const LINES = {
+  four: {
+    en: ['Four! Sakkath shot, {b}!', '{b} finds the gap. Four runs!', 'Boundary! Super maadidri, {b}!', 'Four! The fielder just stood and watched, guru!', 'Racing away for four! Classy from {b}!', 'Cracking shot! That is four, maga!', 'Four! {w}, that one went for a walk!'],
+    kn: ['ಫೋರ್! ಸಕ್ಕತ್ ಶಾಟ್ ಗುರು!', 'ಬೌಂಡರಿ ಮಗಾ! ಸಕ್ಕತ್!', 'ನಾಲ್ಕು ರನ್! ಸೂಪರ್ ಮಾಡಿದ್ರಿ!', 'ಫೋರ್! ಫೀಲ್ಡರ್ ನೋಡ್ತಾನೇ ಇದ್ರು!'],
+  },
+  six: {
+    en: ['Six! Maga, that ball has left Chinnaswamy!', '{b}, what a hit! The ball is still flying!', 'Six! Somebody call the fielder from the parking lot!', 'Huge! {b} sends it into orbit!', 'Six! Sakkath hit, guru!', 'That is massive! {w}, please check where the ball went!', 'Out of the ground! Bengaluru traffic will find that ball!'],
+    kn: ['ಸಿಕ್ಸ್! ಬಾಲ್ ಚಿನ್ನಸ್ವಾಮಿ ಆಚೆ ಹೋಯ್ತು ಮಗಾ!', 'ಭರ್ಜರಿ ಸಿಕ್ಸರ್! ಸಕ್ಕತ್!', 'ಸಿಕ್ಸ್! ಏನ್ ಹೊಡೆತ ಗುರು!', 'ಸಿಕ್ಸರ್! ಬಾಲ್ ಹುಡುಕೋಕೆ ಹೋಗಿ!'],
+  },
+  twoInTwo: {
+    en: ['Back to back boundaries! {b} is in the mood!', 'Two in two! {w} is under pressure now!', 'Again! {b} is not stopping, guru!', 'Another one! Somebody stop {b}!'],
+    kn: ['ಮತ್ತೊಂದು! ಬ್ಯಾಕ್ ಟು ಬ್ಯಾಕ್!', 'ಮತ್ತೆ ಬೌಂಡರಿ! ಸಕ್ಕತ್ ಫಾರ್ಮ್!'],
+  },
+  bowled: {
+    en: ['Bowled him! {b}, the stumps are dancing!', 'Timber! {w} knocks them over!', 'Clean bowled! {b}, the pavilion is that way!', 'Through the gate! Sakkath ball, {w}!'],
+    kn: ['ಕ್ಲೀನ್ ಬೌಲ್ಡ್! ಸ್ಟಂಪ್ಸ್ ಹಾರಿ ಹೋಯ್ತು!', 'ಬೌಲ್ಡ್! ಸಕ್ಕತ್ ಬಾಲ್ ಗುರು!'],
+  },
+  caught: {
+    en: ['Caught! {b} has to walk back!', 'Taken! Safe hands, {f}!', 'Caught by {f}! What a catch, maga!', 'Up in the air and taken! {w} strikes!'],
+    kn: ['ಕ್ಯಾಚ್ ಹಿಡಿದ್ರು! ಔಟ್!', 'ಕ್ಯಾಚ್! ಹೋಗು ಮಗಾ, ಪೆವಿಲಿಯನ್‌ಗೆ!'],
+  },
+  lbw: {
+    en: ['L B W! Plumb in front!', 'L B W! {b}, that was hitting middle stump!'],
+    kn: ['ಎಲ್ ಬಿ ಡಬ್ಲ್ಯೂ! ಔಟ್!'],
+  },
+  runout: {
+    en: ['Run out! Ayyo, bad call there!', 'Direct hit! {b} is short of the crease!', 'Run out! Never run on a misfield, maga!'],
+    kn: ['ರನ್ ಔಟ್! ಅಯ್ಯೋ, ಓಡ್ಬಾರ್ದಿತ್ತು!', 'ರನ್ ಔಟ್! ಸಕ್ಕತ್ ಥ್ರೋ!'],
+  },
+  stumped: {
+    en: ['Stumped! Quick hands behind the stumps!', 'Stumped! {b} wandered out and is gone!'],
+    kn: ['ಸ್ಟಂಪ್ ಔಟ್! ಸಕ್ಕತ್ ಕೀಪಿಂಗ್!'],
+  },
+  out: {
+    en: ['Gone! {w} strikes!', 'Out! Big wicket for {t}!', 'Wicket! {b} has to go!'],
+    kn: ['ಔಟ್! ಹೋಗು ಮಗಾ!', 'ವಿಕೆಟ್! ಸಕ್ಕತ್ ಬೌಲಿಂಗ್!'],
+  },
+  hattrick: {
+    en: ['Hat-trick! {w} has done it! Unbelievable!', 'Three in three! Hat-trick for {w}!'],
+    kn: ['ಹ್ಯಾಟ್ರಿಕ್! ನಂಬೋಕೆ ಆಗ್ತಿಲ್ಲ!', 'ಹ್ಯಾಟ್ರಿಕ್! ಸಕ್ಕತ್ ಬೌಲಿಂಗ್!'],
+  },
+  wide: {
+    en: ['Wide! Ayyo, where are you bowling, {w}?', 'Wide ball. Free run, thank you very much!', 'Wide again? Umpire is getting tired now!', 'Wide! The batter could not reach that even with a ladder!'],
+    kn: ['ವೈಡ್! ಅಯ್ಯೋ!', 'ಮತ್ತೆ ವೈಡ್ ಆ? ಬಾಲ್ ಎಲ್ಲಿ ಹಾಕ್ತಿದ್ದೀರಾ?'],
+  },
+  noball: {
+    en: ['No ball! Step back, {w}!', 'No ball! Extra run, extra smile!', 'No ball! {w}, the crease is behind you, guru!'],
+    kn: ['ನೋ ಬಾಲ್! ಅಯ್ಯೋ!', 'ನೋ ಬಾಲ್! ಒಂದು ರನ್ ಫ್ರೀ!'],
+  },
+  dots: {
+    en: ['Three dots in a row! {w} is on fire!', 'Dot, dot, dot! The batter is thinking now!', 'Another dot! Pressure building, maga!'],
+    kn: ['ಮೂರು ಡಾಟ್ ಬಾಲ್! ಪ್ರೆಶರ್ ಮಗಾ!', 'ಡಾಟ್ ಬಾಲ್! ಸಕ್ಕತ್ ಬೌಲಿಂಗ್!'],
+  },
+  maiden: {
+    en: ['Maiden over! Not a single run, {w}!', 'A maiden! {w} is not giving anything away!'],
+    kn: ['ಮೇಡನ್ ಓವರ್! ಒಂದೂ ರನ್ ಇಲ್ಲ!'],
+  },
+  over: {
+    en: ['End of the over. {t}, {r} for {wk}.', 'That is the over. {t} are {r} for {wk}.', 'Over done. {t} on {r} for {wk}.'],
+    kn: ['ಓವರ್ ಮುಗೀತು. {tk} {r} ರನ್, {wk} ವಿಕೆಟ್.'],
+  },
+  needs: {
+    en: ['{t} need {need} off {left} balls.', '{need} to win from {left} balls.', 'Equation: {need} off {left}.'],
+    kn: ['{left} ಬಾಲ್‌ನಲ್ಲಿ {need} ರನ್ ಬೇಕು.'],
+  },
+  lastOver: {
+    en: ['Last over! {t} need {need} to win! Hold your breath!', 'Final over! {need} needed. Anything can happen, maga!'],
+    kn: ['ಕೊನೆಯ ಓವರ್! ಗೆಲ್ಲೋಕೆ {need} ರನ್ ಬೇಕು!'],
+  },
+  walkin: {
+    en: ['Here comes {b}!', '{b} walks in. All the best!', 'New batter, {b}. Let us see what you have got!'],
+    kn: ['ಹೊಸ ಬ್ಯಾಟ್ಸ್‌ಮನ್ ಬಂದ್ರು! ಆಲ್ ದ ಬೆಸ್ಟ್!'],
+  },
+  twentyfive: {
+    en: ['{b} gets to 25! Going well!', '25 for {b}! Looking good, guru!'],
+    kn: ['ಇಪ್ಪತ್ತೈದು ರನ್! ಚೆನ್ನಾಗಿ ಆಡ್ತಿದ್ದಾರೆ!'],
+  },
+  fifty: {
+    en: ['Fifty for {b}! Take a bow!', 'Half century! {b}, sakkath innings!'],
+    kn: ['ಅರ್ಧ ಶತಕ! ಸಕ್ಕತ್ ಆಟ!'],
+  },
+  twoWkts: {
+    en: ['That is two for {w}!', 'Second wicket for {w}! On a roll!'],
+    kn: ['ಎರಡು ವಿಕೆಟ್! ಸಕ್ಕತ್!'],
+  },
+  threeWkts: {
+    en: ['Three wickets for {w}! Superb!', '{w} has three! What a spell, maga!'],
+    kn: ['ಮೂರು ವಿಕೆಟ್! ಸೂಪರ್ ಬೌಲಿಂಗ್!'],
+  },
+  innings: {
+    en: ['End of the innings. {t}, {r} for {wk}. {t2} need {target} to win.', 'Innings over! {t2} need {target} from {overs} overs.'],
+    kn: ['ಇನ್ನಿಂಗ್ಸ್ ಮುಗೀತು. {tk2}ಕ್ಕೆ ಗೆಲ್ಲೋಕೆ {target} ರನ್ ಬೇಕು.'],
+  },
+  gamePoint: {
+    en: ['Game point, {t}!', 'Game point! {t} one away!'],
+    kn: ['ಗೇಮ್ ಪಾಯಿಂಟ್!'],
+  },
+  matchPoint: {
+    en: ['Match point, {t}!', 'Match point! Big moment for {t}!'],
+    kn: ['ಮ್ಯಾಚ್ ಪಾಯಿಂಟ್!'],
+  },
+  kickoff: {
+    en: ['{game}, {label}. {tA} versus {tB}. Let\'s play!', '{game} is live! {tA} take on {tB}!'],
+    kn: ['{gameKn} ಪಂದ್ಯ ಆರಂಭ! {tkA} ಮತ್ತು {tkB}'],
+  },
+  win: {
+    en: ['{game}, {label}. {t} win! Well played!', '{t} win it! Party tonight, maga!', 'And that is the match! {t} win!'],
+    kn: ['{tk}ಕ್ಕೆ ಗೆಲುವು! ಅಭಿನಂದನೆಗಳು!', '{tk} ಗೆದ್ದಿದೆ! ಸಕ್ಕತ್!'],
+  },
+  draw: {
+    en: ['{game}, {label}. The match is drawn!', 'Honours even! It is a draw!'],
+    kn: ['ಪಂದ್ಯ ಡ್ರಾ!'],
+  },
+  champion: {
+    en: ['{t} are the {game} champions!', 'Champions! {t} win the {game}!'],
+    kn: ['{tk} {gameKn} ಚಾಂಪಿಯನ್!'],
+  },
+};
+// A different line every time: never the same one twice in a row.
+const lastLine = {};
+function pickLine(key, lang) {
+  const list = LINES[key]?.[lang] || [];
+  if (!list.length) return '';
+  const k = `${key}.${lang}`;
+  let i = Math.floor(Math.random() * list.length);
+  if (list.length > 1 && i === lastLine[k]) i = (i + 1 + Math.floor(Math.random() * (list.length - 1))) % list.length;
+  lastLine[k] = i;
+  return list[i];
+}
+const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => (v[k] ?? ''));
+const scorerScreen = () => where().section === 'score';
+function cheer(key, vars = {}, opts = {}) {
+  if (scorerScreen() && !opts.force) return;
+  sfx.call(fill(pickLine(key, 'en'), vars), fill(pickLine(key, 'kn'), vars), opts);
+}
+const call = (en, kn, opts) => { if (!scorerScreen()) sfx.call(en, kn, opts); };
+
+const alertSeen = new Map();
+function cricketAlerts(matches) {
+  let flash = null;
+  (matches || []).forEach((m) => {
+    if (!m.sheet?.setup) return;
+    const n = m.sheet.ev?.length || 0;
+    const seen = alertSeen.get(m.id);
+    alertSeen.set(m.id, n);
+    if (seen === undefined || n <= seen || m.status !== 'live') return;
+    if (m.game === 'Badminton') {
+      const r = rally(m);
+      const last = m.sheet.ev[n - 1];
+      if (r.point && last?.t === 'pt' && r.point.side === last.w) cheer(r.point.match ? 'matchPoint' : 'gamePoint', { t: enTeam(m[r.point.side]) }, { interrupt: true, big: r.point.match });
+      return;
+    }
+    if (m.game !== 'Cricket' || !m.sheet.setup.bat) return;
+    const c = cricket(m);
+    const last = m.sheet.ev[n - 1];
+    const overs = c.setup.overs || 6;
+    // a new batter walks in after a wicket
+    if (last?.t === 'bat') {
+      const inn = c.cur;
+      if (inn.balls || inn.wkts) { sfx.play('walkin'); cheer('walkin', { b: first(last.id) }); }
+      return;
+    }
+    if (last?.t !== 'ball') return;
+    const inn = [...c.inns].reverse().find((x) => x.log.some((e) => e.t === 'ball'));
+    if (!inn) return;
+    const chase = inn === c.inns[1];
+    const balls = inn.log.filter((e) => e.t === 'ball');
+    const e = balls[balls.length - 1];
+    const prev = balls[balls.length - 2];
+    const v = { b: first(e.bat), w: first(e.bowler), f: e.f ? first(e.f) : 'the fielder', t: enTeam(m[inn.side]), tk: knTeam(m[inn.side]) };
+    const boundary = (x) => x && !x.x && !x.w && (x.r === 4 || x.r === 6);
+    const dot = (x) => x && !x.x && !x.w && !x.r;
+    let kind = null;
+    let spoke = false;
+    if (e.w) {
+      kind = 'wicket';
+      sfx.play('wicket');
+      const mine = balls.filter((x) => x.bowler === e.bowler && !x.x);
+      const hat = mine.length >= 3 && mine.slice(-3).every((x) => x.w && ['bowled', 'caught', 'lbw', 'stumped', 'hitwicket'].includes(x.w));
+      v.b = first(e.out);
+      if (hat) {
+        kind = 'hattrick';
+        setTimeout(() => sfx.play('milestone'), 600);
+        cheer('hattrick', v, { interrupt: true, big: true });
+      } else cheer(LINES[e.w] ? e.w : 'out', v, { interrupt: true });
+      spoke = true;
+      const bw = inn.bowl.find((x) => x.id === e.bowler);
+      if (!hat && bw && [2, 3].includes(bw.w) && ['bowled', 'caught', 'lbw', 'stumped', 'hitwicket'].includes(e.w)) {
+        if (bw.w === 3) setTimeout(() => sfx.play('milestone'), 1800);
+        cheer(bw.w === 3 ? 'threeWkts' : 'twoWkts', v, { delay: 1600, big: bw.w === 3 });
+      }
+    } else if (e.x === 'wd' || e.x === 'nb') {
+      sfx.play('extra');
+      cheer(e.x === 'wd' ? 'wide' : 'noball', v);
+      spoke = true;
+    } else if (e.r === 6 || e.r === 4) {
+      kind = e.r === 6 ? 'six' : 'four';
+      sfx.play(kind);
+      if (boundary(prev)) { setTimeout(() => sfx.play('streak'), 1400); cheer('twoInTwo', v, { interrupt: true }); } else cheer(kind, v, { interrupt: true });
+      spoke = true;
+    } else {
+      sfx.play('bat');
+      const d = balls.slice(-4);
+      if (dot(e) && d.length >= 3 && d.slice(-3).every(dot) && !(d.length === 4 && dot(d[0]))) { sfx.play('streak'); cheer('dots', v); spoke = true; }
+    }
+    // batter milestones with this ball
+    const b = inn.bat.find((x) => x.id === e.bat);
+    if (b && !e.x && !e.w) {
+      if (b.r >= 50 && b.r - e.r < 50) { setTimeout(() => sfx.play('milestone'), 900); cheer('fifty', v, { delay: 1500, big: true }); spoke = true; } else if (b.r >= 25 && b.r - e.r < 25) { cheer('twentyfive', v, { delay: 1500 }); spoke = true; }
+    }
+    const left = overs * 6 - inn.balls;
+    const need = chase ? Math.max(0, inn.target - inn.runs) : 0;
+    const overDone = !e.x && inn.balls % 6 === 0 && inn.balls > 0;
+    // the first innings ends with this ball
+    if (inn === c.inns[0] && inn.closed && !c.done) {
+      const t2 = m[c.inns[1].side];
+      cheer('innings', { t: enTeam(m[inn.side]), r: inn.runs, wk: inn.wkts, t2: enTeam(t2), tk2: knTeam(t2), target: inn.runs + 1, overs }, { delay: 2400, big: true });
+    } else if (overDone && !inn.closed) {
+      const po = inn.perOver[Math.floor((inn.balls - 1) / 6)];
+      const maiden = po && po.r === 0 && inn.overs[inn.overs.length - 1]?.balls.length === 6;
+      if (maiden) { sfx.play('streak'); cheer('maiden', v, { delay: 2200 }); }
+      if (chase && left === 6 && need > 0) {
+        setTimeout(() => sfx.play('tension'), 2600);
+        cheer('lastOver', { t: v.t, need }, { delay: 2800, big: true });
+      } else if (!maiden) {
+        cheer('over', { t: v.t, tk: v.tk, r: inn.runs, wk: inn.wkts }, { delay: 2400 });
+        if (chase && need > 0) cheer('needs', { t: v.t, need, left }, { delay: 2400 });
+      }
+    } else if (chase && !inn.closed && left <= 6 && need > 0 && need <= 24 && !kind) {
+      // last over of a chase: the equation after every ball
+      cheer('needs', { t: v.t, need, left }, { delay: spoke ? 1800 : 400 });
+    }
+    if (kind) flash = { kind: kind === 'hattrick' ? 'wicket' : kind, label: kind === 'hattrick' ? 'HAT-TRICK!' : null, e, inn, m };
+  });
+  if (!flash) return;
+  const a = flash;
+  const t = teamById(a.m[a.inn.side]);
+  const text = a.label || { four: 'FOUR!', six: 'SIX!', wicket: 'WICKET!' }[a.kind];
+  const who = a.kind === 'wicket' ? `${pname(a.e.out)} · ${{ bowled: 'bowled', caught: 'caught', lbw: 'LBW', runout: 'run out', stumped: 'stumped', hitwicket: 'hit wicket' }[a.e.w] || 'out'}` : pname(a.e.bat);
+  document.getElementById('cr-flash')?.remove();
+  const el = document.createElement('div');
+  el.id = 'cr-flash';
+  el.className = a.kind;
+  el.style.cssText = t ? teamVars(t) : '';
+  el.innerHTML = `<div class="crf-big">${text}</div><div class="crf-who">${esc(who)}</div><div class="crf-sc">Team ${esc(t?.name)} ${a.e.runs}/${a.e.wkts}</div>`;
+  document.body.append(el);
+  setTimeout(() => el.remove(), 2800);
+  if (a.kind === 'six') setTimeout(() => confetti([t?.color || '#C29537', '#C29537', '#ffffff']), 150);
+}
+
+// ── Leaderboards ───────────────────────────────────
+function leadersView() {
+  const { players, pairs } = playerStats(S);
+  const team = ui.lbTeam || '';
+  const sport = ui.lbSport || 'All';
+  const all = [...players.values()].filter((x) => !team || x.team === team);
+  const show = (g) => sport === 'All' || sport === g;
+  const cr = all.filter((x) => x.cr.inn || x.cr.bb);
+  const top = (list, n = 10) => list.slice(0, n);
+  const sr = (x) => (x.cr.b ? (x.cr.r * 100 / x.cr.b).toFixed(1) : '–');
+  const econ = (x) => (x.cr.bb ? (x.cr.rc * 6 / x.cr.bb).toFixed(2) : '–');
+  const avg = (x) => (x.cr.outs ? (x.cr.r / x.cr.outs).toFixed(1) : x.cr.r ? `${x.cr.r}*` : '–');
+  const P = (h, v, num = true) => ({ h, v, num });
+  const pl = { h: 'Player', v: (x) => whoCell(x.id) };
+  const pm = (x) => `${x.pf - x.pa > 0 ? '+' : ''}${x.pf - x.pa}`;
+  const teamTotals = S.teams.filter((t) => !team || t.id === team).map((t) => {
+    const xs = [...players.values()].filter((x) => x.team === t.id);
+    return { t, f4: xs.reduce((n, x) => n + x.cr.f4, 0), f6: xs.reduce((n, x) => n + x.cr.f6, 0) };
+  });
+  const maxB = Math.max(1, ...teamTotals.map((x) => x.f4 + x.f6));
+  const sports = ['All', ...GAMES];
+  const blocks = [];
+  if (show('Cricket')) {
+    blocks.push(`<h2 class="section-title">🏏 Cricket</h2>
+      <section class="card panel"><h2>💥 Boundary tracker</h2>
+        <div class="bound-bars">${teamTotals.map((x) => `<div class="bb-row" style="${teamVars(x.t)}"><span class="bb-name"><span class="swatch"></span> ${esc(x.t.name)}</span>
+          <span class="bb-bar"><span class="f4" style="width:${(x.f4 / maxB) * 100}%"></span><span class="f6" style="width:${(x.f6 / maxB) * 100}%"></span></span>
+          <span class="bb-n"><b>${x.f4}</b> 4s · <b>${x.f6}</b> 6s</span></div>`).join('')}</div>
+      </section>
+      <div class="aw-grid">
+        ${leaders('Most runs', '<span class="cap orange"></span>', top(cr.filter((x) => x.cr.r).sort((a, b) => b.cr.r - a.cr.r || a.cr.b - b.cr.b)), [pl, P('R', (x) => `<b>${x.cr.r}</b>`), P('B', (x) => x.cr.b), P('Avg', avg), P('SR', sr), P('HS', (x) => `${x.cr.hs}${x.cr.hsNo ? '*' : ''}`)], 'No runs yet.')}
+        ${leaders('Most wickets', '<span class="cap purple"></span>', top(cr.filter((x) => x.cr.wk).sort((a, b) => b.cr.wk - a.cr.wk || a.cr.rc / a.cr.bb - b.cr.rc / b.cr.bb)), [pl, P('W', (x) => `<b>${x.cr.wk}</b>`), P('O', (x) => oversText(x.cr.bb)), P('R', (x) => x.cr.rc), P('Econ', econ), P('Best', (x) => (x.cr.best ? `${x.cr.best.w}/${x.cr.best.r}` : '–'))], 'No wickets yet.')}
+        ${leaders('Most sixes', '💥', top(cr.filter((x) => x.cr.f6).sort((a, b) => b.cr.f6 - a.cr.f6 || b.cr.f4 - a.cr.f4)), [pl, P('6s', (x) => `<b>${x.cr.f6}</b>`), P('4s', (x) => x.cr.f4), P('R', (x) => x.cr.r)], 'No sixes yet.')}
+        ${leaders('Most fours', '🎯', top(cr.filter((x) => x.cr.f4).sort((a, b) => b.cr.f4 - a.cr.f4 || b.cr.f6 - a.cr.f6)), [pl, P('4s', (x) => `<b>${x.cr.f4}</b>`), P('6s', (x) => x.cr.f6), P('R', (x) => x.cr.r)], 'No fours yet.')}
+        ${leaders('Best strike rate', '⚡', top(cr.filter((x) => x.cr.b >= 6).sort((a, b) => b.cr.r / b.cr.b - a.cr.r / a.cr.b)), [pl, P('SR', (x) => `<b>${sr(x)}</b>`), P('R', (x) => x.cr.r), P('B', (x) => x.cr.b)], 'Needs at least 6 balls faced.')}
+        ${leaders('Best economy', '🧊', top(cr.filter((x) => x.cr.bb >= 6).sort((a, b) => a.cr.rc / a.cr.bb - b.cr.rc / b.cr.bb)), [pl, P('Econ', (x) => `<b>${econ(x)}</b>`), P('O', (x) => oversText(x.cr.bb)), P('W', (x) => x.cr.wk)], 'Needs at least 1 over bowled.')}
+        ${leaders('Best fielder', '🧤', top(cr.filter((x) => x.cr.ct + x.cr.st + x.cr.ro).sort((a, b) => (b.cr.ct + b.cr.st + b.cr.ro) - (a.cr.ct + a.cr.st + a.cr.ro))), [pl, P('Ct', (x) => `<b>${x.cr.ct}</b>`), P('St', (x) => x.cr.st), P('RO', (x) => x.cr.ro)], 'No catches or run-outs yet.')}
+        ${leaders('Impact points', '🌟', top(cr.filter((x) => x.cr.impact).sort((a, b) => b.cr.impact - a.cr.impact)), [pl, P('Pts', (x) => `<b>${x.cr.impact}</b>`), P('R', (x) => x.cr.r), P('W', (x) => x.cr.wk)], 'Player of the series race: 1 per run, 20 per wicket, 10 per catch or run-out.')}
+      </div>`);
+  }
+  if (show('Badminton')) {
+    blocks.push(`<h2 class="section-title">🏸 Badminton</h2><div class="aw-grid">
+      ${leaders('Most wins', '🏸', top(all.filter((x) => x.bad.p).sort((a, b) => b.bad.w - a.bad.w || (b.bad.pf - b.bad.pa) - (a.bad.pf - a.bad.pa))), [pl, P('P', (x) => x.bad.p), P('W', (x) => `<b>${x.bad.w}</b>`), P('L', (x) => x.bad.l), P('+/−', (x) => pm(x.bad))], 'No badminton results yet.')}
+      ${leaders('Best pairs', '🤝', top([...pairs.Badminton.values()].filter((x) => !team || x.team === team).sort((a, b) => b.w - a.w || (b.pf - b.pa) - (a.pf - a.pa))), [{ h: 'Pair', v: pairCell }, P('W', (x) => `<b>${x.w}</b>`), P('L', (x) => x.l), P('+/−', pm)], 'No doubles results yet.')}
+    </div>`);
+  }
+  if (show('Chess')) {
+    blocks.push(`<h2 class="section-title">♞ Chess</h2><div class="aw-grid">
+      ${leaders('Points', '♞', top(all.filter((x) => x.chess.p).sort((a, b) => b.chess.pts - a.chess.pts || b.chess.w - a.chess.w)), [pl, P('P', (x) => x.chess.p), P('W', (x) => x.chess.w), P('D', (x) => x.chess.d), P('L', (x) => x.chess.l), P('Pts', (x) => `<b>${String(x.chess.pts).replace('.5', '½')}</b>`)], 'No chess results yet.')}
+    </div>`);
+  }
+  if (show('Carrom')) {
+    blocks.push(`<h2 class="section-title">◎ Carrom</h2><div class="aw-grid">
+      ${leaders('Best duos', '◎', top([...pairs.Carrom.values()].filter((x) => !team || x.team === team).sort((a, b) => b.w - a.w || (b.pf - b.pa) - (a.pf - a.pa))), [{ h: 'Pair', v: pairCell }, P('W', (x) => `<b>${x.w}</b>`), P('L', (x) => x.l), P('Points', (x) => `${x.pf}–${x.pa}`)], 'No carrom results yet.')}
+      ${leaders('Most wins', '◎', top(all.filter((x) => x.carrom.p).sort((a, b) => b.carrom.w - a.carrom.w || (b.carrom.pf - b.carrom.pa) - (a.carrom.pf - a.carrom.pa))), [pl, P('P', (x) => x.carrom.p), P('W', (x) => `<b>${x.carrom.w}</b>`), P('+/−', (x) => pm(x.carrom))], 'No carrom results yet.')}
+    </div>`);
+  }
+  if (sport === 'All') {
+    blocks.unshift(`<div class="aw-grid">${leaders('Sports Day MVP', '⭐', top(all.filter((x) => x.mvp).sort((a, b) => b.mvp - a.mvp), 15), [pl, { h: 'Sports', v: (x) => x.played.map((g) => GAME_ICON[g]).join(' ') }, P('Wins', (x) => x.chess.w + x.carrom.w + x.bad.w), P('Runs', (x) => x.cr.r), P('Wkts', (x) => x.cr.wk), P('Pts', (x) => `<b>${x.mvp}</b>`)], 'The MVP race starts with the first result.')}</div>`);
+  }
+  return `
+    <div class="page-head">
+      <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>📊 Leaderboards</h1></div>
+      <div class="row"><a class="btn ghost sm" href="#/awards">🎖️ Awards</a><button class="btn ghost sm" data-act="projector">⛶ Projector mode</button></div>
+    </div>
+    <div class="lb-filters">
+      <div class="tabs sub" role="tablist">${sports.map((g) => `<button role="tab" data-ui="lbSport:${g}" class="${g === sport ? 'active' : ''}">${g === 'All' ? '⭐ All' : `${GAME_ICON[g]} ${g}`}</button>`).join('')}</div>
+      <div class="chips">${[{ id: '', name: 'All teams' }, ...S.teams].map((t) => `<button class="chip ${t.id === team ? 'on' : ''}" data-ui="lbTeam:${t.id}" style="${t.color ? teamVars(t) : ''}">${t.color ? '<span class="swatch"></span> ' : ''}${esc(t.name)}</button>`).join('')}</div>
+    </div>
+    ${blocks.join('')}`;
+}
+
+// ── Shareable image cards (WhatsApp) ───────────────
+const CARD_W = 1080, CARD_H = 1350;
+const loadImg = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+function cardBase(ctx, kicker) {
+  const g = ctx.createLinearGradient(0, 0, CARD_W, CARD_H);
+  g.addColorStop(0, '#04707F'); g.addColorStop(0.55, '#004D59'); g.addColorStop(1, '#0B2B2E');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, CARD_W, CARD_H);
+  // floodlight glow
+  const r = ctx.createRadialGradient(CARD_W / 2, 120, 10, CARD_W / 2, 120, 700);
+  r.addColorStop(0, 'rgba(224,181,90,0.30)'); r.addColorStop(1, 'rgba(224,181,90,0)');
+  ctx.fillStyle = r; ctx.fillRect(0, 0, CARD_W, CARD_H);
+  ctx.strokeStyle = '#C29537'; ctx.lineWidth = 6; ctx.strokeRect(28, 28, CARD_W - 56, CARD_H - 56);
+  ctx.lineWidth = 2; ctx.strokeRect(44, 44, CARD_W - 88, CARD_H - 88);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#E0B55A';
+  ctx.font = '800 34px Urbanist'; ctx.fillText('MCA SPORTS DAY 2027', CARD_W / 2, 120);
+  ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.font = '600 30px Urbanist'; ctx.fillText(kicker, CARD_W / 2, 168);
+  ctx.fillStyle = '#E0B55A'; ctx.font = '700 28px Urbanist'; ctx.fillText('#MCASportsDay2027', CARD_W / 2, CARD_H - 82);
+}
+function fitText(ctx, text, max, size, weight = 900) {
+  let s = size;
+  do { ctx.font = `${weight} ${s}px Urbanist`; s -= 4; } while (ctx.measureText(text).width > max && s > 20);
+}
+function ribbon(ctx, text, y, color = '#C29537', ink = '#112424') {
+  ctx.font = '900 40px Urbanist';
+  const w = ctx.measureText(text).width + 90;
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.moveTo(CARD_W / 2 - w / 2, y - 38); ctx.lineTo(CARD_W / 2 + w / 2, y - 38); ctx.lineTo(CARD_W / 2 + w / 2 - 20, y + 16); ctx.lineTo(CARD_W / 2 - w / 2 + 20, y + 16); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = ink; ctx.fillText(text, CARD_W / 2, y + 2);
+}
+async function photoCircle(ctx, id, cx, cy, rad, ring) {
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, rad + 14, 0, Math.PI * 2); ctx.fillStyle = ring; ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, rad + 5, 0, Math.PI * 2); ctx.fillStyle = '#E0B55A'; ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.clip();
+  const src = store.photos?.[id];
+  const img = src ? await loadImg(src) : null;
+  if (img) {
+    const k = Math.max((rad * 2) / img.width, (rad * 2) / img.height);
+    ctx.drawImage(img, cx - (img.width * k) / 2, cy - (img.height * k) / 2, img.width * k, img.height * k);
+  } else {
+    ctx.fillStyle = '#025B6A'; ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+    ctx.fillStyle = '#fff'; ctx.font = `900 ${rad * 0.8}px Urbanist`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(initials(pname(id)), cx, cy + 4); ctx.textBaseline = 'alphabetic';
+  }
+  ctx.restore();
+}
+
+async function playerCard(id, title, stat, sub) {
+  const c = document.createElement('canvas'); c.width = CARD_W; c.height = CARD_H;
+  const ctx = c.getContext('2d');
+  const p = playerById(id); const t = teamById(p?.team);
+  cardBase(ctx, sub);
+  ribbon(ctx, title, 270);
+  await photoCircle(ctx, id, CARD_W / 2, 620, 250, t?.color || '#C29537');
+  ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
+  fitText(ctx, p?.name || '', CARD_W - 160, 86);
+  ctx.fillText(p?.name || '', CARD_W / 2, 1010);
+  if (t) {
+    ctx.font = '800 40px Urbanist';
+    const label = `TEAM ${t.name.toUpperCase()}`;
+    const w = ctx.measureText(label).width + 60;
+    ctx.fillStyle = t.color; ctx.beginPath(); ctx.roundRect(CARD_W / 2 - w / 2, 1040, w, 62, 31); ctx.fill();
+    ctx.fillStyle = onColor(t.color); ctx.fillText(label, CARD_W / 2, 1084);
+  }
+  ctx.fillStyle = '#E0B55A'; fitText(ctx, stat, CARD_W - 160, 64, 900);
+  ctx.fillText(stat, CARD_W / 2, 1185);
+  return c;
+}
+
+async function resultCard(m) {
+  const c = document.createElement('canvas'); c.width = CARD_W; c.height = CARD_H;
+  const ctx = c.getContext('2d');
+  cardBase(ctx, `${m.game.toUpperCase()} · ${matchTitle(m).toUpperCase()}`);
+  ribbon(ctx, m.winner === 'draw' ? 'MATCH DRAWN' : 'RESULT', 270);
+  const side = (s, x) => {
+    const t = teamById(m[s]);
+    const won = m.winner === s;
+    ctx.fillStyle = t?.color || '#025B6A';
+    ctx.beginPath(); ctx.roundRect(x, 360, 440, 420, 30); ctx.fill();
+    if (won) { ctx.strokeStyle = '#E0B55A'; ctx.lineWidth = 10; ctx.stroke(); }
+    ctx.fillStyle = onColor(t?.color || '#025B6A'); ctx.textAlign = 'center';
+    ctx.font = '700 36px Urbanist'; ctx.fillText('TEAM', x + 220, 430);
+    fitText(ctx, (t?.name || '').toUpperCase(), 400, 80); ctx.fillText((t?.name || '').toUpperCase(), x + 220, 510);
+    fitText(ctx, String(s === 'a' ? m.scoreA : m.scoreB), 400, 92); ctx.fillText(String(s === 'a' ? m.scoreA : m.scoreB), x + 220, 650);
+    if (won) { ctx.font = '900 40px Urbanist'; ctx.fillText('🏆 WINNERS', x + 220, 735); }
+    const pl = m.game !== 'Cricket' ? (m.sheet?.setup?.[s] || []).map(first).join(' & ') : '';
+    if (pl) { ctx.font = '600 30px Urbanist'; ctx.fillText(pl, x + 220, 700); }
+  };
+  side('a', 80); side('b', 560);
+  ctx.fillStyle = '#E0B55A'; ctx.font = '900 44px Urbanist'; ctx.textAlign = 'center'; ctx.fillText('VS', CARD_W / 2, 590);
+  const w = m.winner === 'draw' ? 'Honours even!' : `Team ${teamById(m[m.winner])?.name} ${/^won /.test(m.note || '') ? m.note : 'won'}`;
+  ctx.fillStyle = '#fff'; fitText(ctx, w, CARD_W - 160, 52, 800); ctx.fillText(w, CARD_W / 2, 870);
+  if (m.note && !/^won /.test(m.note)) { ctx.font = '600 32px Urbanist'; ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillText(m.note, CARD_W / 2, 920); }
+  if (m.mom) {
+    await photoCircle(ctx, m.mom, 250, 1080, 95, teamById(playerById(m.mom)?.team)?.color || '#C29537');
+    ctx.textAlign = 'left'; ctx.fillStyle = '#E0B55A'; ctx.font = '800 32px Urbanist'; ctx.fillText('⭐ PLAYER OF THE MATCH', 380, 1060);
+    ctx.fillStyle = '#fff'; fitText(ctx, pname(m.mom), 600, 56, 900); ctx.fillText(pname(m.mom), 380, 1120);
+  }
+  return c;
+}
+
+async function shareCanvas(c, name, text) {
+  const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.92));
+  const file = new File([blob], `${name}.jpg`, { type: 'image/jpeg' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], text }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('Card downloaded: share it on WhatsApp');
+}
+
+function cricketLine(m, id) {
+  const c = cricket(m);
+  const bat = [], bowl = [];
+  c.inns.forEach((inn) => {
+    const x = inn.bat.find((p) => p.id === id);
+    if (x && (x.b || x.r)) bat.push(`${x.r}${x.out ? '' : '*'} (${x.b})`);
+    const w = inn.bowl.find((p) => p.id === id);
+    if (w && w.balls) bowl.push(`${w.w}/${w.r}`);
+  });
+  return [...bat, ...bowl].join(' · ');
+}
+
+async function shareCard(kind, id) {
+  try {
+    await document.fonts.load('900 60px Urbanist');
+    toast('Making the card…');
+    if (kind === 'result') {
+      const m = matchById(id);
+      return shareCanvas(await resultCard(m), `${m.game}-${matchTitle(m)}`.replace(/\W+/g, '-'), `${m.game} · ${matchTitle(m)} · ${S.settings.eventName}`);
+    }
+    if (kind === 'mom') {
+      const m = matchById(id);
+      const stat = m.game === 'Cricket' ? cricketLine(m, m.mom) : `${teamById(m[m.winner])?.name} won`;
+      return shareCanvas(await playerCard(m.mom, '⭐ PLAYER OF THE MATCH', stat, `${m.game.toUpperCase()} · ${matchTitle(m).toUpperCase()}`), `Player-of-the-match-${pname(m.mom)}`.replace(/\W+/g, '-'), `Player of the match: ${pname(m.mom)}`);
+    }
+    const { players } = playerStats(S);
+    const list = [...players.values()];
+    const leader = {
+      orange: () => list.filter((x) => x.cr.r).sort((a, b) => b.cr.r - a.cr.r || a.cr.b - b.cr.b)[0],
+      purple: () => list.filter((x) => x.cr.wk).sort((a, b) => b.cr.wk - a.cr.wk || a.cr.rc / a.cr.bb - b.cr.rc / b.cr.bb)[0],
+      mvp: () => list.filter((x) => x.mvp).sort((a, b) => b.mvp - a.mvp)[0],
+    }[kind]();
+    if (!leader) return toast('Nobody to show yet', 'error');
+    const info = {
+      orange: ['🟠 ORANGE CAP', `${leader.cr.r} RUNS · SR ${leader.cr.b ? (leader.cr.r * 100 / leader.cr.b).toFixed(0) : 0}`, 'MOST RUNS IN CRICKET'],
+      purple: ['🟣 PURPLE CAP', `${leader.cr.wk} WICKETS · ECON ${(leader.cr.rc * 6 / leader.cr.bb).toFixed(2)}`, 'MOST WICKETS IN CRICKET'],
+      mvp: ['⭐ SPORTS DAY MVP', `${leader.mvp} MVP POINTS`, 'MOST VALUABLE PLAYER'],
+    }[kind];
+    return shareCanvas(await playerCard(leader.id, info[0], info[1], info[2]), `${kind}-${pname(leader.id)}`.replace(/\W+/g, '-'), `${info[0]}: ${pname(leader.id)}`);
+  } catch (e) {
+    toast(`Could not make the card: ${e.message}`, 'error');
+  }
+}
+
+function cricketTabs(m) {
+  const tab = ['scorecard', 'commentary', 'graphs'].includes(ui.mcTab) ? ui.mcTab : 'scorecard';
+  const f = ui.cmFilter || 'all';
+  const tabs = [['scorecard', '📋 Scorecard'], ['commentary', '🎙️ Commentary'], ['graphs', '📈 Graphs']];
+  const inner = tab === 'scorecard' ? cricketScorecard(m)
+    : tab === 'graphs' ? `<section class="card panel">${graphsPanel(m)}</section>`
+      : `<section class="card panel"><div class="chips cm-filter">${[['all', 'All balls'], ['bd', '4s &amp; 6s'], ['wk', 'Wickets']].map(([k, l]) => `<button class="chip ${k === f ? 'on' : ''}" data-ui="cmFilter:${k}">${l}</button>`).join('')}</div>${commentary(m, f)}</section>`;
+  const latest = m.status === 'live' ? `<section class="card panel"><h2 class="latest-h">🎙️ Latest</h2>${recentBalls(m) || '<p class="muted" style="margin:0">Waiting for the first ball…</p>'}</section>` : '';
+  return `${latest}<div class="tabs sub" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-ui="mcTab:${k}" class="${k === tab ? 'active' : ''}">${l}</button>`).join('')}</div>${inner}`;
+}
+
 // ── Downloads ──────────────────────────────────────
 function download(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -2528,6 +3183,13 @@ const handlers = {
   import: () => importModal(),
   'preview-sound': (el) => sfx.preview(el.dataset.sound, 1),
   'preview-voice': (el) => sfx.sayPreview(el.dataset.text),
+  'preview-cr': (el) => {
+    const k = el.dataset.k;
+    const v = { b: 'Arjun', w: 'Akhil', f: 'Ahamed', t: 'Team Blue', tk: 'ನೀಲಿ ತಂಡ', need: 9, left: 6, r: 42, wk: 3 };
+    const key = { four: 'four', six: 'six', wicket: 'bowled', extra: 'wide', milestone: 'fifty', tension: 'lastOver', walkin: 'walkin', streak: 'dots' }[k];
+    sfx.preview(k);
+    sfx.call(fill(pickLine(key, 'en'), v), fill(pickLine(key, 'kn'), v), { interrupt: true, force: true, big: ['milestone', 'tension'].includes(k), delay: k === 'tension' ? 2600 : 0 });
+  },
   'preview-music': () => {
     if (!sfx.on || !sfx.music) return toast('Turn on sound and suspense music first', 'error');
     [[0, 1], [3000, 2], [5500, 3], [8000, 0]].forEach(([ms, lv]) => setTimeout(() => sfx.setMusicLevel(lv), ms));
@@ -2554,6 +3216,7 @@ const handlers = {
     () => run((s) => fixtureActions.clearAll(s), 'All fixtures deleted')),
 
   // live scoring
+  'share-card': (el) => shareCard(el.dataset.kind, el.dataset.id),
   'sc-logout': () => { store.scorerLogout(); toast('Signed out'); render(); },
   'sc-start': async (el) => {
     const m = matchById(el.dataset.id);
@@ -2671,6 +3334,7 @@ view.addEventListener('change', async (e) => {
     const m = matchById(e.target.dataset.id);
     if (m?.status === 'done') scoreAct({ matchId: m.id, op: 'mom', mom: e.target.value });
   }
+  if (e.target.id === 'cr-lang') { sfx.setCrLang(e.target.value); render(); }
   if (e.target.id === 'snd-on') sfx.setOn(e.target.checked);
   if (e.target.id === 'voice-on') sfx.setVoice(e.target.checked);
   if (e.target.id === 'music-on') sfx.setMusic(e.target.checked);
@@ -2856,7 +3520,7 @@ function render() {
   const sel = document.activeElement?.selectionStart;
   if (document.activeElement?.classList?.contains('form-email')) kept[focusId] = document.activeElement.value; // e-mail being typed
 
-  const fn = { home: homeView, auction: auctionView, sports: sportsView, fixtures: fixturesView, results: resultsView, points: pointsView, awards: awardsView, match: matchView, score: scoreView, admin: adminView }[r] || homeView;
+  const fn = { home: homeView, auction: auctionView, sports: sportsView, fixtures: fixturesView, results: resultsView, points: pointsView, awards: awardsView, leaders: leadersView, match: matchView, score: scoreView, admin: adminView }[r] || homeView;
   view.innerHTML = fn(sub);
 
   Object.entries(kept).forEach(([id, v]) => {
@@ -3005,6 +3669,12 @@ function matchEvents(before, after, quiet = false) {
   sfx.play(event.type);
   const m = event.m;
   const side = (s) => teamName(sideTeam(S, m, s));
+  const A = sideTeam(S, m, 'a'), B = sideTeam(S, m, 'b');
+  const W = m[m.winner] || sideTeam(S, m, m.winner);
+  const gv = { game: m.game, label: m.label, gameKn: KN_GAME[m.game] || '' };
+  if (event.type === 'kickoff') cheer('kickoff', { ...gv, tA: enTeam(A), tB: enTeam(B), tkA: knTeam(A), tkB: knTeam(B) }, { delay: 1300 });
+  if (event.type === 'result') cheer(m.winner === 'draw' ? 'draw' : 'win', { ...gv, t: enTeam(W), tk: knTeam(W) }, { delay: 900, interrupt: true, big: true });
+  if (event.type === 'champion') cheer('champion', { ...gv, t: enTeam(event.team), tk: knTeam(event.team) }, { delay: 1300, interrupt: true, big: true });
   if (event.type === 'kickoff') sfx.say(`${m.game}, ${m.label}. ${side('a')} take on ${side('b')}... and we are underway!`, { delay: 1300, interrupt: true });
   if (event.type === 'result') sfx.say(`${m.game}, ${m.label}. ${m.winner === 'draw' ? 'Honours even! The match is drawn.' : `${side(m.winner)} win it! ${pick(['Well played!', 'What a performance!', 'Superb!'])}`}`, { delay: 900, interrupt: true });
   if (event.type === 'champion') sfx.say(`${teamName(event.team)} are the ${m.game} champions! Take a bow!`, { delay: 1300, interrupt: true });
@@ -3028,6 +3698,7 @@ function onState(state) {
   const crowned = prevOverall !== undefined && overall && overall !== prevOverall;
   prevOverall = overall;
   matchEvents(prevMatches, S.matches || [], crowned);
+  cricketAlerts(S.matches);
   prevMatches = structuredClone(S.matches || []);
   if (crowned) {
     sfx.play('overall');

@@ -1195,3 +1195,57 @@ body.projector .team-card .squad .price { font-size: 15px; }
 body.projector .mc-score { font-size: 72px; }
 body.projector .mc-line { font-size: 24px; }
 body.projector .tbl.sc { font-size: 18px; }
+
+/* ── Commentary, graphs, leaderboards ─────────────── */
+.chip.on { background: var(--teal); color: #fff; border-color: var(--teal); }
+.chip[data-ui] { cursor: pointer; }
+.share-row { justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.latest-h { font-size: 17px; margin: 0 0 6px; }
+.cm-filter { margin-bottom: 12px; }
+.cm-list { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 2px; }
+.cm { display: grid; grid-template-columns: 42px 40px 1fr auto; gap: 10px; align-items: center; padding: 8px 6px; border-bottom: 1px solid var(--line); font-size: 15px; }
+.cm-ov { font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cm.four .cm-txt, .cm.six .cm-txt { font-weight: 700; }
+.cm.w { background: rgba(204, 59, 59, 0.06); }
+.cm.w .cm-txt { font-weight: 800; color: var(--bad); }
+.cm.six { background: rgba(139, 63, 217, 0.06); }
+.cm.four { background: rgba(47, 125, 225, 0.06); }
+.cm-sc { font-size: 13px; font-variant-numeric: tabular-nums; }
+.cm-over { padding: 8px 10px; margin: 6px 0 2px; border-radius: 10px; background: var(--surface-3); font-size: 14px; }
+.cm-note { padding: 6px 8px; font-size: 13px; color: var(--muted); }
+.cm-list.recent { margin: 0; }
+.graph { width: 100%; height: auto; display: block; background: var(--surface-2); border-radius: 12px; }
+.graph .gl { stroke: var(--line); stroke-width: 1; }
+.graph .gt { font-size: 12px; fill: var(--muted); font-family: inherit; }
+.graph .gv { font-size: 12px; font-weight: 800; fill: var(--text); font-family: inherit; }
+.graph .gtarget { stroke: var(--gold); stroke-width: 2; stroke-dasharray: 6 5; }
+.graphs { gap: 16px; }
+.g-legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; margin-bottom: 10px; }
+.g-legend span { display: inline-flex; gap: 6px; align-items: center; }
+.wk-dot { width: 11px; height: 11px; border-radius: 50%; border: 2.5px solid var(--bad); background: #fff; display: inline-block; }
+.bt-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 14px; }
+.bt { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border-left: 6px solid var(--c); font-size: 14px; }
+.bt .team-ink { width: 100%; }
+#cr-flash { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; z-index: 90; pointer-events: none; background: radial-gradient(circle, color-mix(in srgb, var(--c, #025B6A) 55%, transparent), transparent 70%); animation: crf 2.8s ease forwards; }
+#cr-flash .crf-big { font-size: clamp(80px, 18vw, 220px); font-weight: 900; line-height: 1; color: #fff; text-shadow: 0 6px 30px rgba(0, 0, 0, 0.45), 0 0 0 #000; -webkit-text-stroke: 3px var(--c, #025B6A); letter-spacing: 0.02em; }
+#cr-flash.four .crf-big { color: #fff; }
+#cr-flash.six .crf-big { color: #E0B55A; }
+#cr-flash.wicket .crf-big { color: #fff; -webkit-text-stroke-color: #CC3B3B; }
+#cr-flash .crf-who { font-size: clamp(22px, 4vw, 44px); font-weight: 800; color: #fff; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5); margin-top: 8px; }
+#cr-flash .crf-sc { font-size: clamp(16px, 2.6vw, 28px); font-weight: 700; color: #fff; opacity: 0.9; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); }
+@keyframes crf { 0% { opacity: 0; transform: scale(0.6); } 12% { opacity: 1; transform: scale(1.08); } 22% { transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
+.lb-filters { display: grid; gap: 10px; margin-bottom: 14px; }
+.bound-bars { display: grid; gap: 10px; }
+.bb-row { display: grid; grid-template-columns: 120px 1fr auto; gap: 12px; align-items: center; }
+.bb-name { font-weight: 800; display: inline-flex; gap: 6px; align-items: center; }
+.bb-bar { display: flex; height: 22px; border-radius: 11px; background: var(--surface-3); overflow: hidden; }
+.bb-bar .f4 { background: #2F7DE1; }
+.bb-bar .f6 { background: #8B3FD9; }
+.bb-n { font-size: 14px; white-space: nowrap; }
+@media (max-width: 560px) {
+  .cm { grid-template-columns: 34px 34px 1fr; }
+  .cm-sc { display: none; }
+  .bb-row { grid-template-columns: 90px 1fr; }
+  .bb-n { grid-column: 2; }
+}
+body.projector .cm { font-size: 19px; }
