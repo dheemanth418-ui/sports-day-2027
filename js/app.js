@@ -1,21 +1,21 @@
-import { createStore } from './store.js?v=20261227l';
-import { sfx } from './sfx.js?v=20261227l';
-import { readPicture } from './picture.js?v=20261227l';
+import { createStore } from './store.js?v=20261227m';
+import { sfx } from './sfx.js?v=20261227m';
+import { readPicture } from './picture.js?v=20261227m';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261227l';
+} from './auction.js?v=20261227m';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261227l';
+} from './fixtures.js?v=20261227m';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261227l';
+} from './points.js?v=20261227m';
 import {
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261227l';
+} from './scoring.js?v=20261227m';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -3843,6 +3843,24 @@ function setConn() {
   soundBtn.addEventListener('click', () => sfx.setOn(!sfx.on));
   sfx.onChange(showSound);
   showSound();
+  // Commentary voice on/off, separate from the sound effects (many phones in one place).
+  const voiceBtn = document.getElementById('voice');
+  const showVoice = () => {
+    const on = sfx.crLang !== 'off';
+    voiceBtn.classList.toggle('off', !on);
+    voiceBtn.title = on ? 'Commentary voice on (tap to mute the voice, keep the sounds)' : 'Commentary voice off (tap to turn on)';
+    voiceBtn.setAttribute('aria-pressed', String(on));
+    voiceBtn.hidden = !sfx.canSpeak;
+  };
+  voiceBtn.addEventListener('click', () => {
+    const on = sfx.crLang !== 'off';
+    let back = 'mix';
+    try { if (on) localStorage.setItem('sd2027_voice_back', sfx.crLang); else back = localStorage.getItem('sd2027_voice_back') || 'mix'; } catch { /* private mode */ }
+    sfx.setCrLang(on ? 'off' : back);
+    toast(on ? '🎙️ Commentary voice off: sounds stay on' : '🎙️ Commentary voice on');
+  });
+  sfx.onChange(showVoice);
+  showVoice();
   // the computer's voices arrive a moment after the page loads: refresh the voice list
   window.speechSynthesis?.addEventListener?.('voiceschanged', () => { if (route() === 'admin' && ui.adminSection === 'data') render(); });
   // Browsers stay silent until someone clicks the page once: say so on the audience screens.

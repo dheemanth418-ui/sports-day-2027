@@ -1337,3 +1337,5 @@ body.projector #install-pill { display: none; }
   #cr-flash .crf-who { font-size: 20px; }
   .sound-tip { left: 12px; right: 12px; bottom: 12px; transform: none; font-size: 16px; padding: 14px; animation: blink 2.4s 1s infinite; }
 }
+.voice-btn.off { opacity: 0.4; filter: grayscale(1); }
+@media (max-width: 680px) { .voice-btn { margin-left: auto; } .voice-btn + .sound-btn { margin-left: 0; } }
