@@ -1261,3 +1261,5 @@ body.projector #install-pill { display: none; }
 /* opened from the home screen: room for the phone's status bar */
 @media (display-mode: standalone) { .topbar { padding-top: max(10px, env(safe-area-inset-top)); } }
 .btn.danger-ink { color: var(--bad); }
+.free-hit { margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: #F5C518; color: #112424; font-weight: 900; letter-spacing: 0.02em; text-align: center; animation: pulse 1.2s infinite; }
+#cr-flash.freehit .crf-big { color: #F5C518; -webkit-text-stroke-color: #112424; }

@@ -278,7 +278,7 @@ const ANTHEMS = [
 function anthem(at, which) {
   const beat = 0.2;
   const tune = ANTHEMS[which % ANTHEMS.length];
-  tune.forEach(([f, b, len]) => { brass(f, at + b * beat, len * beat + 0.08, 0.09); brass(f / 2, at + b * beat, len * beat + 0.08, 0.05); });
+  tune.forEach(([f, b, len]) => { brass(f, at + b * beat, len * beat + 0.08, 0.13); brass(f / 2, at + b * beat, len * beat + 0.08, 0.07); brass(f * 2, at + b * beat, len * beat + 0.08, 0.03); });
   for (let i = 0; i < 32; i++) { // driving beat under the tune
     const t = at + i * beat / 2;
     if (i % 4 === 0) tone('sine', 95, t, { peak: 0.6, attack: 0.002, decay: 0.25, toFreq: 55, wet: 0.25 });
@@ -450,7 +450,9 @@ const sounds = {
   six(at) {
     sounds.bat(at);
     boom(at + 0.1, 0.9);
-    anthem(at + 0.2, variant('anthem', ANTHEMS.length)); // the IPL-style riff, every six
+    hiss(at + 0.05, { freq: 400, sweepTo: 6000, q: 1.5, peak: 0.16, attack: 0.35, decay: 0.05, wet: 0.4 }); // riser into the riff
+    anthem(at + 0.45, variant('anthem', ANTHEMS.length)); // the IPL-style riff, every six
+    dhol(at + 0.45, variant('dhol', 3), 0.1);
     crowd(at + 0.3, 3.6, 1.3);
     [
       () => { firework(at + 1.4, -0.4); firework(at + 1.8, 0.4); },
@@ -511,6 +513,14 @@ const sounds = {
       () => { for (let i = 0; i < 6; i++) tone('square', i % 2 ? 760 : 960, at + i * 0.28, { peak: 0.18, attack: 0.01, decay: 0.26, wet: 0.2, filter: { type: 'lowpass', freq: 2500 } }); },
       () => { tone('sawtooth', 300, at, { peak: 0.28, attack: 0.3, decay: 1.4, toFreq: 900, wet: 0.35, filter: { type: 'lowpass', freq: 2200 } }); tone('sawtooth', 302, at, { peak: 0.2, attack: 0.3, decay: 1.4, toFreq: 905, wet: 0.35, filter: { type: 'lowpass', freq: 2200 } }); },
     ][variant('noball', 3)]();
+  },
+  // Free hit after a no-ball: a DJ scratch, a rising synth and a double horn.
+  freehit(at) {
+    [0, 0.12].forEach((t, i) => hiss(at + t, { freq: i ? 1800 : 900, sweepTo: i ? 600 : 2600, q: 4, peak: 0.3, attack: 0.01, decay: 0.1, wet: 0.2 })); // scratch
+    tone('sawtooth', 220, at + 0.25, { peak: 0.12, attack: 0.4, decay: 0.15, toFreq: 880, wet: 0.3, filter: { type: 'lowpass', freq: 3000 } });
+    airHorn(at + 0.85, 0.18, 523.25);
+    airHorn(at + 1.1, 0.5, 659.25);
+    dhol(at + 0.85, 2, 0.08);
   },
   // Wide: a funny "oops".
   wide(at) {
@@ -672,7 +682,7 @@ function speak(text, { delay = 0, interrupt = false, lang = 'en' } = {}) {
     const u = new SpeechSynthesisUtterance(text);
     const v = lang === 'kn' ? kannadaVoice() : pickVoice();
     if (v) { u.voice = v; u.lang = v.lang; } else u.lang = lang === 'kn' ? 'kn-IN' : 'en-IN';
-    u.rate = lang === 'kn' ? Math.max(0.8, prefs.rate * 0.9) : prefs.rate;
+    u.rate = lang === 'kn' ? Math.max(0.9, prefs.rate * 0.95) : prefs.rate;
     u.pitch = 1;
     u.volume = Math.min(1, 0.4 + prefs.volume);
     u.onstart = () => duck(true);

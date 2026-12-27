@@ -21,7 +21,7 @@ export const DEFAULT_SCORE_RULES = {
   Carrom: { to: 25 },
   // League and 3rd place: one game to 21. Final: best of 3 games to 15.
   Badminton: { to: 21, cap: 30, games: 1, finalTo: 15, finalCap: 21, finalGames: 3 },
-  Cricket: { overs: 6, players: 11, maxPerBowler: 2, wideRuns: 1, nbRuns: 1 },
+  Cricket: { overs: 6, players: 11, maxPerBowler: 1, wideRuns: 1, nbRuns: 1 }, // each bowler bowls one over
 };
 
 // Players on each side: [fewest, most].
@@ -204,6 +204,8 @@ function playBall(inn, e, setup) {
     w: e.w || null, out: outId, f: e.f || null, runs: inn.runs, wkts: inn.wkts, label,
   });
 
+  // A no-ball makes the next delivery a free hit (a wide keeps it).
+  if (x === 'nb') inn.freeHit = true; else if (legal) inn.freeHit = false;
   if (legal && inn.balls % 6 === 0) {
     if (inn.overConceded === 0 && inn.over.length === 6) bw.m++;
     inn.overs.push({ bowler: inn.bowler, balls: inn.over, runs: inn.overConceded });
