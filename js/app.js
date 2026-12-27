@@ -1,21 +1,21 @@
-import { createStore } from './store.js?v=20261227j';
-import { sfx } from './sfx.js?v=20261227j';
-import { readPicture } from './picture.js?v=20261227j';
+import { createStore } from './store.js?v=20261227k';
+import { sfx } from './sfx.js?v=20261227k';
+import { readPicture } from './picture.js?v=20261227k';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261227j';
+} from './auction.js?v=20261227k';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261227j';
+} from './fixtures.js?v=20261227k';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261227j';
+} from './points.js?v=20261227k';
 import {
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261227j';
+} from './scoring.js?v=20261227k';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -1870,7 +1870,7 @@ function matchView(id) {
       <div class="mc-top">${status}<span class="muted small">${m.date ? esc(fmtDate(m.date)) : ''}${m.time ? ` · ${fmtTime(m.time)}` : ''}</span></div>
       <div class="mc-teams">${sideBox('a', A)}<span class="vs">vs</span>${sideBox('b', B)}</div>
       <div class="mc-line">${line}</div>
-      ${m.mom ? `<div class="mc-mom">⭐ Player of the match: <b>${esc(pname(m.mom))}</b></div>` : ''}
+      ${m.mom ? `<div class="mc-mom">${avatar(playerById(m.mom), 'sm')}⭐ Player of the match: <b>${esc(pname(m.mom))}</b></div>` : ''}
       ${m.status === 'done' && m.winner ? `<div class="row share-row"><button class="btn sm gold" data-act="share-card" data-kind="result" data-id="${m.id}">📤 Share result card</button>${m.mom ? `<button class="btn sm" data-act="share-card" data-kind="mom" data-id="${m.id}">📤 Player of the match card</button>` : ''}</div>` : ''}
     </section>
     ${body}`;
@@ -1886,11 +1886,11 @@ function cricketScorecard(m) {
     const now = live && c.i === i && !inn.closed;
     const bat = inn.bat.map((b) => {
       const atCrease = now && [inn.s, inn.n].includes(b.id);
-      return `<tr class="${atCrease ? 'crease' : ''}"><td><b>${esc(pname(b.id))}</b>${fem(b.id)}${now && inn.s === b.id ? ' <span class="strike" title="On strike">*</span>' : ''}<div class="muted small">${esc(howOut(b, pname))}</div></td>
+      return `<tr class="${atCrease ? 'crease' : ''}"><td><span class="who">${avatar(playerById(b.id), 'xs')}<span><b>${esc(pname(b.id))}</b>${fem(b.id)}${now && inn.s === b.id ? ' <span class="strike" title="On strike">*</span>' : ''}<div class="muted small">${esc(howOut(b, pname))}</div></span></span></td>
         <td class="num"><b>${b.r}</b></td><td class="num">${b.b}</td><td class="num">${b.f4}</td><td class="num">${b.f6}</td><td class="num">${b.b ? (b.r * 100 / b.b).toFixed(0) : '–'}</td></tr>`;
     }).join('');
     const yet = (c.setup[inn.side] || []).filter((id) => !inn.bat.some((b) => b.id === id));
-    const bowl = inn.bowl.filter((b) => b.balls || b.r || b.wd || b.nb).map((b) => `<tr class="${now && inn.bowler === b.id ? 'crease' : ''}"><td><b>${esc(pname(b.id))}</b>${fem(b.id)}</td><td class="num">${oversText(b.balls)}</td><td class="num">${b.m}</td><td class="num">${b.r}</td><td class="num"><b>${b.w}</b></td><td class="num">${b.balls ? (b.r * 6 / b.balls).toFixed(2) : '–'}</td><td class="num muted">${b.wd}</td><td class="num muted">${b.nb}</td></tr>`).join('');
+    const bowl = inn.bowl.filter((b) => b.balls || b.r || b.wd || b.nb).map((b) => `<tr class="${now && inn.bowler === b.id ? 'crease' : ''}"><td><span class="who">${avatar(playerById(b.id), 'xs')}<span><b>${esc(pname(b.id))}</b>${fem(b.id)}</span></span></td><td class="num">${oversText(b.balls)}</td><td class="num">${b.m}</td><td class="num">${b.r}</td><td class="num"><b>${b.w}</b></td><td class="num">${b.balls ? (b.r * 6 / b.balls).toFixed(2) : '–'}</td><td class="num muted">${b.wd}</td><td class="num muted">${b.nb}</td></tr>`).join('');
     const overs = [...inn.overs.map((o) => ({ ...o, done: true })), ...(inn.over.length ? [{ bowler: inn.bowler, balls: inn.over, done: false }] : [])];
     return `
       <section class="card panel cr-inn">
@@ -2232,8 +2232,8 @@ function cricketPad(m) {
       <div class="cr-big">${inn.runs}/${inn.wkts} <small>(${oversText(inn.balls)}/${st.overs})</small></div>
       <div class="small">CRR ${runRate(inn.runs, inn.balls)}${inn.target ? ` · Need <b>${Math.max(0, inn.target - inn.runs)}</b> off <b>${left}</b> · RRR ${runRate(Math.max(0, inn.target - inn.runs), left)}` : ''}</div>
       <div class="cr-now">
-        ${[inn.s, inn.n].map((id, k) => (id ? `<span class="${k === 0 ? 'on' : ''}">${k === 0 ? '🏏 ' : ''}${esc(pname(id))} <b>${bRec(id)?.r || 0}</b>(${bRec(id)?.b || 0})</span>` : '<span class="muted">—</span>')).join('')}
-        ${bw ? `<span>⚾ ${esc(pname(bw.id))} ${oversText(bw.balls)}-${bw.m}-${bw.r}-<b>${bw.w}</b></span>` : ''}
+        ${[inn.s, inn.n].map((id, k) => (id ? `<span class="who ${k === 0 ? 'on' : ''}">${avatar(playerById(id), 'xs')}${k === 0 ? '🏏 ' : ''}${esc(pname(id))} <b>${bRec(id)?.r || 0}</b>(${bRec(id)?.b || 0})</span>` : '<span class="muted">—</span>')).join('')}
+        ${bw ? `<span class="who">${avatar(playerById(bw.id), 'xs')}⚾ ${esc(pname(bw.id))} ${oversText(bw.balls)}-${bw.m}-${bw.r}-<b>${bw.w}</b></span>` : ''}
       </div>
       <div class="cr-over">${inn.over.length ? inn.over.map(ballChip).join('') : '<span class="muted small">New over</span>'}</div>
       ${inn.freeHit ? '<div class="free-hit">⚡ FREE HIT · only a run out can get the batter out</div>' : ''}
@@ -2773,7 +2773,7 @@ function cricketAlerts(matches) {
       if (e.x === 'nb') { // the next ball is a free hit
         setTimeout(() => sfx.play('freehit'), 1700);
         cheer('freeHit', v, { big: true });
-        if (!scorerScreen()) flash = { kind: 'freehit', label: 'FREE HIT!', e, inn, m };
+        flash = { kind: 'freehit', e, inn, m };
       }
       spoke = true;
     } else if (e.r === 6 || e.r === 4) {
@@ -2794,7 +2794,7 @@ function cricketAlerts(matches) {
     // batter milestones with this ball
     const b = inn.bat.find((x) => x.id === e.bat);
     if (b && !e.x && !e.w) {
-      if (b.r >= 50 && b.r - e.r < 50) { setTimeout(() => sfx.play('milestone'), 900); cheer('fifty', v, { big: true }); spoke = true; } else if (b.r >= 25 && b.r - e.r < 25) { cheer('twentyfive', v); spoke = true; }
+      if (b.r >= 50 && b.r - e.r < 50) { setTimeout(() => sfx.play('milestone'), 900); cheer('fifty', v, { big: true }); spoke = true; kind = kind === 'six' || kind === 'four' || !kind ? 'fifty' : kind; } else if (b.r >= 25 && b.r - e.r < 25) { cheer('twentyfive', v); spoke = true; }
     }
     const left = overs * 6 - inn.balls;
     const need = chase ? Math.max(0, inn.target - inn.runs) : 0;
@@ -2818,22 +2818,65 @@ function cricketAlerts(matches) {
       // last over of a chase: the equation after every ball
       cheer('needs', { t: v.t, need, left }, {});
     }
-    if (kind) flash = { kind: kind === 'hattrick' ? 'wicket' : kind, label: kind === 'hattrick' ? 'HAT-TRICK!' : null, e, inn, m };
+    if (kind) flash = { kind, e, inn, m };
   });
-  if (!flash) return;
-  const a = flash;
-  const t = teamById(a.m[a.inn.side]);
-  const text = a.label || { four: 'FOUR!', six: 'SIX!', wicket: 'WICKET!' }[a.kind];
-  const who = a.kind === 'freehit' ? `No ball by ${pname(a.e.bowler)}` : a.kind === 'wicket' ? `${pname(a.e.out)} · ${{ bowled: 'bowled', caught: 'caught', lbw: 'LBW', runout: 'run out', stumped: 'stumped', hitwicket: 'hit wicket' }[a.e.w] || 'out'}` : pname(a.e.bat);
+  if (!flash || scorerScreen()) return; // animations are for viewers, never the scorer's phone
+  playAnim(flash);
+}
+
+// ── Viewer animations with the players' photos ─────
+const HOW_SHORT = { bowled: 'bowled', caught: 'caught', lbw: 'LBW', runout: 'run out', stumped: 'stumped', hitwicket: 'hit wicket' };
+const photo = (id, cls = '') => avatar(playerById(id), `anim-photo ${cls}`);
+const rnd = (a, b) => a + Math.random() * (b - a);
+const stumps = (cls = '', delay = 0) => `<div class="stumps ${cls}" style="animation-delay:${delay}s">
+  <i class="st s1"></i><i class="st s2"></i><i class="st s3"></i><i class="bail b1" style="animation-delay:${delay + 0.25}s"></i><i class="bail b2" style="animation-delay:${delay + 0.25}s"></i></div>`;
+function playAnim(a) {
+  const batT = teamById(a.m[a.inn.side]);
+  const bowlT = teamById(a.m[a.inn.side === 'a' ? 'b' : 'a']);
+  const e = a.e;
+  const score = `Team ${esc(batT?.name)} ${e.runs}/${e.wkts}`;
+  let html = '';
+  let ms = 3200;
+  let vars = batT ? teamVars(batT) : '';
+  if (a.kind === 'six') {
+    ms = 3800;
+    const rain = Array.from({ length: 34 }, (_, i) => {
+      const ball = i % 3 === 0;
+      return `<span class="drop ${ball ? 'ball-r' : 'six-d'}" style="left:${rnd(0, 98).toFixed(1)}%;animation-delay:${rnd(0, 1.4).toFixed(2)}s;animation-duration:${rnd(1.6, 2.8).toFixed(2)}s;font-size:${rnd(28, 72).toFixed(0)}px;--rot:${rnd(-200, 200).toFixed(0)}deg">${ball ? '' : '6'}</span>`;
+    }).join('');
+    html = `<div class="rain">${rain}</div>
+      <div class="anim-center">${photo(e.bat, 'dance')}<div class="crf-big">SIX!</div><div class="crf-who">${esc(pname(e.bat))}</div><div class="crf-sc">${score}</div></div>`;
+  } else if (a.kind === 'four') {
+    html = `<div class="rope"></div><div class="streak"><span class="ball-r"></span></div>
+      <div class="anim-center slide-in">${photo(e.bat, 'pop')}<div class="crf-big">FOUR!</div><div class="crf-who">${esc(pname(e.bat))}</div><div class="crf-sc">${score}</div></div>`;
+  } else if (a.kind === 'wicket' || a.kind === 'hattrick') {
+    ms = 3800;
+    vars = bowlT ? teamVars(bowlT) : vars;
+    const hat = a.kind === 'hattrick';
+    html = `<div class="anim-center">
+        <div class="stumps-row">${hat ? stumps('', 0) + stumps('', 0.45) + stumps('', 0.9) : stumps('', 0)}</div>
+        <div class="wk-pair">
+          <div class="wk-out">${photo(e.out, 'falling')}<div class="wk-name">${esc(first(e.out))} · ${HOW_SHORT[e.w] || 'out'}</div></div>
+          <div class="wk-bowler">${photo(e.bowler, 'dance')}<div class="wk-name">${esc(first(e.bowler))}${hat ? ' · 3 in 3!' : ''}</div></div>
+        </div>
+        <div class="crf-big">${hat ? 'HAT-TRICK!' : 'WICKET!'}</div><div class="crf-sc">${score}</div></div>`;
+    if (hat) setTimeout(() => confetti([bowlT?.color || '#C29537', '#C29537', '#ffffff']), 1300);
+  } else if (a.kind === 'fifty') {
+    ms = 3800;
+    html = `<div class="anim-center">${photo(e.bat, 'dance glow')}<div class="crf-big fifty-n">50</div><div class="crf-who">Fifty for ${esc(pname(e.bat))}!</div><div class="crf-sc">${score}</div></div>`;
+    setTimeout(() => confetti([batT?.color || '#C29537', '#C29537', '#ffffff']), 200);
+  } else if (a.kind === 'freehit') {
+    html = `<svg class="bolt" viewBox="0 0 64 120" aria-hidden="true"><path d="M38 0 6 70h24l-8 50 36-76H34z" fill="#F5C518" stroke="#112424" stroke-width="3"/></svg>
+      <div class="anim-center"><div class="crf-big">FREE HIT!</div><div class="crf-who">No ball by ${esc(pname(e.bowler))}</div><div class="crf-sc">Next ball: only a run out counts</div></div>`;
+  }
   document.getElementById('cr-flash')?.remove();
   const el = document.createElement('div');
   el.id = 'cr-flash';
   el.className = a.kind;
-  el.style.cssText = t ? teamVars(t) : '';
-  el.innerHTML = `<div class="crf-big">${text}</div><div class="crf-who">${esc(who)}</div><div class="crf-sc">Team ${esc(t?.name)} ${a.e.runs}/${a.e.wkts}</div>`;
+  el.style.cssText = vars;
+  el.innerHTML = html;
   document.body.append(el);
-  setTimeout(() => el.remove(), 2800);
-  if (a.kind === 'six') setTimeout(() => confetti([t?.color || '#C29537', '#C29537', '#ffffff']), 150);
+  setTimeout(() => el.remove(), ms);
 }
 
 // ── Leaderboards ───────────────────────────────────
