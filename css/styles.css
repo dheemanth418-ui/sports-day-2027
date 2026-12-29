@@ -1368,3 +1368,12 @@ body.projector #install-pill { display: none; }
 .role-mark { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-left: 8px; border-radius: 50%; font-size: 12px; font-weight: 900; line-height: 1; color: #fff !important; vertical-align: 2px; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(17, 36, 36, 0.28); text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35); }
 .role-mark.c { background: radial-gradient(circle at 30% 25%, #FFF1B8, #F2C94C 35%, #C29537 70%, #8E6A1C); }
 .role-mark.m { background: radial-gradient(circle at 30% 25%, #E3D7FF, #A78BFA 35%, #7C3AED 70%, #5B21B6); }
+
+/* ── Rules page ── */
+.rules-card { border-top: 5px solid var(--gold); }
+.rules-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+.rules-head h2 { margin: 0; }
+.rules-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-top: 12px; }
+.rules-block { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.rules-block h3 { margin: 0 0 6px; font-size: 15px; color: var(--teal); }
+.rules-block ul, .rules-common { margin: 0; padding-left: 18px; display: grid; gap: 5px; line-height: 1.45; }
