@@ -1,24 +1,24 @@
-import { createStore } from './store.js?v=20261230i';
-import { sfx } from './sfx.js?v=20261230i';
-import { readPicture } from './picture.js?v=20261230i';
+import { createStore } from './store.js?v=20261230k';
+import { sfx } from './sfx.js?v=20261230k';
+import { readPicture } from './picture.js?v=20261230k';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261230i';
+} from './auction.js?v=20261230k';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
   leaguePointsFor,
-} from './fixtures.js?v=20261230i';
+} from './fixtures.js?v=20261230k';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261230i';
+} from './points.js?v=20261230k';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed,
   squadActions,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261230i';
+} from './scoring.js?v=20261230k';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -151,9 +151,20 @@ function renderNav(r, sub) {
   tag.textContent = AREA_LABEL[area] || '';
   tag.href = area === 'sports' ? '#/sports' : area === 'score' ? '#/score' : '#/auction/teams';
   document.body.dataset.area = area;
+  renderTabbar(r, area);
   const on = document.querySelector('#nav a.active'); // on phones the menu scrolls: keep this page's link in view
   if (on) on.parentElement.scrollLeft = on.offsetLeft - 60;
   document.title = `${SCREEN_NAME ? SCREEN_NAME + ' · ' : ''}${{ auction: 'Teams · ', sports: 'Sports · ', admin: 'Admin · ', score: 'Scoring · ' }[area] || ''}Sports Day 2027 · MCA`;
+}
+// Phones: an app-style tab bar at the bottom with the pages people use most.
+const TABBAR = [['', '🏠', 'Home'], ['fixtures', '📅', 'Fixtures'], ['points', '🏅', 'Points'], ['leaders', '📊', 'Leaders'], ['rules', '📜', 'Rules']];
+function renderTabbar(r, area) {
+  let bar = document.getElementById('tabbar');
+  if (!bar) { bar = document.createElement('nav'); bar.id = 'tabbar'; bar.setAttribute('aria-label', 'Quick menu'); document.body.appendChild(bar); }
+  const here = r === 'home' ? '' : r === 'sports' || r === 'results' || r === 'match' ? 'fixtures' : r === 'awards' ? 'leaders' : r;
+  bar.hidden = area === 'score' || area === 'admin';
+  document.body.classList.toggle('has-tabbar', !bar.hidden);
+  bar.innerHTML = TABBAR.map(([href, icon, label]) => `<a href="#/${href}" class="${href === here ? 'on' : ''}"><span>${icon}</span>${label}</a>`).join('');
 }
 // ?projector in the link opens a screen straight in projector layout (no full-screen prompt), for OBS or a second laptop;
 // ?screen=Name puts a name in the window title so OBS can tell two screens apart.
@@ -2137,7 +2148,7 @@ function womenPanel(game) {
 function scoreConsole(m, admin) {
   const A = sideTeamOf(m, 'a'), B = sideTeamOf(m, 'b');
   const title = `<div class="sc-title card" style="${A ? `--ca:${A.color};` : ''}${B ? `--cb:${B.color}` : ''}">
-      <div class="small muted">${GAME_ICON[m.game]} ${esc(m.game)} · ${esc(matchTitle(m))}</div>
+      <div class="small muted">${GAME_ICON[m.game]} ${esc(m.game)} · ${esc(matchTitle(m))}${courtOf(m) ? ` · <b>${courtOf(m)}</b>` : ''}</div>
       <div class="sc-teams big">${A ? teamBadge(A) : '?'}<span class="vs">vs</span>${B ? teamBadge(B) : '?'}</div>
       <a class="small" href="#/match/${m.id}" target="_blank">Public scorecard ↗</a>
     </div>`;
