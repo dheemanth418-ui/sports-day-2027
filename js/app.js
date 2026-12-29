@@ -1,24 +1,24 @@
-import { createStore } from './store.js?v=20261230d';
-import { sfx } from './sfx.js?v=20261230d';
-import { readPicture } from './picture.js?v=20261230d';
+import { createStore } from './store.js?v=20261230e';
+import { sfx } from './sfx.js?v=20261230e';
+import { readPicture } from './picture.js?v=20261230e';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261230d';
+} from './auction.js?v=20261230e';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
   leaguePointsFor,
-} from './fixtures.js?v=20261230d';
+} from './fixtures.js?v=20261230e';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261230d';
+} from './points.js?v=20261230e';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed,
   squadActions,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261230d';
+} from './scoring.js?v=20261230e';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -855,7 +855,6 @@ function pointsSystemView() {
         <ol class="rules">
           <li>Each game's 1st to 4th places come from its Final, 3rd-place match or league table (see Results).</li>
           <li>A game's points are added once that game's final standings are known.</li>
-          <li>The Sports Committee may award bonus points (e.g. March Past, Spirit of the Game) or penalty points. Every one is listed with its reason on the Points table.</li>
           <li>The team with the most points after all ${GAMES.length} games are the <b>Overall Champions</b>.</li>
           <li>Teams level on points are separated by more 🥇 golds, then 🥈 silvers, then 🥉 bronzes.</li>
           <li>If teams are still level, the Sports Committee's decision is final.</li>
