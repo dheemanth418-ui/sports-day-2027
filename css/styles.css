@@ -1364,6 +1364,7 @@ body.projector #install-pill { display: none; }
 .sq-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .sq-list li { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .left-note { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
-.role-mark { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; font-size: 12px; font-weight: 900; margin-right: 6px; vertical-align: 1px; color: #fff; }
-.role-mark.c { background: var(--gold); color: var(--ink); }
-.role-mark.m { background: var(--teal); }
+/* Captain and mentor badges: shiny gold C, violet M */
+.role-mark { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-left: 8px; border-radius: 50%; font-size: 12px; font-weight: 900; line-height: 1; color: #fff !important; vertical-align: 2px; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(17, 36, 36, 0.28); text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35); }
+.role-mark.c { background: radial-gradient(circle at 30% 25%, #FFF1B8, #F2C94C 35%, #C29537 70%, #8E6A1C); }
+.role-mark.m { background: radial-gradient(circle at 30% 25%, #E3D7FF, #A78BFA 35%, #7C3AED 70%, #5B21B6); }
