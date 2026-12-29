@@ -1,23 +1,24 @@
-import { createStore } from './store.js?v=20261230a';
-import { sfx } from './sfx.js?v=20261230a';
-import { readPicture } from './picture.js?v=20261230a';
+import { createStore } from './store.js?v=20261230b';
+import { sfx } from './sfx.js?v=20261230b';
+import { readPicture } from './picture.js?v=20261230b';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261230a';
+} from './auction.js?v=20261230b';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
   leaguePointsFor,
-} from './fixtures.js?v=20261230a';
+} from './fixtures.js?v=20261230b';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261230a';
+} from './points.js?v=20261230b';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed,
+  squadActions,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261230a';
+} from './scoring.js?v=20261230b';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -309,7 +310,7 @@ const slotText = (t) => {
   return g.f ? ` · Male ${maleCount(t)}/${g.m} · Female ${t.female}/${g.f}` : ` · Male ${maleCount(t)} · Female ${t.female}`;
 };
 function roster(t) {
-  const item = (p) => `<li><button type="button" class="rp" data-act="player-info" data-id="${p.id}" title="${esc(p.name)}"><span>${esc(p.name)}</span><b>${p.price ? fmt(p.price) : esc(ROLE_LABEL[p.role] || '')}</b></button></li>`;
+  const item = (p) => `<li><button type="button" class="rp" data-act="player-info" data-id="${p.id}" title="${esc(p.name)}"><span>${esc(p.name)}</span><b>${p.late ? '<span class="new-tag">NEW</span>' : p.price ? fmt(p.price) : esc(ROLE_LABEL[p.role] || '')}</b></button></li>`;
   const group = (label, list, max) => `<div class="rg"><h4>${label} <span>${list.length}${max ? `/${max}` : ''}</span></h4>${list.length ? `<ul>${list.sort(BY_PRICE).map(item).join('')}</ul>` : '<p>—</p>'}</div>`;
   return `<div class="roster">${group('Male', t.squad.filter((p) => p.gender !== 'F'), genderSlots().m)}${group('Female', t.squad.filter((p) => p.gender === 'F'), genderSlots().f)}</div>`;
 }
@@ -320,6 +321,8 @@ function playerInfoModal(p) {
   const pr = profileOf(p);
   const t = teamById(p.team);
   const where = p.status === 'sold' ? `Sold to ${teamBadge(t)} for <b>${fmt(p.price)} pts</b>`
+    : p.late && p.status === 'assigned' ? `<span class="new-tag">NEW</span> Joined after the auction · ${teamBadge(t)}`
+      : p.status === 'left' ? `Left Team ${esc(t?.name || '')}`
     : p.status === 'assigned' ? `${esc(ROLE_LABEL[p.role] || 'In team')} · ${teamBadge(t)}${p.price ? ` · <b>${fmt(p.price)} pts</b>` : ''}`
       : p.role === 'mentor' ? 'Mentor · team to be announced'
         : p.status === 'unsold' ? 'Unsold: may return later' : 'Yet to be auctioned';
@@ -358,8 +361,9 @@ function teamsView() {
         <li class="clickable" data-act="player-info" data-id="${p.id}">
           ${avatar(p)}
           <span class="grow"><b>${esc(p.name)} ${roleTag(p)}</b><span>${(p.games || []).map((g) => GAME_ICON[g]).join(' ')} ${esc(pMeta(p))}</span></span>
-          <span class="price">${p.status === 'assigned' && !p.price ? '' : fmt(p.price)}</span>
+          <span class="price">${p.late ? '<span class="new-tag">NEW</span>' : p.status === 'assigned' && !p.price ? '' : fmt(p.price)}</span>
         </li>`).join('')}</ul>` : '<div class="empty">No players yet</div>'}
+      ${S.players.some((p) => p.team === t.id && p.status === 'left') ? `<p class="left-note">Left the team: ${S.players.filter((p) => p.team === t.id && p.status === 'left').map((p) => esc(p.name)).join(', ')}</p>` : ''}
     </article>`).join('');
   return `
     <div class="page-head">
@@ -886,18 +890,24 @@ function loginView() {
 // ── Admin: console ─────────────────────────────────
 function adminView() {
   if (!store.isAdmin()) return loginView();
-  const sections = [['fixtures', '📅 Fixtures & results'], ['scoring', '🎯 Scoring & awards'], ['points', '🏅 Points'], ['data', '💾 Data & sound']];
+  const sections = [['squads', '👥 Squads & forms'], ['fixtures', '📅 Fixtures & results'], ['scoring', '🎯 Scoring & awards'], ['points', '🏅 Points'], ['data', '💾 Data & sound']];
   let body;
   if (ui.adminSection === 'fixtures') body = adminFixtures();
   else if (ui.adminSection === 'scoring') body = adminScoring();
   else if (ui.adminSection === 'points') body = adminPoints();
   else if (ui.adminSection === 'data') body = adminData();
+  else if (ui.adminSection === 'squads') {
+    const tabs = [['squads', '🔄 Squad changes'], ['forms', '📨 Player forms'], ['players', '👥 All players']];
+    const tab = tabs.some(([id]) => id === ui.adminTab) ? ui.adminTab : 'squads';
+    body = `<div class="tabs sub" role="tablist">${tabs.map(([id, l]) => `<button role="tab" data-ui="adminTab:${id}" class="${tab === id ? 'active' : ''}">${l}</button>`).join('')}</div>
+      ${{ squads: adminSquads, forms: adminForms, players: adminPlayers }[tab]()}`;
+  }
   else {
     const tabs = [['auction', '🎙️ Auctioneer'], ['players', '👥 Players'], ['forms', '📨 Player forms'], ['teams', '⚖️ Teams & rules']];
     body = `<div class="tabs sub" role="tablist">${tabs.map(([id, l]) => `<button role="tab" data-ui="adminTab:${id}" class="${ui.adminTab === id ? 'active' : ''}">${l}</button>`).join('')}</div>
       ${{ auction: adminAuction, players: adminPlayers, forms: adminForms, teams: adminTeams }[ui.adminTab]()}`;
   }
-  const screen = { auction: '#/auction/live', fixtures: `#/fixtures/${slug(ui.fxGame)}`, scoring: '#/awards', points: '#/points', data: '#/results' }[ui.adminSection];
+  const screen = { squads: '#/auction/teams', auction: '#/auction/live', fixtures: `#/fixtures/${slug(ui.fxGame)}`, scoring: '#/awards', points: '#/points', data: '#/results' }[ui.adminSection];
   return `
     <div class="page-head">
       <div><div class="kicker">Admin console</div><h1>${esc(S.settings.eventName)}</h1></div>
@@ -906,6 +916,32 @@ function adminView() {
     ${store.fallbackReason ? `<div class="notice"><b>Warning:</b> ${esc(store.fallbackReason)}</div>` : ''}
     <div class="tabs main" role="tablist">${sections.map(([id, l]) => `<button role="tab" data-ui="adminSection:${id}" class="${ui.adminSection === id ? 'active' : ''}">${l}</button>`).join('')}</div>
     ${body}`;
+}
+
+// ── Admin: squad changes (a player left, a new player joined) ──
+function adminSquads() {
+  const teams = S.teams.map((t) => {
+    const inT = S.players.filter((p) => p.team === t.id && ['sold', 'assigned'].includes(p.status)).sort((a, b) => a.name.localeCompare(b.name));
+    const left = S.players.filter((p) => p.team === t.id && p.status === 'left');
+    return `<section class="panel card sq-team" style="${teamVars(t)}">
+      <h2><span class="swatch"></span> Team ${esc(t.name)} <span class="muted small">${inT.length} players · ${inT.filter((p) => p.gender === 'F').length} women</span></h2>
+      <ul class="sq-list">${inT.map((p) => `<li>${avatar(p, 'xs')}<span class="grow">${esc(p.name)}${p.gender === 'F' ? ' ♀' : ''} ${p.late ? '<span class="new-tag">NEW</span>' : ''}${p.role ? ` <span class="muted small">${esc(ROLE_LABEL[p.role] || '')}</span>` : ''}</span><button class="btn sm ghost" data-act="sq-left" data-id="${p.id}">Left the team</button></li>`).join('')}</ul>
+      ${left.length ? `<p class="small muted" style="margin:10px 0 0">Left the team: ${left.map((p) => `<b>${esc(p.name)}</b> <button class="btn sm ghost" data-act="sq-rejoin" data-id="${p.id}">Undo</button>`).join(' ')}</p>` : ''}
+    </section>`;
+  }).join('');
+  return `
+    <section class="panel card">
+      <h2>➕ Add a new player</h2>
+      <p class="muted small" style="margin-top:0">For players who join after the auction. They go straight into the team with a <span class="new-tag">NEW</span> badge (no points), and scorers can pick them at once. Send them their player form from <b>📨 Player forms</b> for their photo.</p>
+      <form data-form="sq-add" class="grid-4">
+        <label class="field">Name<input class="input" name="name" required placeholder="Full name"></label>
+        <label class="field">Team<select class="input" name="team" required><option value="">Choose…</option>${S.teams.map((t) => `<option value="${t.id}">Team ${esc(t.name)}</option>`).join('')}</select></label>
+        <label class="field">Gender<select class="input" name="gender" required><option value="">Choose…</option><option value="M">Male</option><option value="F">Female</option></select></label>
+        <label class="field">&nbsp;<button class="btn gold">Add to the team</button></label>
+      </form>
+    </section>
+    <p class="muted small">A player who <b>left the team</b> drops out of the Teams page and the scorers' pick lists; the matches they already played still count. Use <b>Undo</b> if it was a mistake.</p>
+    <div class="sq-grid">${teams}</div>`;
 }
 
 // ── Admin: fixtures & results ──────────────────────
@@ -1210,7 +1246,8 @@ function squadParty() {
   if (!before) return;
   const max = S.settings.maxSquad;
   const done = Object.keys(counts).filter((id) => counts[id] >= max && (before[id] ?? 0) < max);
-  if (done.length) setTimeout(() => celebrate(done[0]), document.querySelector('#sold-flash') ? 2800 : 400);
+  // only for squads filled in the auction itself, not for squad changes afterwards
+  if (done.length && S.auction?.status === 'live') setTimeout(() => celebrate(done[0]), document.querySelector('#sold-flash') ? 2800 : 400);
 }
 function celebrate(teamId) {
   const t = teamById(teamId);
@@ -3489,6 +3526,11 @@ const handlers = {
     let r;
     await run((s) => { r = fixtureActions.applyOfficial(s); return r.done.length; }, () => `Done: ${r.done.join(', ') || 'nothing'}${r.skipped.length ? ` · left alone (already under way): ${r.skipped.join(', ')}` : ''}`);
   }),
+  'sq-left': (el) => {
+    const p = playerById(el.dataset.id);
+    confirmModal(`${esc(p.name)} has left the team?`, `${esc(p.name)} comes off Team ${esc(teamById(p.team)?.name)}'s squad and the scorers' pick lists. Matches already played still count. You can undo this.`, 'Mark as left', () => run((s) => squadActions.markLeft(s, p.id), `${p.name} marked as left`));
+  },
+  'sq-rejoin': (el) => run((s) => squadActions.rejoin(s, el.dataset.id), 'Back in the team'),
   'sc-logout': () => { store.scorerLogout(); toast('Signed out'); render(); },
   'sc-start': async (el) => {
     const m = matchById(el.dataset.id);
@@ -3702,6 +3744,9 @@ view.addEventListener('submit', async (e) => {
       render();
     } else if (form.dataset.form === 'sc-rules') {
       await run((s) => scoringActions.saveRules(s, Object.fromEntries(fd)), 'Match rules saved');
+    } else if (form.dataset.form === 'sq-add') {
+      const data = Object.fromEntries(fd);
+      if (await run((s) => squadActions.addLate(s, data), `${data.name} added to Team ${teamById(data.team)?.name}`)) form.reset();
     } else if (form.dataset.form === 'sc-repeat') {
       const data = Object.fromEntries(fd);
       if (await run((s) => scoringActions.allowRepeat(s, data), `${pname(data.player)} can play a second ${data.game} match`)) form.reset();

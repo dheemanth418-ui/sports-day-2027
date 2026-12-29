@@ -801,3 +801,30 @@ export const scoringActions = {
     delete m.mom;
   },
 };
+
+// ── Squad changes after the auction: a player leaves, a new player joins ──
+export const squadActions = {
+  markLeft(s, id) {
+    const p = (s.players || []).find((x) => x.id === id);
+    if (!p || !p.team || !['sold', 'assigned'].includes(p.status)) throw new Error('Pick a player who is in a team');
+    p.wasStatus = p.status;
+    p.status = 'left';
+    p.leftAt = Date.now();
+  },
+  rejoin(s, id) {
+    const p = (s.players || []).find((x) => x.id === id);
+    if (!p || p.status !== 'left') throw new Error('This player has not left');
+    p.status = p.wasStatus || 'assigned';
+    delete p.leftAt;
+  },
+  addLate(s, data) {
+    const name = String(data.name || '').trim().replace(/\s+/g, ' ');
+    if (!name) throw new Error('Enter the new player\'s name');
+    if ((s.players || []).some((p) => p.name.toLowerCase() === name.toLowerCase())) throw new Error(`${name} is already in the list`);
+    const team = (s.teams || []).find((t) => t.id === data.team);
+    if (!team) throw new Error('Choose the team');
+    const gender = data.gender === 'F' ? 'F' : data.gender === 'M' ? 'M' : '';
+    if (!gender) throw new Error('Choose male or female');
+    s.players.push({ id: uid(), name, gender, dept: '', role: '', games: [], basePrice: 0, note: String(data.note || '').trim(), status: 'assigned', team: team.id, price: 0, late: true, joinedAt: Date.now() });
+  },
+};
