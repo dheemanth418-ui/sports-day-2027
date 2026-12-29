@@ -6,7 +6,7 @@
 // filled in once it is known:  W:<matchId> winner of a match,
 // L:<matchId> loser of a match,  R:<n> team ranked n in the league table.
 
-import { GAMES, uid } from './auction.js?v=20261227r';
+import { GAMES, uid } from './auction.js?v=20261230a';
 
 export const FORMATS = {
   chit_playoff: { label: 'Chit draw + 3rd place & Final', help: 'Each team plays a set number of games (5 by default) against opponents drawn by chit. Then 3rd place (3rd vs 4th in the table) and the Final (1st vs 2nd).' },
@@ -70,7 +70,7 @@ export function leagueComplete(s, game) {
 
 export function standings(s, game) {
   const league = leagueMatches(s, game);
-  const pts = s.leaguePoints || { win: 2, draw: 1 };
+  const pts = leaguePointsFor(s, game);
   const rows = new Map();
   const row = (id) => {
     if (!rows.has(id)) rows.set(id, { id, p: 0, w: 0, d: 0, l: 0, pts: 0, pd: 0 });
@@ -96,7 +96,8 @@ export function standings(s, game) {
     return Math.sign(n);
   };
   const order = s.teams.map((t) => t.id);
-  const list = [...rows.values()].sort((x, y) => y.pts - x.pts || y.w - x.w || h2h(x.id, y.id) || y.pd - x.pd || order.indexOf(x.id) - order.indexOf(y.id));
+  const pdFirst = PD_FIRST.includes(game);
+  const list = [...rows.values()].sort((x, y) => y.pts - x.pts || (pdFirst ? y.pd - x.pd || y.w - x.w || h2h(x.id, y.id) : y.w - x.w || h2h(x.id, y.id) || y.pd - x.pd) || order.indexOf(x.id) - order.indexOf(y.id));
   list.forEach((r, i) => {
     const level = (o) => o && o.pts === r.pts && o.w === r.w && o.p > 0 && h2h(r.id, o.id) === 0 && o.pd === r.pd;
     r.tied = level(list[i - 1]) || level(list[i + 1]);
@@ -231,7 +232,77 @@ function guardDependents(s, m) {
 const sideValue = (m, side) => (m[`${side}From`] ? `f:${m[`${side}From`]}` : m[side] ? `t:${m[side]}` : '');
 
 // ── Actions ─────────────────────────────────────────
+// From the Sports Rules 2027 documents.
+export const OFFICIAL = {
+  letters: { A: 'Yellow', B: 'Red', C: 'Purple', D: 'Blue' },
+  Chess: { date: '2027-01-06', start: '18:00', gap: 25, venue: 'MCA Office Premises', pairs: ['AB', 'CD', 'BD', 'AC', 'DA', 'CB', 'AD', 'BC', 'AB', 'CD'] },
+  Carrom: { date: '2027-01-07', start: '18:00', gap: 20, venue: 'MCA Office Premises', pairs: ['AC', 'DB', 'CD', 'BA', 'AB', 'DC', 'CA', 'BD', 'AD', 'CB'] },
+  Badminton: { date: '2027-01-08', venue: 'Playsmart Fitness Academy', pairs: ['AC', 'DB', 'CD', 'BA', 'AD', 'CB', 'DC', 'AB', 'BD', 'CA', 'DA', 'BC'] },
+  Cricket: { semis: ['AC', 'BD'] },
+};
+// League points per game: chess counts a win as 1 and a draw as ½ (the documents); others use the admin's setting.
+export const leaguePointsFor = (s, game) => s.leaguePointsBy?.[game] || (game === 'Chess' ? { win: 1, draw: 0.5 } : s.leaguePoints || { win: 2, draw: 1 });
+// Badminton and carrom rank level teams by points difference first (the documents).
+const PD_FIRST = ['Badminton', 'Carrom'];
+
 export const fixtureActions = {
+  // The official fixtures from the Sports Rules documents (chit draw: A Yellow, B Red, C Purple, D Blue).
+  // Only games with nothing started are changed; played matches are never touched.
+  applyOfficial(s) {
+    const byName = (n) => s.teams.find((t) => t.name.toLowerCase() === n.toLowerCase())?.id;
+    const L = Object.fromEntries(Object.entries(OFFICIAL.letters).map(([k, n]) => [k, byName(n)]));
+    if (Object.values(L).some((v) => !v)) throw new Error('The teams must be named Yellow, Red, Purple and Blue');
+    const done = [], skipped = [];
+    const busy = (game) => matchesFor(s, game).some((m) => m.status !== 'scheduled');
+    for (const game of ['Chess', 'Carrom']) {
+      if (busy(game)) { skipped.push(game); continue; }
+      const o = OFFICIAL[game];
+      const list = [];
+      let at = toMin(o.start);
+      o.pairs.forEach((p, i) => {
+        const m = newMatch(game, i + 1, `Match ${i + 1}`, 'league', L[p[0]], L[p[1]]);
+        m.round = Math.floor(i / 2) + 1; // two matches side by side
+        if (i && i % 2 === 0) at += o.gap;
+        Object.assign(m, { date: o.date, time: fromMin(at), venue: o.venue });
+        list.push(m);
+      });
+      at += o.gap;
+      const third = newMatch(game, list.length + 1, '3rd place', 'third', null, null, 'R:3', 'R:4');
+      const fin = newMatch(game, list.length + 2, 'Final', 'final', null, null, 'R:1', 'R:2');
+      [third, fin].forEach((m) => Object.assign(m, { date: o.date, time: fromMin(at), venue: o.venue }));
+      list.push(third, fin);
+      s.matches = [...(s.matches || []).filter((m) => m.game !== game), ...list];
+      s.formats = { ...(s.formats || {}), [game]: 'league_playoff' };
+      done.push(game);
+    }
+    // Badminton: the 12 league matches in the documents' order; dates, times and the playoffs stay.
+    if (busy('Badminton')) skipped.push('Badminton');
+    else {
+      const o = OFFICIAL.Badminton;
+      const league = matchesFor(s, 'Badminton').filter((m) => m.stage === 'league').sort((a, b) => a.no - b.no);
+      if (league.length === o.pairs.length) {
+        league.forEach((m, i) => { m.a = L[o.pairs[i][0]]; m.b = L[o.pairs[i][1]]; m.label = `Match ${i + 1}`; });
+      } else {
+        const list = o.pairs.map((p, i) => Object.assign(newMatch('Badminton', i + 1, `Match ${i + 1}`, 'league', L[p[0]], L[p[1]]), { date: o.date, venue: o.venue }));
+        list.push(Object.assign(newMatch('Badminton', 13, '3rd place', 'third', null, null, 'R:3', 'R:4'), { date: o.date, venue: o.venue }));
+        list.push(Object.assign(newMatch('Badminton', 14, 'Final', 'final', null, null, 'R:1', 'R:2'), { date: o.date, venue: o.venue }));
+        s.matches = [...(s.matches || []).filter((m) => m.game !== 'Badminton'), ...list];
+        s.formats = { ...(s.formats || {}), Badminton: 'double_playoff' };
+      }
+      done.push('Badminton');
+    }
+    // Cricket: semi-final 1 A v C, semi-final 2 B v D.
+    if (busy('Cricket')) skipped.push('Cricket');
+    else {
+      const semis = matchesFor(s, 'Cricket').filter((m) => m.stage === 'semi').sort((a, b) => a.no - b.no);
+      if (semis.length === 2) {
+        OFFICIAL.Cricket.semis.forEach((p, i) => { semis[i].a = L[p[0]]; semis[i].b = L[p[1]]; });
+        done.push('Cricket');
+      } else skipped.push('Cricket');
+    }
+    return { done, skipped };
+  },
+
   generate(s, game, format, opts = {}) {
     if (!GAMES.includes(game)) throw new Error('Choose a game');
     if (!FORMATS[format]) throw new Error('Choose a format');

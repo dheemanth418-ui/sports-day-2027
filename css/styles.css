@@ -1345,3 +1345,13 @@ body.projector #install-pill { display: none; }
 .pchip.played.off { opacity: 0.45; }
 .cb-pts span { display: inline-flex; gap: 6px; align-items: center; font-weight: 700; }
 .cb-pts input { font-size: 26px; font-weight: 800; text-align: center; }
+
+/* ── Sports Day countdown and schedule on the home page ── */
+.sd-count { margin: 18px auto 6px; max-width: 520px; }
+.sd-count-h { font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold-ink); font-size: 14px; margin-bottom: 8px; text-align: center; }
+.sd-count.wide { max-width: none; }
+.sd-sched { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin: 16px auto 18px; max-width: 720px; }
+.sd-day { display: grid; gap: 2px; padding: 10px 12px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); text-align: center; }
+.sd-day b { color: var(--teal); }
+.sd-day small { color: var(--muted); }
+.official { border: 2px solid var(--gold); }

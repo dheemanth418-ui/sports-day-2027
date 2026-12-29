@@ -1,22 +1,23 @@
-import { createStore } from './store.js?v=20261227r';
-import { sfx } from './sfx.js?v=20261227r';
-import { readPicture } from './picture.js?v=20261227r';
+import { createStore } from './store.js?v=20261230a';
+import { sfx } from './sfx.js?v=20261230a';
+import { readPicture } from './picture.js?v=20261230a';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261227r';
+} from './auction.js?v=20261230a';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-} from './fixtures.js?v=20261227r';
+  leaguePointsFor,
+} from './fixtures.js?v=20261230a';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261227r';
+} from './points.js?v=20261230a';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261227r';
+} from './scoring.js?v=20261230a';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -43,14 +44,16 @@ const cdParts = (ms) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   return [Math.floor(s / 86400), Math.floor((s % 86400) / 3600), Math.floor((s % 3600) / 60), s % 60];
 };
-function countdown(v) {
+const SPORTS_START = '2027-01-06T18:00'; // Sports Day opens: chess, 6 January, 6 pm (India time)
+const SCHEDULE = [['Wed 6 Jan', '6:00 pm', '♞ Chess', 'MCA Office'], ['Thu 7 Jan', '6:00 pm', '◎ Carrom', 'MCA Office'], ['Fri 8 Jan', 'All day', '🏏 Cricket & 🏸 Badminton', 'Playsmart Fitness Academy']];
+function countdown(v, nowText = '🔨 Starting now!') {
   const at = startsAt(v);
   if (!at || at - Date.now() < -3600e3) return ''; // no time set, or long past
   const when = new Date(at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
   const p = cdParts(at - Date.now());
   return `<div class="countdown${at <= Date.now() ? ' done' : ''}" data-countdown="${at}">
     <div class="cd-boxes">${['Days', 'Hours', 'Minutes', 'Seconds'].map((l, i) => `<div class="cd-box"><b>${String(p[i]).padStart(2, '0')}</b><span>${l}</span></div>`).join('')}</div>
-    <div class="cd-now">🔨 Starting now!</div>
+    <div class="cd-now">${nowText}</div>
     <div class="cd-when">${esc(when)}</div>
   </div>`;
 }
@@ -98,7 +101,7 @@ let lastBidKey = '';
 const ui = {
   search: '', status: 'all', game: 'all', team: 'all', adminSearch: '', sellTeam: '',
   formsShow: 'all', formsMentors: 'show', // Player forms filter: all | pending | done | nodob; show | hide
-  adminSection: 'auction', // auction | fixtures | data
+  adminSection: 'fixtures', // fixtures | scoring | points | data
   adminTab: 'auction', // inside Auction: auction | players | teams
   fxGame: GAMES[0], // inside Fixtures
   scGame: GAMES[0], // scorer screen: which game's matches
@@ -129,13 +132,13 @@ const route = () => where().section;
 // The top menu shows only the pages of the area you are in.
 const AREA_OF = { home: 'home', auction: 'auction', sports: 'sports', fixtures: 'sports', results: 'sports', points: 'sports', awards: 'sports', leaders: 'sports', match: 'sports', score: 'score', admin: 'admin' };
 const AREA_NAV = {
-  auction: [['auction/live', '🔨 Live auction'], ['auction/teams', '🛡️ Teams'], ['auction/players', '👥 Players'], ['auction/rules', '📋 Rules']],
+  auction: [['auction/teams', '🛡️ Teams'], ['auction/players', '👥 Players']],
   sports: [['sports', '🏟️ Overview'], ['fixtures', '📅 Fixtures'], ['results', '🏆 Results'], ['points', '🏅 Points'], ['leaders', '📊 Leaderboards'], ['awards', '🎖️ Awards']],
 };
-const AREA_LABEL = { auction: '🔨 Auction', sports: '🏅 Sports', score: '🎯 Scoring' };
+const AREA_LABEL = { auction: '🛡️ Teams', sports: '🏅 Sports', score: '🎯 Scoring' };
 function renderNav(r, sub) {
   const area = AREA_OF[r] || 'home';
-  const here = area === 'auction' ? `auction/${AUCTION_TABS.some(([id]) => id === sub) ? sub : 'live'}` : r;
+  const here = area === 'auction' ? `auction/${['teams', 'players'].includes(sub) ? sub : 'teams'}` : r;
   const links = (AREA_NAV[area] || []).map(([href, label]) =>
     `<a href="#/${href}" class="${href === here ? 'active' : ''}"${href === here ? ' aria-current="page"' : ''}>${label}</a>`).join('');
   document.getElementById('nav').innerHTML = `
@@ -145,11 +148,11 @@ function renderNav(r, sub) {
   const tag = document.getElementById('area');
   tag.hidden = !AREA_LABEL[area];
   tag.textContent = AREA_LABEL[area] || '';
-  tag.href = area === 'sports' ? '#/sports' : area === 'score' ? '#/score' : '#/auction/live';
+  tag.href = area === 'sports' ? '#/sports' : area === 'score' ? '#/score' : '#/auction/teams';
   document.body.dataset.area = area;
   const on = document.querySelector('#nav a.active'); // on phones the menu scrolls: keep this page's link in view
   if (on) on.parentElement.scrollLeft = on.offsetLeft - 60;
-  document.title = `${SCREEN_NAME ? SCREEN_NAME + ' · ' : ''}${{ auction: 'Auction · ', sports: 'Sports · ', admin: 'Admin · ', score: 'Scoring · ' }[area] || ''}Sports Day 2027 · MCA`;
+  document.title = `${SCREEN_NAME ? SCREEN_NAME + ' · ' : ''}${{ auction: 'Teams · ', sports: 'Sports · ', admin: 'Admin · ', score: 'Scoring · ' }[area] || ''}Sports Day 2027 · MCA`;
 }
 // ?projector in the link opens a screen straight in projector layout (no full-screen prompt), for OBS or a second laptop;
 // ?screen=Name puts a name in the window title so OBS can tell two screens apart.
@@ -497,17 +500,19 @@ function homeView() {
       <div class="home-hero">
         <svg class="mca-logo" viewBox="0 0 390 200" role="img" aria-label="MCA Consulting"><g fill="none" stroke="currentColor" stroke-width="7"><path d="M22 132V30l55 82 55-82v102"/><path d="M251 48A52 52 0 1 0 251 114"/><path class="apex" d="M302 74L321 30L340 74"/><path d="M297 86L278 132M345 86L364 132"/></g><text x="22" y="186" fill="currentColor" font-family="Montserrat, Urbanist, sans-serif" font-size="33" font-weight="500" textLength="342" lengthAdjust="spacing">CONSULTING</text></svg>
         <h1>${esc(S.settings.eventName || 'Sports Day 2027')}</h1>
-        <p>Four teams. Four games. One overall champion. Where would you like to go?</p>
+        <p>Four teams. Four games. One overall champion.</p>
+        ${startsAt(SPORTS_START) > Date.now() - 3600e3 ? `<div class="sd-count"><div class="sd-count-h">Sports Day starts in</div>${countdown(SPORTS_START, '🏁 Sports Day is on!')}</div>` : ''}
+        <div class="sd-sched">${SCHEDULE.map(([d, t, g, v]) => `<div class="sd-day"><b>${d}</b><span>${g}</span><small>${t} · ${v}</small></div>`).join('')}</div>
         <div class="home-teams">${S.teams.map((t) => `<span class="team-badge" style="${teamVars(t)}">${esc(t.name)}</span>`).join('')}</div>
       </div>
       <div class="doors">
-        <a class="door door-auction card" href="#/auction/live">
-          <span class="door-icon" aria-hidden="true">🔨</span>
-          <span class="door-title">Auction</span>
-          <span class="door-desc">Watch the players go under the hammer, see every team's squad and purse.</span>
-          <span class="door-pages">Live auction · Teams · Players · Rules</span>
-          <span class="door-status">${auctionStatus}</span>
-          <span class="door-go">Enter the Auction <b aria-hidden="true">→</b></span>
+        <a class="door door-auction card" href="#/auction/teams">
+          <span class="door-icon" aria-hidden="true">🛡️</span>
+          <span class="door-title">Teams</span>
+          <span class="door-desc">Every team's squad, captain and mentors, with the players' photos.</span>
+          <span class="door-pages">${S.teams.map((t) => esc(t.name)).join(' · ')}</span>
+          <span class="door-status">${S.players.filter((p) => p.team).length} players in ${S.teams.length} teams</span>
+          <span class="door-go">See the Teams <b aria-hidden="true">→</b></span>
         </a>
         <a class="door door-sports card" href="#/sports">
           <span class="door-icon" aria-hidden="true">🏅</span>
@@ -545,6 +550,7 @@ function sportsView() {
       <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>Sports</h1></div>
       <span class="muted">${ms.length ? `${ms.filter((m) => m.status === 'done').length} of ${ms.length} matches played` : 'The fixtures will be published soon'}</span>
     </div>
+    ${startsAt(SPORTS_START) > Date.now() ? `<section class="card panel sd-count wide"><div class="sd-count-h">Sports Day starts in</div>${countdown(SPORTS_START, '🏁 Sports Day is on!')}</section>` : ''}
     ${overallBanner(st)}
     ${live.length ? `<section class="live-now"><h2 class="section-title"><span class="pulse"></span> Live now</h2><div class="match-list">${live.map((m) => matchCard(m)).join('')}</div></section>` : ''}
     <div class="game-grid">${games}</div>
@@ -635,8 +641,9 @@ function standingsTable(game, compact = false) {
   if (!rows.length) return '';
   const hasFinal = matchesFor(S, game).some((m) => m.stage === 'final' && (m.aFrom || '').startsWith('R:'));
   const done = leagueComplete(S, game);
-  const pts = S.leaguePoints || { win: 2, draw: 1 };
+  const pts = leaguePointsFor(S, game);
   const showPd = ['Badminton', 'Carrom'].includes(game);
+  const half = (n) => String(n).replace(/\.5$/, '½').replace(/^0½$/, '½');
   return `
     <div class="table-wrap"><table class="tbl standings">
       <thead><tr><th>#</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th>${showPd ? '<th title="Points difference">PD</th>' : ''}<th>Pts</th></tr></thead>
@@ -644,10 +651,10 @@ function standingsTable(game, compact = false) {
         const t = teamById(r.id);
         return `<tr class="${hasFinal && i < 2 ? 'qualify' : ''}">
           <td>${i + 1}</td><td>${teamBadge(t)}${r.tied && done ? ' <span class="muted" title="Level on points and wins">=</span>' : ''}</td>
-          <td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td>${showPd ? `<td class="${r.pd > 0 ? 'pd-up' : r.pd < 0 ? 'pd-down' : ''}">${r.pd > 0 ? '+' : ''}${r.pd}</td>` : ''}<td><b>${r.pts}</b></td></tr>`;
+          <td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td>${showPd ? `<td class="${r.pd > 0 ? 'pd-up' : r.pd < 0 ? 'pd-down' : ''}">${r.pd > 0 ? '+' : ''}${r.pd}</td>` : ''}<td><b>${half(r.pts)}</b></td></tr>`;
       }).join('')}</tbody>
     </table></div>
-    ${compact ? '' : `<p class="muted small">Win ${pts.win} pts · Draw/tie ${pts.draw} · Loss 0. Teams level on points are split by wins, then by their head-to-head result${showPd ? ', then by points difference (PD: points scored minus points conceded)' : ''}.${hasFinal ? ' The top two (highlighted) play the Final.' : ''}</p>`}
+    ${compact ? '' : `<p class="muted small">Win ${half(pts.win)} pt${pts.win === 1 ? '' : 's'} · Draw ${half(pts.draw)} · Loss 0. ${showPd ? 'Teams level on points are split by points difference (PD: points scored minus points conceded), then by wins and head-to-head.' : 'Teams level on points are split by wins, then by their head-to-head result.'}${hasFinal ? ' The top two (highlighted) play the Final.' : ''}</p>`}
     ${done && rows.some((r) => r.tied) && !compact ? `<p class="notice small"><b>=</b> These teams finished level. ${hasFinal ? 'The Sports Committee decides who goes through; the admin can set the Final teams by editing the Final.' : 'If the top two are level, a play-off decides the champion: the admin adds it as a Final.'}</p>` : ''}`;
 }
 
@@ -879,7 +886,7 @@ function loginView() {
 // ── Admin: console ─────────────────────────────────
 function adminView() {
   if (!store.isAdmin()) return loginView();
-  const sections = [['auction', '🔨 Auction'], ['fixtures', '📅 Fixtures & results'], ['scoring', '🎯 Scoring & awards'], ['points', '🏅 Points'], ['data', '💾 Data & sound']];
+  const sections = [['fixtures', '📅 Fixtures & results'], ['scoring', '🎯 Scoring & awards'], ['points', '🏅 Points'], ['data', '💾 Data & sound']];
   let body;
   if (ui.adminSection === 'fixtures') body = adminFixtures();
   else if (ui.adminSection === 'scoring') body = adminScoring();
@@ -994,6 +1001,11 @@ function adminFixtures() {
       ${leagueMatches(S, game).length ? `<section class="panel card"><h2>📊 Points table</h2>${standingsTable(game)}</section>` : ''}`;
   }
   return `
+    <section class="panel card official">
+      <div class="row" style="justify-content:space-between;align-items:center"><div><h2 style="margin:0">📄 Official fixtures</h2>
+      <p class="muted small" style="margin:4px 0 0">From the Sports Rules 2027 documents. Chit draw: <b>A Yellow · B Red · C Purple · D Blue</b>. Chess 6 Jan and Carrom 7 Jan from 6 pm (10 league matches, then 3rd place and Final); Badminton's 12 league matches and Cricket's semi-finals in the documents' order. Games already under way are left alone.</p></div>
+      <button class="btn gold" data-act="fx-official">Apply official fixtures</button></div>
+    </section>
     <div class="tabs sub" role="tablist">${tabs}</div>
     ${body}
     <form class="panel card" data-form="fx-points">
@@ -1936,7 +1948,7 @@ function carromDetail(m) {
   const c = carrom(m);
   const A = teamById(m.a), B = teamById(m.b);
   return `<section class="card panel">
-    <h2>First to ${c.to} points</h2>
+    <h2>${c.to ? `First to ${c.to} points` : '15-minute match: the higher score wins'}</h2>
     ${c.boards.length ? `<div class="table-wrap"><table class="tbl sc"><thead><tr><th>Board</th><th>Won by</th><th class="num">${esc(A?.name)}</th><th class="num">${esc(B?.name)}</th><th class="num">Total</th></tr></thead>
       <tbody>${c.boards.map((b, i) => `<tr><td>${i + 1}</td><td>${teamBadge(teamById(m[b.w]))}${b.q ? ` <span title="Queen covered by Team ${esc(teamById(m[b.q === true ? b.w : b.q])?.name)}">👑</span>` : ''}</td><td class="num ${b.w === 'a' ? 'win' : ''}">+${b.pa}</td><td class="num ${b.w === 'b' ? 'win' : ''}">+${b.pb}</td><td class="num">${b.a}–${b.b}</td></tr>`).join('')}</tbody></table></div>`
       : '<p class="muted" style="margin:0">No boards played yet.</p>'}
@@ -2131,7 +2143,7 @@ function setupForm(m) {
   if (m.game === 'Chess') picks = both('radio', 1);
   else if (m.game === 'Carrom') {
     picks = both('checkbox', 2);
-    extra = `<label class="field">Game is won at<input class="input" type="number" name="to" min="1" max="200" value="${st.to}"></label>`;
+    extra = `<label class="field">Target points (0 = none: a 15-minute match, higher score wins)<input class="input" type="number" name="to" min="0" max="200" value="${st.to}"></label>`;
   } else if (m.game === 'Badminton') {
     picks = both('checkbox', '1 (singles) or 2 (doubles)');
     extra = `<div class="grid-4">
@@ -2186,7 +2198,7 @@ function carromPad(m) {
   if (c.done) return finishBar(m, null, `Team ${esc(teamById(m[c.winner])?.name)} reached ${c.to}: ${c.tot.a}–${c.tot.b}`) + carromDetail(m);
   const side = (s, t) => `<label class="field cb-pts" style="${teamVars(t)}"><span><span class="swatch"></span> Team ${esc(t?.name)} points</span><input class="input" type="number" name="p${s}" min="0" max="40" inputmode="numeric" placeholder="0"></label>`;
   return `<div class="card panel">
-    <div class="sc-total"><div style="${teamVars(A)}"><span class="team-ink">${esc(A?.name)}</span><b>${c.tot.a}</b><small>${sidePlayers(m, 'a')}</small></div><div class="muted">first to ${c.to}</div><div style="${teamVars(B)}"><span class="team-ink">${esc(B?.name)}</span><b>${c.tot.b}</b><small>${sidePlayers(m, 'b')}</small></div></div>
+    <div class="sc-total"><div style="${teamVars(A)}"><span class="team-ink">${esc(A?.name)}</span><b>${c.tot.a}</b><small>${sidePlayers(m, 'a')}</small></div><div class="muted">${c.to ? `first to ${c.to}` : '15 min'}</div><div style="${teamVars(B)}"><span class="team-ink">${esc(B?.name)}</span><b>${c.tot.b}</b><small>${sidePlayers(m, 'b')}</small></div></div>
     <form data-form="sc-board" data-id="${m.id}" class="sc-board">
       <h3 class="mini-head">Board ${c.boards.length + 1}: points for each team</h3>
       <div class="grid-2">${side('a', A)}${side('b', B)}</div>
@@ -2197,6 +2209,7 @@ function carromPad(m) {
       <p class="muted small" style="margin:0">The team with more points wins the board. Leave a box empty for 0.</p>
       <button class="btn gold lg">+ Add board</button>
     </form>
+    ${c.boards.length ? `<button class="btn teal lg" style="width:100%;margin-top:12px" data-act="sc-carrom-end" data-id="${m.id}">⏱ Time up: ${c.tot.a === c.tot.b ? 'scores level, tie-break' : `Team ${esc(teamById(m[c.tot.a > c.tot.b ? 'a' : 'b'])?.name)} win ${Math.max(c.tot.a, c.tot.b)}–${Math.min(c.tot.a, c.tot.b)}`}</button>` : ''}
     <div class="row" style="margin-top:10px"><button class="btn ghost" data-act="sc-undo" data-id="${m.id}" ${evCount(m) ? '' : 'disabled'}>↶ Undo last board</button>${finishEarly(m)}</div>
   </div>${carromDetail(m)}`;
 }
@@ -2385,7 +2398,7 @@ function adminScoring() {
       <p class="muted small" style="margin-top:0">Used when a scorer starts a match; each match can still be changed on the scorer screen.</p>
       <div class="grid-4">
         <label class="field">♞ Chess: minutes per player${num('chess_minutes', R.Chess.minutes, 0, 300)}</label>
-        <label class="field">◎ Carrom: game won at${num('carrom_to', R.Carrom.to, 1, 200)}</label>
+        <label class="field">◎ Carrom: target points (0 = 15-minute match)${num('carrom_to', R.Carrom.to, 0, 200)}</label>
       </div>
       <h3 class="mini-head">🏸 Badminton</h3>
       <div class="grid-4">
@@ -3472,6 +3485,10 @@ const handlers = {
 
   // live scoring
   'share-card': (el) => shareCard(el.dataset.kind, el.dataset.id),
+  'fx-official': () => confirmModal('Apply the official fixtures?', 'Chess and Carrom get the documents\' 10 league matches (6 and 7 Jan, from 6 pm) plus 3rd place and Final; Badminton and Cricket get the documents\' pairings (times kept). Any game with a match already started is not changed.', 'Apply fixtures', async () => {
+    let r;
+    await run((s) => { r = fixtureActions.applyOfficial(s); return r.done.length; }, () => `Done: ${r.done.join(', ') || 'nothing'}${r.skipped.length ? ` · left alone (already under way): ${r.skipped.join(', ')}` : ''}`);
+  }),
   'sc-logout': () => { store.scorerLogout(); toast('Signed out'); render(); },
   'sc-start': async (el) => {
     const m = matchById(el.dataset.id);
@@ -3519,6 +3536,13 @@ const handlers = {
     const m = matchById(el.dataset.id);
     confirmModal(`Reset ${esc(m.label)}?`, `The match goes back to <b>upcoming</b>: ${m.status === 'done' ? 'the result, ' : ''}the players picked and every ${m.game === 'Cricket' ? 'ball' : m.game === 'Carrom' ? 'board' : 'point'} scored are deleted. This cannot be undone.`, 'Reset match',
       () => scoreAct({ matchId: m.id, op: 'reset' }));
+  },
+  'sc-carrom-end': (el) => {
+    const m = matchById(el.dataset.id);
+    const t = carrom(m).tot;
+    if (t.a !== t.b) return confirmModal('Time up: save the result?', `Team ${esc(teamById(m[t.a > t.b ? 'a' : 'b'])?.name)} win ${Math.max(t.a, t.b)}–${Math.min(t.a, t.b)}.`, 'Save result', () => scoreAct({ matchId: m.id, op: 'finish' }, 'Result saved'));
+    openModal(`<h2>Scores level: tie-break</h2><p class="muted">Place the queen and a follow-up coin. Who pocketed both?</p><div class="checks">${['a', 'b'].map((x) => `<label class="check" style="${teamVars(teamById(m[x]))}"><input type="radio" name="winner" value="${x}" required> 🏆 Team ${esc(teamById(m[x])?.name)}</label>`).join('')}</div>
+      <div class="foot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn gold">Save result</button></div>`, (fd) => scoreAct({ matchId: m.id, op: 'finish', winner: fd.get('winner'), note: 'Tie-break' }, 'Result saved'));
   },
   'sc-finish-early': (el) => finishEarlyModal(matchById(el.dataset.id)),
   'sc-reopen': (el) => confirmModal('Reopen this match?', 'The result is taken away and the match goes back to live, so the score can be corrected. Matches that already used this result must be cleared first.', 'Reopen',
@@ -4046,7 +4070,7 @@ function setConn() {
   document.getElementById('nav').addEventListener('click', (e) => {
     const adminLink = e.target.closest('.nav-admin');
     if (!adminLink) return;
-    if (adminLink.dataset.area === 'auction') ui.adminSection = 'auction';
+    if (adminLink.dataset.area === 'auction') ui.adminSection = 'fixtures';
     if (adminLink.dataset.area === 'sports' && !['fixtures', 'points'].includes(ui.adminSection)) ui.adminSection = 'fixtures';
   });
   store.onAuth(render);

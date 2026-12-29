@@ -124,7 +124,6 @@ const ev = (s, m, e) => op(s, { matchId: m.id, op: 'ev', n: m.sheet?.ev?.length 
   ev(s, m, { t: 'board', w: 'a', p: 12, q: true });
   ev(s, m, { t: 'board', w: 'b', p: 9 });
   assert.match(liveLine(m, (x) => x), /12–9/);
-  assert.throws(() => op(s, { matchId: m.id, op: 'finish' }), /choose the winner/);
   ev(s, m, { t: 'board', w: 'a', p: 14 });
   assert.equal(carrom(m).done, true);
   assert.throws(() => ev(s, m, { t: 'board', w: 'b', p: 3 }), /game is over/);
@@ -176,23 +175,23 @@ const ev = (s, m, e) => op(s, { matchId: m.id, op: 'ev', n: m.sheet?.ev?.length 
   ev(s, c, { t: 'pt', w: 'b' });
   assert.equal(rally(c).winner, 'b');
 
-  // the final: best of three to 15
+  // the final: best of three sets of 11 (the documents)
   const fin = matchesFor(s, 'Badminton').find((k) => k.stage === 'final');
   fin.aFrom = null; fin.bFrom = null; fin.a = 'red'; fin.b = 'blue'; // pretend the league is over
   op(s, { matchId: fin.id, op: 'start' });
   op(s, { matchId: fin.id, op: 'setup', setup: { a: ['red0', 'red5'], b: ['blue0', 'blue5'] } });
-  assert.equal(fin.sheet.setup.to, 15);
+  assert.equal(fin.sheet.setup.to, 11);
   assert.equal(fin.sheet.setup.games, 3);
-  const game = (w, l, lp) => { for (let i = 0; i < lp; i++) { ev(s, fin, { t: 'pt', w }); ev(s, fin, { t: 'pt', w: l }); } for (let i = lp; i < 15; i++) ev(s, fin, { t: 'pt', w }); };
-  game('a', 'b', 11);
-  game('b', 'a', 12);
+  const game = (w, l, lp) => { for (let i = 0; i < lp; i++) { ev(s, fin, { t: 'pt', w }); ev(s, fin, { t: 'pt', w: l }); } for (let i = lp; i < 11; i++) ev(s, fin, { t: 'pt', w }); };
+  game('a', 'b', 7);
+  game('b', 'a', 8);
   assert.equal(rally(fin).done, false);
-  game('a', 'b', 9);
+  game('a', 'b', 5);
   assert.equal(rally(fin).winner, 'a');
   op(s, { matchId: fin.id, op: 'finish' });
   assert.equal(fin.scoreA, '2');
   assert.equal(fin.scoreB, '1');
-  assert.equal(fin.note, 'Games 15-11, 12-15, 15-9');
+  assert.equal(fin.note, 'Games 11-7, 8-11, 11-5');
 }
 
 // ── Cricket: ball by ball ───────────────────────────
@@ -364,12 +363,67 @@ const ev = (s, m, e) => op(s, { matchId: m.id, op: 'ev', n: m.sheet?.ev?.length 
   assert.deepEqual(c.tot, { a: 12, b: 15 });
   assert.equal(c.boards[0].w, 'a');
   assert.equal(c.boards[1].w, 'b');
-  ev(s, m, { t: 'board', pa: 14, pb: 2 }); // a reaches 26
-  assert.equal(carrom(m).done, true);
+  ev(s, m, { t: 'board', pa: 14, pb: 2 }); // 26-17: no target, so the match goes on until time is up
+  assert.equal(carrom(m).done, false);
   op(s, { matchId: m.id, op: 'finish' });
   assert.equal(m.winner, 'a');
   assert.deepEqual(m.pts, { a: 26, b: 17 });
   assert.equal(standings(s, 'Carrom').find((r) => r.id === m.a).pd, 9);
+}
+
+// ── Carrom by time (the documents): no target, the higher score wins; a tie needs the tie-break ──
+{
+  const s = setupState();
+  F.generate(s, 'Carrom', 'chit_playoff', {});
+  const [m, k] = matchesFor(s, 'Carrom');
+  op(s, { matchId: m.id, op: 'start' });
+  op(s, { matchId: m.id, op: 'setup', setup: { a: [`${m.a}0`, `${m.a}5`], b: [`${m.b}6`, `${m.b}7`] } });
+  ev(s, m, { t: 'board', pa: 30, pb: 12 });
+  assert.equal(carrom(m).done, false); // 30 points and still going: no target
+  op(s, { matchId: m.id, op: 'finish' });
+  assert.equal(m.winner, 'a');
+  assert.equal(m.note, 'won by 18 points');
+  op(s, { matchId: k.id, op: 'start' });
+  op(s, { matchId: k.id, op: 'setup', setup: { a: [`${k.a}1`, `${k.a}2`], b: [`${k.b}1`, `${k.b}2`] } });
+  ev(s, k, { t: 'board', pa: 10, pb: 8 });
+  ev(s, k, { t: 'board', pa: 2, pb: 4 });
+  assert.throws(() => op(s, { matchId: k.id, op: 'finish' }), /tie-break/);
+  op(s, { matchId: k.id, op: 'finish', winner: 'b' });
+  assert.equal(k.winner, 'b');
+}
+
+// ── Official fixtures (A Yellow, B Red, C Purple, D Blue) ──
+{
+  const s = setupState();
+  F.generate(s, 'Badminton', 'double_playoff', { date: '2027-01-08', time: '07:30', gap: 20 });
+  F.generate(s, 'Cricket', 'knockout', {});
+  const r = F.applyOfficial(s);
+  assert.deepEqual(r.done.sort(), ['Badminton', 'Carrom', 'Chess', 'Cricket']);
+  const name = (id) => s.teams.find((t) => t.id === id).name;
+  const chess = matchesFor(s, 'Chess');
+  assert.equal(chess.length, 12);
+  assert.equal(`${name(chess[0].a)} v ${name(chess[0].b)}`, 'Yellow v Red'); // A v B
+  assert.equal(chess[0].time, chess[1].time); // two at a time
+  assert.equal(chess[2].time, '18:25');
+  const carromL = matchesFor(s, 'Carrom');
+  assert.equal(`${name(carromL[0].a)} v ${name(carromL[0].b)}`, 'Yellow v Purple'); // A v C
+  assert.equal(carromL[0].date, '2027-01-07');
+  const bad = matchesFor(s, 'Badminton').filter((m) => m.stage === 'league').sort((a, b) => a.no - b.no);
+  assert.equal(`${name(bad[1].a)} v ${name(bad[1].b)}`, 'Blue v Red'); // D v B
+  assert.equal(bad[0].time, '07:30'); // times kept
+  const semis = matchesFor(s, 'Cricket').filter((m) => m.stage === 'semi');
+  assert.equal(`${name(semis[0].a)} v ${name(semis[0].b)}`, 'Yellow v Purple');
+  assert.equal(`${name(semis[1].a)} v ${name(semis[1].b)}`, 'Red v Blue');
+  // chess points: 1 for a win, ½ for a draw
+  const m = chess[0];
+  op(s, { matchId: m.id, op: 'start' });
+  op(s, { matchId: m.id, op: 'setup', setup: { a: [`${m.a}0`], b: [`${m.b}0`] } });
+  ev(s, m, { t: 'res', w: 'd' });
+  op(s, { matchId: m.id, op: 'finish' });
+  assert.equal(standings(s, 'Chess').find((x) => x.id === m.a).pts, 0.5);
+  // nothing started can be changed again; a started game is left alone
+  const again = F.applyOfficial(s);
+  assert.ok(again.skipped.includes('Chess'));
 }
 
 console.log('ALL TESTS PASSED');

@@ -18,9 +18,9 @@ export const SCORE_GAMES = ['Chess', 'Carrom', 'Badminton', 'Cricket'];
 
 export const DEFAULT_SCORE_RULES = {
   Chess: { minutes: 10 },
-  Carrom: { to: 25 },
+  Carrom: { to: 0 }, // 0: no target; a 15-minute match, the higher score wins
   // League and 3rd place: one game to 21. Final: best of 3 games to 15.
-  Badminton: { to: 21, cap: 30, games: 1, finalTo: 15, finalCap: 21, finalGames: 3 },
+  Badminton: { to: 21, cap: 30, games: 1, finalTo: 11, finalCap: 15, finalGames: 3 }, // Final: 3 sets of 11
   Cricket: { overs: 6, players: 11, maxPerBowler: 1, wideRuns: 1, nbRuns: 1 }, // each bowler bowls one over
 };
 
@@ -67,12 +67,12 @@ export function defaultSetup(s, m) {
 // One match per player in these games, unless the admin allows a second one.
 export const ONE_MATCH_GAMES = ['Chess', 'Carrom', 'Badminton'];
 export function playedBefore(s, m, id) {
-  return (s.matches || []).find((k) => k.id !== m.id && k.game === m.game && k.status !== 'scheduled'
+  return (s.matches || []).find((k) => k.id !== m.id && k.game === m.game && k.stage === 'league' && k.status !== 'scheduled'
     && [...(k.sheet?.setup?.a || []), ...(k.sheet?.setup?.b || [])].includes(id)) || null;
 }
 export const repeatAllowed = (s, game, id) => (s.repeatOK?.[game] || []).includes(id);
 export function blockedFor(s, m, id) { // the earlier match, if this player may not play this one
-  if (!ONE_MATCH_GAMES.includes(m.game) || repeatAllowed(s, m.game, id)) return null;
+  if (!ONE_MATCH_GAMES.includes(m.game) || m.stage !== 'league' || repeatAllowed(s, m.game, id)) return null;
   return playedBefore(s, m, id);
 }
 
@@ -100,7 +100,7 @@ export function cleanSetup(s, m, data = {}, admin = false) {
     out[side] = ids;
   }
   if (m.game === 'Badminton' && out.a.length !== out.b.length) throw new Error('Both sides need the same number of players (singles or doubles)');
-  if (m.game === 'Carrom') out.to = int(data.to ?? base.to, 1, 200, 25);
+  if (m.game === 'Carrom') out.to = int(data.to ?? base.to, 0, 200, 0);
   if (m.game === 'Badminton') {
     out.to = int(data.to ?? base.to, 1, 99, 21);
     out.cap = Math.max(out.to, int(data.cap ?? base.cap, 1, 99, 30));
@@ -358,7 +358,7 @@ export function rally(m) {
 // ── Carrom ──────────────────────────────────────────
 export function carrom(m) {
   const { setup, ev } = sheetOf(m);
-  const to = setup?.to || 25;
+  const to = setup?.to ?? 0;
   const tot = { a: 0, b: 0 };
   const boards = [];
   let done = false, winner = null;
@@ -368,7 +368,7 @@ export function carrom(m) {
     const w = e.w || (pa > pb ? 'a' : 'b');
     tot.a += pa; tot.b += pb;
     boards.push({ ...e, w, pa, pb, p: Math.max(pa, pb), a: tot.a, b: tot.b });
-    if (tot.a >= to || tot.b >= to) { done = true; winner = tot.a === tot.b ? w : tot.a > tot.b ? 'a' : 'b'; }
+    if (to > 0 && (tot.a >= to || tot.b >= to)) { done = true; winner = tot.a === tot.b ? w : tot.a > tot.b ? 'a' : 'b'; }
   }
   return { tot, boards, to, done, winner };
 }
@@ -568,13 +568,18 @@ export function scoreOp(s, body) {
       const sm = summary(m);
       let w = sm.winner;
       const asked = ['a', 'b', 'draw'].includes(body.winner) ? body.winner : null;
-      if (!sm.done || sm.tie) {
+      let timeUp = false;
+      if (m.game === 'Carrom' && !sm.done && !asked) {
+        const t = carrom(m).tot;
+        if (t.a === t.b) throw new Error('Scores are level: play the queen and follow-up tie-break, then choose the winner');
+        w = t.a > t.b ? 'a' : 'b'; timeUp = true;
+      } else if (!sm.done || sm.tie) {
         if (!asked) throw new Error(sm.tie ? 'Tied: choose the winner of the super over' : 'The match is not finished: choose the winner (e.g. time up)');
         w = asked;
       }
       if (w === 'draw' && m.stage !== 'league') throw new Error(`The ${m.label} needs a winner`);
       const extra = String(body.note || '').trim().slice(0, 140);
-      const note = [sm.done && !sm.tie ? sm.note : sm.tie ? 'Tied, won the super over' : 'Finished early', extra].filter(Boolean).join(' · ');
+      const note = [timeUp ? `won by ${Math.abs(carrom(m).tot.a - carrom(m).tot.b)} point${Math.abs(carrom(m).tot.a - carrom(m).tot.b) === 1 ? '' : 's'}` : sm.done && !sm.tie ? sm.note : sm.tie ? 'Tied, won the super over' : 'Finished early', extra].filter(Boolean).join(' · ');
       Object.assign(m, {
         status: 'done', winner: w, scoreA: sm.scoreA, scoreB: sm.scoreB, note, doneAt: Date.now(), resultId: uid(),
       });
@@ -638,7 +643,7 @@ export function liveLine(m, teamName) {
   }
   if (m.game === 'Carrom') {
     const c = carrom(m);
-    return `${c.tot.a}–${c.tot.b}${c.boards.length ? ` · after ${c.boards.length} board${c.boards.length === 1 ? '' : 's'}` : ''} · first to ${c.to}`;
+    return `${c.tot.a}–${c.tot.b}${c.boards.length ? ` · after ${c.boards.length} board${c.boards.length === 1 ? '' : 's'}` : ''}${c.to ? ` · first to ${c.to}` : ` · 15-minute match`}`;
   }
   return 'Game in progress';
 }
@@ -768,7 +773,7 @@ export const scoringActions = {
     const n = (v, lo, hi, d) => int(v, lo, hi, d);
     s.scoreRules = {
       Chess: { minutes: n(data.chess_minutes, 0, 300, r.Chess.minutes) },
-      Carrom: { to: n(data.carrom_to, 1, 200, r.Carrom.to) },
+      Carrom: { to: n(data.carrom_to, 0, 200, r.Carrom.to) },
       Badminton: {
         to: n(data.bad_to, 1, 99, r.Badminton.to), cap: n(data.bad_cap, 1, 99, r.Badminton.cap), games: [1, 3, 5].includes(Number(data.bad_games)) ? Number(data.bad_games) : r.Badminton.games,
         finalTo: n(data.bad_finalTo, 1, 99, r.Badminton.finalTo), finalCap: n(data.bad_finalCap, 1, 99, r.Badminton.finalCap), finalGames: [1, 3, 5].includes(Number(data.bad_finalGames)) ? Number(data.bad_finalGames) : r.Badminton.finalGames,
