@@ -1370,11 +1370,17 @@ body.projector #install-pill { display: none; }
 .role-mark.m { background: radial-gradient(circle at 30% 25%, #E3D7FF, #A78BFA 35%, #7C3AED 70%, #5B21B6); }
 
 /* ── Rules page ── */
-.rules-card { border-top: 5px solid var(--gold); }
-.rules-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px; }
-.rules-head h2 { margin: 0; }
-.rules-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-top: 12px; }
-.rules-block { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
-.rules-block h3 { margin: 0 0 6px; font-size: 15px; color: var(--teal); }
-.rules-block ul, .rules-common { margin: 0; padding-left: 18px; display: grid; gap: 5px; line-height: 1.45; }
-.court-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px; background: var(--teal); color: #fff; font-weight: 800; font-size: 12px; }
+.rules-card { padding: 0; overflow: hidden; margin-bottom: 18px; }
+.rules-band { display: flex; align-items: center; gap: 14px; padding: 16px 20px; background: linear-gradient(120deg, #0E3B3B, #155E5E 60%, #1D7A70); color: #fff; border-bottom: 3px solid var(--gold); }
+.rules-band h2 { margin: 0; color: #fff; font-size: 22px; }
+.rules-icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: rgba(255,255,255,.14); font-size: 24px; flex: none; }
+.rules-when { font-size: 13px; opacity: .85; }
+.rules-rows { display: grid; }
+.rules-row { display: grid; grid-template-columns: 200px 1fr; gap: 18px; padding: 14px 20px; border-top: 1px solid var(--line); }
+.rules-row:first-child { border-top: 0; }
+.rules-row:nth-child(even) { background: var(--surface-2); }
+.rules-label { display: flex; align-items: flex-start; gap: 10px; font-weight: 800; color: var(--teal); }
+.rules-num { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--gold); color: #112424; font-size: 12px; font-weight: 900; flex: none; }
+.rules-row ul, .rules-common { margin: 0; padding-left: 18px; display: grid; gap: 6px; line-height: 1.5; }
+.rules-row li::marker { color: var(--gold); }
+@media (max-width: 640px) { .rules-row { grid-template-columns: 1fr; gap: 8px; padding: 12px 16px; } .rules-band { padding: 14px 16px; } }

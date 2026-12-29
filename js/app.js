@@ -1,24 +1,24 @@
-import { createStore } from './store.js?v=20261230h';
-import { sfx } from './sfx.js?v=20261230h';
-import { readPicture } from './picture.js?v=20261230h';
+import { createStore } from './store.js?v=20261230i';
+import { sfx } from './sfx.js?v=20261230i';
+import { readPicture } from './picture.js?v=20261230i';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261230h';
+} from './auction.js?v=20261230i';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
   leaguePointsFor,
-} from './fixtures.js?v=20261230h';
+} from './fixtures.js?v=20261230i';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261230h';
+} from './points.js?v=20261230i';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed,
   squadActions,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261230h';
+} from './scoring.js?v=20261230i';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -3113,9 +3113,9 @@ function gameRulesView(sub) {
   const nav = subnav('rules', GAME_TABS(['all', '📜 All games']), game ? slug(game) : 'all');
   const card = (g) => {
     const r = GAME_RULES[g];
-    return `<section class="card panel rules-card" id="rules-${slug(g)}">
-      <div class="rules-head"><h2>${GAME_ICON[g]} ${g}</h2><span class="muted small">${esc(r.when)}</span></div>
-      <div class="rules-grid">${r.blocks.map(([h, list]) => `<div class="rules-block"><h3>${esc(h)}</h3><ul>${list.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}</div>
+    return `<section class="card rules-card" id="rules-${slug(g)}">
+      <div class="rules-band"><span class="rules-icon">${GAME_ICON[g]}</span><div><h2>${g}</h2><span class="rules-when">📅 ${esc(r.when)}</span></div></div>
+      <div class="rules-rows">${r.blocks.map(([h, list], i) => `<div class="rules-row"><div class="rules-label"><span class="rules-num">${i + 1}</span>${esc(h)}</div><ul>${list.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}</div>
     </section>`;
   };
   return `${nav}

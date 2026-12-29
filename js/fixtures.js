@@ -6,7 +6,7 @@
 // filled in once it is known:  W:<matchId> winner of a match,
 // L:<matchId> loser of a match,  R:<n> team ranked n in the league table.
 
-import { GAMES, uid } from './auction.js?v=20261230h';
+import { GAMES, uid } from './auction.js?v=20261230i';
 
 export const FORMATS = {
   chit_playoff: { label: 'Chit draw + 3rd place & Final', help: 'Each team plays a set number of games (5 by default) against opponents drawn by chit. Then 3rd place (3rd vs 4th in the table) and the Final (1st vs 2nd).' },
