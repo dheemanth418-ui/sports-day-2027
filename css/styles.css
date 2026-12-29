@@ -1421,3 +1421,29 @@ body.projector #install-pill { display: none; }
   body.has-tabbar #toast-root { bottom: calc(84px + env(safe-area-inset-bottom)); }
 }
 body.projector #tabbar { display: none !important; }
+
+/* Phone in "Desktop site" mode: help card (sized large because the page is zoomed out) */
+#dsite-tip { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgba(10, 30, 30, 0.6); padding: 30px; }
+#dsite-tip .dt-card { width: min(92vw, 900px); background: #fff; border-radius: 28px; padding: 40px 44px; border-top: 10px solid var(--gold); box-shadow: 0 20px 60px rgba(0,0,0,.4); font-size: 34px; line-height: 1.4; color: var(--text); }
+#dsite-tip .dt-card > b:first-child { display: block; font-size: 44px; margin-bottom: 10px; color: var(--teal-deep); }
+#dsite-tip ol { margin: 14px 0; padding-left: 50px; }
+#dsite-tip .dt-small { font-size: 28px; color: var(--muted); }
+#dsite-tip .btn { font-size: 30px; padding: 18px 30px; border-radius: 18px; margin-top: 14px; }
+.pair-switch { display: inline-grid; grid-auto-flow: column; gap: 4px; padding: 4px; margin-bottom: 14px; border-radius: 999px; background: var(--tint-2); }
+.pair-switch a { padding: 8px 18px; border-radius: 999px; font-weight: 800; font-size: 14px; color: var(--muted); text-decoration: none; }
+.pair-switch a.on { background: var(--teal); color: #fff; box-shadow: var(--shadow); }
+@media (max-width: 760px) { .pair-switch { display: grid; grid-template-columns: 1fr 1fr; } .pair-switch a { text-align: center; padding: 9px 6px; } }
+@media (max-width: 760px) {
+  .sd-sched { display: grid !important; grid-template-columns: 1fr !important; gap: 8px; width: 100%; }
+  .sd-day { display: grid !important; grid-template-columns: 84px 1fr; grid-template-rows: auto auto; column-gap: 12px; text-align: left !important; align-items: center; padding: 10px 14px !important; }
+  .sd-day b { grid-row: 1 / 3; border-right: 2px solid var(--gold); padding-right: 10px; white-space: nowrap; font-size: 14px; }
+  .sd-day small { grid-column: 2; }
+}
+/* Phones: a one-row header. "Saved" only matters to scorers and admins. */
+@media (max-width: 680px) {
+  body:not([data-area="admin"]):not([data-area="score"]) .conn { display: none; }
+  .topbar { row-gap: 6px; }
+  body[data-area="home"] .nav { order: 0; width: auto; flex: 1; margin-left: 0; }
+  body[data-area="home"] .brand-text strong { font-size: 16px; }
+  .sound-btn { width: 36px; height: 36px; }
+}

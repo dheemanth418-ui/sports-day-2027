@@ -1,24 +1,24 @@
-import { createStore } from './store.js?v=20261230k';
-import { sfx } from './sfx.js?v=20261230k';
-import { readPicture } from './picture.js?v=20261230k';
+import { createStore } from './store.js?v=20261230m';
+import { sfx } from './sfx.js?v=20261230m';
+import { readPicture } from './picture.js?v=20261230m';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261230k';
+} from './auction.js?v=20261230m';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
   leaguePointsFor,
-} from './fixtures.js?v=20261230k';
+} from './fixtures.js?v=20261230m';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261230k';
+} from './points.js?v=20261230m';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed,
   squadActions,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261230k';
+} from './scoring.js?v=20261230m';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -134,12 +134,12 @@ const route = () => where().section;
 const AREA_OF = { home: 'home', auction: 'auction', sports: 'sports', fixtures: 'sports', results: 'sports', points: 'sports', awards: 'sports', leaders: 'sports', rules: 'sports', match: 'sports', score: 'score', admin: 'admin' };
 const AREA_NAV = {
   auction: [['auction/teams', '🛡️ Teams'], ['auction/players', '👥 Players']],
-  sports: [['sports', '🏟️ Overview'], ['fixtures', '📅 Fixtures'], ['results', '🏆 Results'], ['points', '🏅 Points'], ['leaders', '📊 Leaderboards'], ['awards', '🎖️ Awards'], ['rules', '📜 Rules']],
+  sports: [['sports', '🏟️ Overview'], ['fixtures', '📅 Matches'], ['points', '🏅 Points'], ['leaders', '⭐ Stars'], ['rules', '📜 Rules']],
 };
 const AREA_LABEL = { auction: '🛡️ Teams', sports: '🏅 Sports', score: '🎯 Scoring' };
 function renderNav(r, sub) {
   const area = AREA_OF[r] || 'home';
-  const here = area === 'auction' ? `auction/${['teams', 'players'].includes(sub) ? sub : 'teams'}` : r;
+  const here = area === 'auction' ? `auction/${['teams', 'players'].includes(sub) ? sub : 'teams'}` : ({ results: 'fixtures', awards: 'leaders' }[r] || r);
   const links = (AREA_NAV[area] || []).map(([href, label]) =>
     `<a href="#/${href}" class="${href === here ? 'active' : ''}"${href === here ? ' aria-current="page"' : ''}>${label}</a>`).join('');
   document.getElementById('nav').innerHTML = `
@@ -157,15 +157,39 @@ function renderNav(r, sub) {
   document.title = `${SCREEN_NAME ? SCREEN_NAME + ' · ' : ''}${{ auction: 'Teams · ', sports: 'Sports · ', admin: 'Admin · ', score: 'Scoring · ' }[area] || ''}Sports Day 2027 · MCA`;
 }
 // Phones: an app-style tab bar at the bottom with the pages people use most.
-const TABBAR = [['', '🏠', 'Home'], ['fixtures', '📅', 'Fixtures'], ['points', '🏅', 'Points'], ['leaders', '📊', 'Leaders'], ['rules', '📜', 'Rules']];
+const TABBAR = [['', '🏠', 'Home'], ['fixtures', '📅', 'Matches'], ['points', '🏅', 'Points'], ['leaders', '⭐', 'Stars'], ['rules', '📜', 'Rules']];
 function renderTabbar(r, area) {
   let bar = document.getElementById('tabbar');
   if (!bar) { bar = document.createElement('nav'); bar.id = 'tabbar'; bar.setAttribute('aria-label', 'Quick menu'); document.body.appendChild(bar); }
-  const here = r === 'home' ? '' : r === 'sports' || r === 'results' || r === 'match' ? 'fixtures' : r === 'awards' ? 'leaders' : r;
+  const here = r === 'home' ? '' : r === 'results' || r === 'match' ? 'fixtures' : r === 'awards' ? 'leaders' : r;
   bar.hidden = area === 'score' || area === 'admin';
   document.body.classList.toggle('has-tabbar', !bar.hidden);
   bar.innerHTML = TABBAR.map(([href, icon, label]) => `<a href="#/${href}" class="${href === here ? 'on' : ''}"><span>${icon}</span>${label}</a>`).join('');
 }
+// A phone with the browser's "Desktop site" switched on gets the laptop layout shrunk down
+// (tiny text, big empty gaps). Spot it and tell the viewer how to switch it off.
+function checkDesktopSite() {
+  const touch = navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
+  const phone = Math.min(screen.width, screen.height) <= 600;
+  const looksDesktop = window.innerWidth >= 900;
+  if (!touch || !phone || !looksDesktop || document.body.classList.contains('projector')) return;
+  if (sessionStorage.getItem('sd27:dsite-hide')) return;
+  if (document.getElementById('dsite-tip')) return;
+  const tip = document.createElement('div');
+  tip.id = 'dsite-tip';
+  tip.innerHTML = `<div class="dt-card"><b>📱 You are seeing the laptop version</b>
+    <p>Your browser has <b>Desktop site</b> switched on, so everything looks tiny.</p>
+    <ol><li>Tap the <b>⋮</b> menu (top right in Chrome)</li><li>Untick <b>Desktop site</b></li></ol>
+    <p class="dt-small">The page reloads in the phone layout, with big buttons and a menu at the bottom.</p>
+    <button class="btn gold" data-dt="ok">Got it</button> <button class="btn ghost" data-dt="hide">Keep laptop view</button></div>`;
+  tip.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-dt]'); if (!b) return;
+    if (b.dataset.dt === 'hide') sessionStorage.setItem('sd27:dsite-hide', '1');
+    tip.remove();
+  });
+  document.body.appendChild(tip);
+}
+setTimeout(checkDesktopSite, 1200);
 // ?projector in the link opens a screen straight in projector layout (no full-screen prompt), for OBS or a second laptop;
 // ?screen=Name puts a name in the window title so OBS can tell two screens apart.
 const QS = new URLSearchParams(location.search);
@@ -2045,7 +2069,7 @@ function awardsView() {
   return `
     <div class="page-head">
       <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>🎖️ Awards &amp; stats</h1></div>
-      <div class="row"><a class="btn ghost sm" href="#/leaders">📊 Leaderboards</a><button class="btn ghost sm" data-act="projector">⛶ Projector mode</button></div>
+      <div class="row"><button class="btn ghost sm" data-act="projector">⛶ Projector mode</button></div>
     </div>
     <div class="row share-row" style="margin:-6px 0 14px"><span class="muted small">📤 Share on WhatsApp:</span><button class="btn sm" data-act="share-card" data-kind="orange">Orange Cap card</button><button class="btn sm" data-act="share-card" data-kind="purple">Purple Cap card</button><button class="btn sm" data-act="share-card" data-kind="mvp">MVP card</button>
     </div>
@@ -3119,6 +3143,18 @@ const COMMON_RULES = [
   'The umpire\'s or referee\'s decision on the field is final.',
 ];
 
+// Two pages share one menu item: a switch at the top moves between them.
+function pairSwitch(r, sub) {
+  const g = gameFromSlug(sub) ? '/' + sub : '';
+  const pairs = {
+    fixtures: [['fixtures' + g, '📅 Fixtures'], ['results' + g, '🏆 Results']],
+    results: [['fixtures' + g, '📅 Fixtures'], ['results' + g, '🏆 Results']],
+    leaders: [['leaders', '📊 Leaderboards'], ['awards', '🎖️ Awards']],
+    awards: [['leaders', '📊 Leaderboards'], ['awards', '🎖️ Awards']],
+  }[r];
+  if (!pairs) return '';
+  return `<div class="pair-switch">${pairs.map(([href, label]) => `<a href="#/${href}" class="${href.split('/')[0] === r ? 'on' : ''}">${label}</a>`).join('')}</div>`;
+}
 function gameRulesView(sub) {
   const game = gameFromSlug(sub);
   const nav = subnav('rules', GAME_TABS(['all', '📜 All games']), game ? slug(game) : 'all');
@@ -3196,7 +3232,7 @@ function leadersView() {
   return `
     <div class="page-head">
       <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>📊 Leaderboards</h1></div>
-      <div class="row"><a class="btn ghost sm" href="#/awards">🎖️ Awards</a><button class="btn ghost sm" data-act="projector">⛶ Projector mode</button></div>
+      <div class="row"><button class="btn ghost sm" data-act="projector">⛶ Projector mode</button></div>
     </div>
     <div class="lb-filters">
       <div class="tabs sub" role="tablist">${sports.map((g) => `<button role="tab" data-ui="lbSport:${g}" class="${g === sport ? 'active' : ''}">${g === 'All' ? '⭐ All' : `${GAME_ICON[g]} ${g}`}</button>`).join('')}</div>
@@ -4005,7 +4041,7 @@ function render() {
   if (document.activeElement?.classList?.contains('form-email')) kept[focusId] = document.activeElement.value; // e-mail being typed
 
   const fn = { home: homeView, auction: auctionView, sports: sportsView, fixtures: fixturesView, results: resultsView, points: pointsView, awards: awardsView, leaders: leadersView, rules: gameRulesView, match: matchView, score: scoreView, admin: adminView }[r] || homeView;
-  view.innerHTML = fn(sub);
+  view.innerHTML = pairSwitch(r, sub) + fn(sub);
   liveBar(r, sub);
   keepAwake(r, sub);
 
