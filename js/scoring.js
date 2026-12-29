@@ -106,6 +106,8 @@ export function cleanSetup(s, m, data = {}, admin = false) {
     out.cap = Math.max(out.to, int(data.cap ?? base.cap, 1, 99, 30));
     out.games = [1, 3, 5].includes(Number(data.games ?? base.games)) ? Number(data.games ?? base.games) : 1;
     out.serve = (data.serve ?? base.serve) === 'b' ? 'b' : 'a';
+    const court = String(data.court ?? base.court ?? '').trim();
+    out.court = /^[1-6]$/.test(court) ? court : ''; // which court it is played on (several at once)
   }
   if (m.game === 'Cricket') {
     out.overs = int(data.overs ?? base.overs, 1, 50, 6);

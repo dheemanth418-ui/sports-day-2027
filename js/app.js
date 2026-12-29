@@ -1,24 +1,24 @@
-import { createStore } from './store.js?v=20261230g';
-import { sfx } from './sfx.js?v=20261230g';
-import { readPicture } from './picture.js?v=20261230g';
+import { createStore } from './store.js?v=20261230h';
+import { sfx } from './sfx.js?v=20261230h';
+import { readPicture } from './picture.js?v=20261230h';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261230g';
+} from './auction.js?v=20261230h';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
   leaguePointsFor,
-} from './fixtures.js?v=20261230g';
+} from './fixtures.js?v=20261230h';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261230g';
+} from './points.js?v=20261230h';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed,
   squadActions,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261230g';
+} from './scoring.js?v=20261230h';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -627,6 +627,7 @@ function matchCard(m, admin = false) {
         <span class="mlabel">${esc(matchTitle(m))}</span>
         <span>${m.date ? esc(fmtDate(m.date)) : ''}${m.time ? ` · ${fmtTime(m.time)}` : ''}</span>
         ${m.venue ? `<span>📍 ${esc(m.venue)}</span>` : ''}
+        ${courtOf(m) ? `<span class="court-chip">🏸 ${courtOf(m)}</span>` : ''}
       </div>
       <div class="mteams">${sideHtml(m, 'a')}<span class="vs">vs</span>${sideHtml(m, 'b')}</div>
       ${status}
@@ -1890,6 +1891,7 @@ function matchExtra(m) {
 }
 
 // ── Match centre: the public scorecard ─────────────
+const courtOf = (m) => (m?.sheet?.setup?.court ? `Court ${m.sheet.setup.court}` : '');
 function matchView(id) {
   const m = matchById(id);
   if (!m) return '<div class="card empty">Match not found. <a href="#/fixtures">See all fixtures →</a></div>';
@@ -1917,7 +1919,7 @@ function matchView(id) {
   return `
     <div class="page-head">
       <div><div class="kicker"><a href="#/fixtures/${slug(m.game)}">${GAME_ICON[m.game]} ${esc(m.game)}</a> · ${esc(matchTitle(m))}</div><h1>${A ? esc(A.name) : '?'} vs ${B ? esc(B.name) : '?'}</h1></div>
-      <div class="row">${m.venue ? `<span class="muted">📍 ${esc(m.venue)}</span>` : ''}<button class="btn ghost sm" data-act="projector">⛶ Projector mode</button></div>
+      <div class="row">${courtOf(m) ? `<span class="court-chip">🏸 ${courtOf(m)}</span>` : ''}${m.venue ? `<span class="muted">📍 ${esc(m.venue)}</span>` : ''}<button class="btn ghost sm" data-act="projector">⛶ Projector mode</button></div>
     </div>
     <section class="mc-head card ${m.status}">
       <div class="mc-top">${status}<span class="muted small">${m.date ? esc(fmtDate(m.date)) : ''}${m.time ? ` · ${fmtTime(m.time)}` : ''}</span></div>
@@ -2107,7 +2109,7 @@ function scoreView(sub) {
   const row = (m) => {
     const A = sideTeamOf(m, 'a'), B = sideTeamOf(m, 'b');
     const side = (t, s) => (t ? teamBadge(t) : `<span class="muted small">${esc(sourceLabel(S, m[`${s}From`]))}</span>`);
-    const btn = m.status === 'live' ? `<a class="btn gold" href="#/score/${m.id}">🎯 Score</a>`
+    const btn = m.status === 'live' ? `<a class="btn gold" href="#/score/${m.id}">🎯 Score${courtOf(m) ? ` · ${courtOf(m)}` : ''}</a>`
       : m.status === 'scheduled' ? (ready(m) ? `<button class="btn teal" data-act="sc-start" data-id="${m.id}">▶ Start</button>` : '<span class="muted small">Waiting for teams</span>')
         : `<a class="btn sm ghost" href="#/score/${m.id}">View</a>`;
     return `<li class="sc-row ${m.status}"><div><div class="small muted">${esc(matchTitle(m))}${m.time ? ` · ${fmtTime(m.time)}` : ''}</div>
@@ -2188,6 +2190,7 @@ function setupForm(m) {
       <label class="field">Points per game<input class="input" type="number" name="to" min="1" max="99" value="${st.to}"></label>
       <label class="field">Cap (golden point)<input class="input" type="number" name="cap" min="1" max="99" value="${st.cap}"></label>
       <label class="field">Games<select class="input" name="games">${[1, 3, 5].map((n) => `<option value="${n}" ${n === st.games ? 'selected' : ''}>${n === 1 ? 'One game' : `Best of ${n}`}</option>`).join('')}</select></label>
+      <label class="field">Court<select class="input" name="court" required><option value="">Choose…</option>${[1, 2, 3].map((n) => `<option value="${n}" ${String(st.court) === String(n) ? 'selected' : ''}>Court ${n}</option>`).join('')}</select></label>
       <label class="field">First serve<select class="input" name="serve"><option value="a" ${st.serve !== 'b' ? 'selected' : ''}>Team ${esc(teamById(m.a)?.name)}</option><option value="b" ${st.serve === 'b' ? 'selected' : ''}>Team ${esc(teamById(m.b)?.name)}</option></select></label>
     </div>`;
   } else {
@@ -4347,7 +4350,7 @@ function liveBar(r, sub) {
   }
   bar.innerHTML = show.slice(0, 3).map((m) => {
     const A = sideTeamOf(m, 'a'), B = sideTeamOf(m, 'b');
-    const line = m.sheet?.setup ? liveLine(m, sideName(m)) : 'Starting now';
+    const line = `${courtOf(m) ? `${courtOf(m)} · ` : ''}${m.sheet?.setup ? liveLine(m, sideName(m)) : 'Starting now'}`;
     return `<a class="lb-item" href="#/match/${m.id}"><span class="pulse"></span><b>LIVE</b><span>${GAME_ICON[m.game]} ${esc(A?.name || '')} vs ${esc(B?.name || '')}</span><span class="lb-line">${esc(line)}</span><span class="lb-go">Watch ›</span></a>`;
   }).join('');
 }
