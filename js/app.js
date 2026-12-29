@@ -1,24 +1,24 @@
-import { createStore } from './store.js?v=20261230b';
-import { sfx } from './sfx.js?v=20261230b';
-import { readPicture } from './picture.js?v=20261230b';
+import { createStore } from './store.js?v=20261230c';
+import { sfx } from './sfx.js?v=20261230c';
+import { readPicture } from './picture.js?v=20261230c';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261230b';
+} from './auction.js?v=20261230c';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
   leaguePointsFor,
-} from './fixtures.js?v=20261230b';
+} from './fixtures.js?v=20261230c';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261230b';
+} from './points.js?v=20261230c';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed,
   squadActions,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261230b';
+} from './scoring.js?v=20261230c';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -320,10 +320,10 @@ function playerInfoModal(p) {
   if (!p) return;
   const pr = profileOf(p);
   const t = teamById(p.team);
-  const where = p.status === 'sold' ? `Sold to ${teamBadge(t)} for <b>${fmt(p.price)} pts</b>`
+  const where = p.status === 'sold' ? `${teamBadge(t)}`
     : p.late && p.status === 'assigned' ? `<span class="new-tag">NEW</span> Joined after the auction · ${teamBadge(t)}`
       : p.status === 'left' ? `Left Team ${esc(t?.name || '')}`
-    : p.status === 'assigned' ? `${esc(ROLE_LABEL[p.role] || 'In team')} · ${teamBadge(t)}${p.price ? ` · <b>${fmt(p.price)} pts</b>` : ''}`
+    : p.status === 'assigned' ? `${esc(ROLE_LABEL[p.role] || 'In team')} · ${teamBadge(t)}`
       : p.role === 'mentor' ? 'Mentor · team to be announced'
         : p.status === 'unsold' ? 'Unsold: may return later' : 'Yet to be auctioned';
   const ach = pr?.achievements && !/^(none|nil|na|n\/a|-)\b/i.test(pr.achievements) ? pr.achievements : '';
@@ -346,29 +346,29 @@ function playerInfoModal(p) {
 // ── Teams view ──────────────────────────────────────
 const ROLE_ORDER = (p) => ({ mentor: 0, captain: 1, retained: 2 }[p.status === 'assigned' ? p.role : ''] ?? 3);
 function teamsView() {
-  const cards = teamStats(S).map((t) => `
+  // After the auction: no points or purse; captains and mentors get a C / M badge.
+  const mark = (p) => (p.role === 'captain' ? '<span class="role-mark c" title="Captain">C</span>' : p.role === 'mentor' ? '<span class="role-mark m" title="Mentor">M</span>' : '');
+  const cards = teamStats(S).map((t) => {
+    const women = t.squad.filter((p) => p.gender === 'F').length;
+    return `
     <article class="team-card card" style="${teamVars(t)}">
       <div class="head">
         <h2>Team ${esc(t.name)}</h2>
-        <p>${t.captain ? `Captain: ${esc(t.captain)}` : 'Captain to be announced'}</p>
+        <p>${t.squad.length} players · ${women} women</p>
       </div>
-      <div class="nums">
-        <div><b>${fmt(t.left)}</b><span>Purse left</span></div>
-        <div><b>${t.squad.length}<small class="muted">/${squadText(S.settings)}</small></b><span>Players</span></div>
-        <div><b>${fmt(t.spent)}</b><span>Spent</span></div>
-      </div>
-      ${t.squad.length ? `<ul class="squad">${[...t.squad].sort((x, y) => ROLE_ORDER(x) - ROLE_ORDER(y) || y.price - x.price).map((p) => `
+      ${t.squad.length ? `<ul class="squad">${[...t.squad].sort((x, y) => ROLE_ORDER(x) - ROLE_ORDER(y) || x.name.localeCompare(y.name)).map((p) => `
         <li class="clickable" data-act="player-info" data-id="${p.id}">
           ${avatar(p)}
-          <span class="grow"><b>${esc(p.name)} ${roleTag(p)}</b><span>${(p.games || []).map((g) => GAME_ICON[g]).join(' ')} ${esc(pMeta(p))}</span></span>
-          <span class="price">${p.late ? '<span class="new-tag">NEW</span>' : p.status === 'assigned' && !p.price ? '' : fmt(p.price)}</span>
+          <span class="grow"><b>${mark(p)}${esc(p.name)}${p.gender === 'F' ? ' <span class="fem">♀</span>' : ''}</b><span>${(p.games || []).map((g) => GAME_ICON[g]).join(' ')} ${esc(pMeta(p))}</span></span>
+          ${p.late ? '<span class="price"><span class="new-tag">NEW</span></span>' : ''}
         </li>`).join('')}</ul>` : '<div class="empty">No players yet</div>'}
       ${S.players.some((p) => p.team === t.id && p.status === 'left') ? `<p class="left-note">Left the team: ${S.players.filter((p) => p.team === t.id && p.status === 'left').map((p) => esc(p.name)).join(', ')}</p>` : ''}
-    </article>`).join('');
+    </article>`;
+  }).join('');
   return `
     <div class="page-head">
       <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>Teams &amp; squads</h1></div>
-      <div class="row"><span class="muted">Purse ${fmt(S.settings.purse)} pts per team · squad of ${squadText(S.settings)}</span>
+      <div class="row"><span class="muted"><span class="role-mark c">C</span> Captain · <span class="role-mark m">M</span> Mentor · <span class="new-tag">NEW</span> joined after the auction</span>
         <button class="btn ghost sm" data-act="projector">⛶ Projector mode</button></div>
     </div>
     <div class="teams-grid">${cards}</div>`;

@@ -1364,3 +1364,6 @@ body.projector #install-pill { display: none; }
 .sq-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .sq-list li { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .left-note { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+.role-mark { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; font-size: 12px; font-weight: 900; margin-right: 6px; vertical-align: 1px; color: #fff; }
+.role-mark.c { background: var(--gold); color: var(--ink); }
+.role-mark.m { background: var(--teal); }
