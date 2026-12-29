@@ -1,24 +1,24 @@
-import { createStore } from './store.js?v=20261230e';
-import { sfx } from './sfx.js?v=20261230e';
-import { readPicture } from './picture.js?v=20261230e';
+import { createStore } from './store.js?v=20261230f';
+import { sfx } from './sfx.js?v=20261230f';
+import { readPicture } from './picture.js?v=20261230f';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261230e';
+} from './auction.js?v=20261230f';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
   leaguePointsFor,
-} from './fixtures.js?v=20261230e';
+} from './fixtures.js?v=20261230f';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261230e';
+} from './points.js?v=20261230f';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed,
   squadActions,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261230e';
+} from './scoring.js?v=20261230f';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -119,8 +119,8 @@ const matchById = (id) => (S.matches || []).find((m) => m.id === id);
 
 // Routes: #/<section>/<sub>, e.g. #/auction/teams, #/fixtures/cricket.
 // The old one-level links (#/live, #/teams…) still work.
-const LEGACY = { live: 'auction/live', teams: 'auction/teams', players: 'auction/players', rules: 'auction/rules' };
-const SECTIONS = ['home', 'auction', 'sports', 'fixtures', 'results', 'points', 'awards', 'leaders', 'match', 'score', 'admin'];
+const LEGACY = { live: 'auction/live', teams: 'auction/teams', players: 'auction/players' };
+const SECTIONS = ['home', 'auction', 'sports', 'fixtures', 'results', 'points', 'awards', 'leaders', 'rules', 'match', 'score', 'admin'];
 function where() {
   let h = location.hash.replace(/^#\/?/, '').split('?')[0];
   h = LEGACY[h] || h;
@@ -131,10 +131,10 @@ const route = () => where().section;
 
 // The site has two areas: Auction, and Sports (fixtures, results, points).
 // The top menu shows only the pages of the area you are in.
-const AREA_OF = { home: 'home', auction: 'auction', sports: 'sports', fixtures: 'sports', results: 'sports', points: 'sports', awards: 'sports', leaders: 'sports', match: 'sports', score: 'score', admin: 'admin' };
+const AREA_OF = { home: 'home', auction: 'auction', sports: 'sports', fixtures: 'sports', results: 'sports', points: 'sports', awards: 'sports', leaders: 'sports', rules: 'sports', match: 'sports', score: 'score', admin: 'admin' };
 const AREA_NAV = {
   auction: [['auction/teams', '🛡️ Teams'], ['auction/players', '👥 Players']],
-  sports: [['sports', '🏟️ Overview'], ['fixtures', '📅 Fixtures'], ['results', '🏆 Results'], ['points', '🏅 Points'], ['leaders', '📊 Leaderboards'], ['awards', '🎖️ Awards']],
+  sports: [['sports', '🏟️ Overview'], ['fixtures', '📅 Fixtures'], ['results', '🏆 Results'], ['points', '🏅 Points'], ['leaders', '📊 Leaderboards'], ['awards', '🎖️ Awards'], ['rules', '📜 Rules']],
 };
 const AREA_LABEL = { auction: '🛡️ Teams', sports: '🏅 Sports', score: '🎯 Scoring' };
 function renderNav(r, sub) {
@@ -2983,6 +2983,147 @@ function playAnim(a) {
   setTimeout(() => el.remove(), ms);
 }
 
+// ── Rules of every game (from the Sports Rules 2027, Chess and Carrom documents) ──
+const GAME_RULES = {
+  Chess: {
+    when: 'Wed 6 Jan · from 6:00 pm · MCA Office',
+    blocks: [
+      ['Format', [
+        '4 teams with 5 players each (20 players in all).',
+        'A league of 10 matches (see Fixtures), then a 3rd-place match and the Final.',
+        'Each player plays one game in the league.',
+      ]],
+      ['Scoring', [
+        'Win = 1 point, draw = ½ point, loss = 0.',
+        'The two teams with the highest total score play the Final; the other two play for 3rd place.',
+      ]],
+      ['Tie-breaks', [
+        'Two teams level: each team nominates one player for a tie-break game.',
+        'Three teams level: each plays the other two (5 minutes per player); the top two go through. Repeat until two teams qualify.',
+        'No player plays a second tie-break game until all 5 players of the team have played.',
+      ]],
+      ['Final & 3rd place', [
+        'A draw: the team with the higher league score wins.',
+        'If the league scores are also equal: one more game, 5 minutes per player.',
+      ]],
+      ['Time & toss', [
+        '10 minutes per player for league games, the 3rd-place match and the Final.',
+        'Toss to choose the colour, or to know the opponent who will play.',
+      ]],
+    ],
+  },
+  Carrom: {
+    when: 'Thu 7 Jan · from 6:00 pm · MCA Office',
+    blocks: [
+      ['Format', [
+        'Doubles: 2 players from each team play together.',
+        'Each team plays 10 players. A league of 10 matches (round robin, see Fixtures), then 3rd/4th place and the Final.',
+        'No player plays more than 1 league match; teams rotate so all 10 players play. Line-ups are free in the Final and tie-breaks.',
+      ]],
+      ['Scoring', [
+        'White coin = 2 points, black coin = 1 point.',
+        'Queen + cover = 5 points, plus the points of the covering coin.',
+        'Each match lasts 15 minutes: the team with the higher score at the end wins.',
+        'Scores level: the queen and a follow-up coin are placed; the team that pockets both wins.',
+      ]],
+      ['League table', [
+        'Win = 2 points.',
+        'Teams level on points: the coin score difference (scored minus conceded) decides.',
+        'Still level: a tie-break match; if three teams are level, a mini league between them.',
+        'The top 2 play the Final.',
+      ]],
+      ['Play', [
+        'No side and back hits.',
+        'The striker must be kept within the line (no half lines).',
+        'Toss to choose the first strike, or to know the opponents who will play.',
+      ]],
+    ],
+  },
+  Badminton: {
+    when: 'Fri 8 Jan · Playsmart Fitness Academy',
+    blocks: [
+      ['Format', [
+        'Doubles, in any combination (men, women or mixed).',
+        'Two league rounds: every team plays every other team twice (12 matches), then the 2nd Runner-up match (3rd v 4th) and the Final (1st v 2nd).',
+        'Every player must play at least one league match (round 1 or 2).',
+      ]],
+      ['Scoring', [
+        'League matches: one game to 21 points, with deuce and advantage.',
+        'Final: 3 sets of 11 points.',
+      ]],
+      ['Service', [
+        'The first serve is from the player on the right side of the court.',
+        'Even score: serve from the right. Odd score: serve from the left.',
+        'Always a cross-serve.',
+        'Toss to choose the side and first service, or to know the opposite pair.',
+      ]],
+      ['League table', [
+        'Ranked by matches won.',
+        'Teams level on wins: the points difference over all matches decides.',
+        'Still level: a qualifying match of 21 points.',
+        'A team whose player is absent (not for an unavoidable reason) loses that match, and the walkover does not count towards points difference.',
+      ]],
+      ['Extra matches', [
+        'If a team is short of players, one player may play a maximum of 2 league matches (not the Final or a qualifying match).',
+        'Only one player per team may play twice, and only after every team member has played at least once.',
+        'Player names, once given, cannot be changed. The umpire\'s decision is final.',
+      ]],
+    ],
+  },
+  Cricket: {
+    when: 'Fri 8 Jan · Playsmart Fitness Academy',
+    blocks: [
+      ['Format', [
+        'Semi-final 1: Yellow v Purple (A v C). Semi-final 2: Red v Blue (B v D).',
+        'Then the 2nd Runner-up match and the Final.',
+        '6 overs a side. A tie is decided by a super over.',
+      ]],
+      ['Batting', [
+        '10 wickets for each batting team; with fewer players, only the available players bat and field.',
+        'No player bats twice in a match, except in a super over.',
+        'Injured: retire hurt and come back at the fall of a wicket or after a player retires out. A player who retires out cannot bat again.',
+      ]],
+      ['Bowling', [
+        'Bowling action: 1-step stand and throw. Fast bowling is not allowed.',
+        'One bouncer per over.',
+        'Each player bowls only once in a match (a full over or a baby over), except in a super over.',
+        'A baby over (3 balls) may be shared by 2 players in an over.',
+        'At least 1 over must be bowled by a female player.',
+      ]],
+      ['Extras & appeals', [
+        'All extras count: byes, leg byes, overthrows, wides and no balls.',
+        'A free hit follows every no ball.',
+        'The batter can appeal for a fast ball; if the umpire agrees it is a no ball with a free hit. After 3 disallowed appeals a team loses the right to appeal in that match (the umpire may still call it).',
+        'A maximum of 11 players may field.',
+      ]],
+    ],
+  },
+};
+const COMMON_RULES = [
+  'If a registered player is absent for an unavoidable reason, other players of the team can play in their place (as each game\'s rules allow).',
+  'Any ambiguity is decided by the captains together or by a vote; if the votes are equal, CODE decides.',
+  'The umpire\'s or referee\'s decision on the field is final.',
+];
+
+function gameRulesView(sub) {
+  const game = gameFromSlug(sub);
+  const nav = subnav('rules', GAME_TABS(['all', '📜 All games']), game ? slug(game) : 'all');
+  const card = (g) => {
+    const r = GAME_RULES[g];
+    return `<section class="card panel rules-card" id="rules-${slug(g)}">
+      <div class="rules-head"><h2>${GAME_ICON[g]} ${g}</h2><span class="muted small">${esc(r.when)}</span></div>
+      <div class="rules-grid">${r.blocks.map(([h, list]) => `<div class="rules-block"><h3>${esc(h)}</h3><ul>${list.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}</div>
+    </section>`;
+  };
+  return `${nav}
+    <div class="page-head">
+      <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>📜 ${game ? `${game} rules` : 'Rules of the games'}</h1></div>
+      <div class="row"><a class="btn ghost sm" href="#/points">🏅 Overall points rules</a></div>
+    </div>
+    ${(game ? [game] : GAMES).map(card).join('')}
+    <section class="card panel"><h2>For every game</h2><ul class="rules-common">${COMMON_RULES.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>`;
+}
+
 // ── Leaderboards ───────────────────────────────────
 function leadersView() {
   const { players, pairs } = playerStats(S);
@@ -3007,11 +3148,6 @@ function leadersView() {
   const blocks = [];
   if (show('Cricket')) {
     blocks.push(`<h2 class="section-title">🏏 Cricket</h2>
-      <section class="card panel"><h2>💥 Boundary tracker</h2>
-        <div class="bound-bars">${teamTotals.map((x) => `<div class="bb-row" style="${teamVars(x.t)}"><span class="bb-name"><span class="swatch"></span> ${esc(x.t.name)}</span>
-          <span class="bb-bar"><span class="f4" style="width:${(x.f4 / maxB) * 100}%"></span><span class="f6" style="width:${(x.f6 / maxB) * 100}%"></span></span>
-          <span class="bb-n"><b>${x.f4}</b> 4s · <b>${x.f6}</b> 6s</span></div>`).join('')}</div>
-      </section>
       <div class="aw-grid">
         ${leaders('Most runs', '<span class="cap orange"></span>', top(cr.filter((x) => x.cr.r).sort((a, b) => b.cr.r - a.cr.r || a.cr.b - b.cr.b)), [pl, P('R', (x) => `<b>${x.cr.r}</b>`), P('B', (x) => x.cr.b), P('Avg', avg), P('SR', sr), P('HS', (x) => `${x.cr.hs}${x.cr.hsNo ? '*' : ''}`)], 'No runs yet.')}
         ${leaders('Most wickets', '<span class="cap purple"></span>', top(cr.filter((x) => x.cr.wk).sort((a, b) => b.cr.wk - a.cr.wk || a.cr.rc / a.cr.bb - b.cr.rc / b.cr.bb)), [pl, P('W', (x) => `<b>${x.cr.wk}</b>`), P('O', (x) => oversText(x.cr.bb)), P('R', (x) => x.cr.rc), P('Econ', econ), P('Best', (x) => (x.cr.best ? `${x.cr.best.w}/${x.cr.best.r}` : '–'))], 'No wickets yet.')}
@@ -3854,7 +3990,7 @@ function render() {
   const sel = document.activeElement?.selectionStart;
   if (document.activeElement?.classList?.contains('form-email')) kept[focusId] = document.activeElement.value; // e-mail being typed
 
-  const fn = { home: homeView, auction: auctionView, sports: sportsView, fixtures: fixturesView, results: resultsView, points: pointsView, awards: awardsView, leaders: leadersView, match: matchView, score: scoreView, admin: adminView }[r] || homeView;
+  const fn = { home: homeView, auction: auctionView, sports: sportsView, fixtures: fixturesView, results: resultsView, points: pointsView, awards: awardsView, leaders: leadersView, rules: gameRulesView, match: matchView, score: scoreView, admin: adminView }[r] || homeView;
   view.innerHTML = fn(sub);
   liveBar(r, sub);
   keepAwake(r, sub);
@@ -4209,7 +4345,7 @@ function liveBar(r, sub) {
     bar.id = 'live-bar';
     document.querySelector('.topbar')?.after(bar);
   }
-  bar.innerHTML = show.slice(0, 2).map((m) => {
+  bar.innerHTML = show.slice(0, 3).map((m) => {
     const A = sideTeamOf(m, 'a'), B = sideTeamOf(m, 'b');
     const line = m.sheet?.setup ? liveLine(m, sideName(m)) : 'Starting now';
     return `<a class="lb-item" href="#/match/${m.id}"><span class="pulse"></span><b>LIVE</b><span>${GAME_ICON[m.game]} ${esc(A?.name || '')} vs ${esc(B?.name || '')}</span><span class="lb-line">${esc(line)}</span><span class="lb-go">Watch ›</span></a>`;
