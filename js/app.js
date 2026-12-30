@@ -1,24 +1,24 @@
-import { createStore } from './store.js?v=20261230n';
-import { sfx } from './sfx.js?v=20261230n';
-import { readPicture } from './picture.js?v=20261230n';
+import { createStore } from './store.js?v=20261230o';
+import { sfx } from './sfx.js?v=20261230o';
+import { readPicture } from './picture.js?v=20261230o';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261230n';
+} from './auction.js?v=20261230o';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
   leaguePointsFor,
-} from './fixtures.js?v=20261230n';
+} from './fixtures.js?v=20261230o';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261230n';
+} from './points.js?v=20261230o';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed,
   squadActions,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261230n';
+} from './scoring.js?v=20261230o';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -111,6 +111,7 @@ const ui = {
   cmFilter: 'all', // commentary: all / boundaries / wickets
   lbSport: 'All', // leaderboards
   lbTeam: '',
+  mTeam: '', // Matches pages: show one team's schedule and results
 };
 
 const teamById = (id) => S.teams.find((t) => t.id === id);
@@ -709,9 +710,26 @@ function podium(o) {
 }
 
 // ── Fixtures page ───────────────────────────────────
+// Team filter for the Matches pages (fixtures and results share it).
+const playsIn = (m, id) => !id || sideTeamOf(m, 'a')?.id === id || sideTeamOf(m, 'b')?.id === id;
+function teamFilter() {
+  const id = ui.mTeam || '';
+  return `<div class="chips team-filter">${[{ id: '', name: 'All teams' }, ...S.teams].map((t) => `<button class="chip ${t.id === id ? 'on' : ''}" data-ui="mTeam:${t.id}" style="${t.color ? teamVars(t) : ''}">${t.color ? '<span class="swatch"></span> ' : ''}${esc(t.name)}</button>`).join('')}</div>`;
+}
+// One team's record in a set of matches: "Team Red · 3 played · 2 won · 1 lost · 2 to play".
+function teamRecord(list) {
+  const t = teamById(ui.mTeam); if (!t) return '';
+  const done = list.filter((m) => m.status === 'done');
+  const won = done.filter((m) => sideTeamOf(m, m.winner)?.id === t.id).length;
+  const drawn = done.filter((m) => m.winner === 'draw').length;
+  const left = list.filter((m) => m.status !== 'done').length;
+  return `<div class="team-record card" style="${teamVars(t)}"><b>Team ${esc(t.name)}</b>
+    <span>${done.length} played</span><span class="tr-w">${won} won</span>${drawn ? `<span>${drawn} drawn</span>` : ''}<span class="tr-l">${done.length - won - drawn} lost</span><span>${left} to play</span></div>`;
+}
 function fixturesView(sub) {
   const game = gameFromSlug(sub);
-  const list = matchesFor(S, game).slice().sort(byTime);
+  const all = matchesFor(S, game);
+  const list = all.filter((m) => playsIn(m, ui.mTeam)).slice().sort(byTime);
   const live = list.filter((m) => m.status === 'live');
   const upcoming = list.filter((m) => m.status === 'scheduled');
   const played = list.filter((m) => m.status === 'done').sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
@@ -722,7 +740,8 @@ function fixturesView(sub) {
       <div class="row"><span class="muted">${list.length} match${list.length === 1 ? '' : 'es'} · ${played.length} played</span>
         <button class="btn ghost sm" data-act="projector">⛶ Projector mode</button></div>
     </div>
-    ${list.length ? '' : `<div class="card empty">${game ? `The ${game} fixtures` : 'Fixtures'} will be published soon.</div>`}
+    ${all.length ? teamFilter() + teamRecord(list) : ''}
+    ${list.length ? '' : `<div class="card empty">${all.length ? 'No matches for this team here.' : `${game ? `The ${game} fixtures` : 'Fixtures'} will be published soon.`}</div>`}
     ${game && leagueMatches(S, game).length ? `<section class="panel card"><h2>📊 Points table</h2>${standingsTable(game, true)}<a class="small" href="#/results/${slug(game)}">How the table works →</a></section>` : ''}
     ${live.length ? `<section class="live-now"><h2 class="section-title"><span class="pulse"></span> Live now</h2><div class="match-list">${live.map((m) => matchCard(m)).join('')}</div></section>` : ''}
     ${upcoming.length ? `<section><h2 class="section-title">Upcoming</h2>${groupByDate(upcoming)}</section>` : ''}
@@ -751,7 +770,7 @@ function resultsOverview() {
             : '<div class="muted small">Fixtures coming soon</div>'}
       </a>`;
   }).join('');
-  const recent = matchesFor(S).filter((m) => m.status === 'done').sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 6);
+  const recent = matchesFor(S).filter((m) => m.status === 'done' && playsIn(m, ui.mTeam)).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, ui.mTeam ? 99 : 6);
   return `
     <div class="page-head">
       <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>Results</h1></div>
@@ -768,7 +787,8 @@ function resultsOverview() {
       <p class="small" style="margin-bottom:0"><a class="btn sm teal" href="#/points">🏅 Overall Champions points table →</a></p>
     </section>
     <section style="margin-top:18px">
-      <h2 class="section-title">Latest results</h2>
+      <h2 class="section-title">${ui.mTeam ? `Team ${esc(teamById(ui.mTeam)?.name)} results` : 'Latest results'}</h2>
+      ${teamFilter()}${teamRecord(matchesFor(S).filter((m) => playsIn(m, ui.mTeam)))}
       ${recent.length ? `<div class="match-list">${recent.map((m) => matchCard(m)).join('')}</div>` : '<div class="card empty">No results yet.</div>'}
     </section>`;
 }
@@ -776,8 +796,8 @@ function resultsOverview() {
 function gameResults(game) {
   const ms = matchesFor(S, game);
   const o = gameOutcome(S, game);
-  const knockouts = ms.filter((m) => m.stage !== 'league').sort((a, b) => ['semi', 'third', 'final'].indexOf(a.stage) - ['semi', 'third', 'final'].indexOf(b.stage) || a.no - b.no);
-  const leagueDone = leagueMatches(S, game).filter((m) => m.status === 'done').sort((a, b) => a.no - b.no);
+  const knockouts = ms.filter((m) => m.stage !== 'league' && playsIn(m, ui.mTeam)).sort((a, b) => ['semi', 'third', 'final'].indexOf(a.stage) - ['semi', 'third', 'final'].indexOf(b.stage) || a.no - b.no);
+  const leagueDone = leagueMatches(S, game).filter((m) => m.status === 'done' && playsIn(m, ui.mTeam)).sort((a, b) => a.no - b.no);
   return `
     <div class="page-head">
       <div><div class="kicker">${esc(S.settings.eventName)} · ${FORMATS[S.formats?.[game]]?.label || 'Results'}</div><h1>${GAME_ICON[game]} ${game} results</h1></div>
@@ -785,6 +805,7 @@ function gameResults(game) {
     </div>
     ${ms.length ? '' : `<div class="card empty">The ${game} fixtures will be published soon.</div>`}
     ${ms.length ? podium(o) : ''}
+    ${ms.length ? `<div style="margin-top:18px">${teamFilter()}${teamRecord(ms.filter((m) => playsIn(m, ui.mTeam)))}</div>` : ''}
     ${leagueMatches(S, game).length ? `<section class="panel card" style="margin-top:18px"><h2>📊 Points table</h2>${standingsTable(game)}</section>` : ''}
     ${knockouts.length ? `<section style="margin-top:18px"><h2 class="section-title">${leagueMatches(S, game).length ? 'Final' : 'Knockout'}</h2><div class="match-list">${knockouts.map((m) => matchCard(m)).join('')}</div></section>` : ''}
     ${leagueDone.length ? `<section style="margin-top:18px"><h2 class="section-title">League results</h2><div class="match-list">${leagueDone.map((m) => matchCard(m)).join('')}</div></section>` : ''}`;

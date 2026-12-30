@@ -1449,3 +1449,9 @@ body.projector #tabbar { display: none !important; }
 }
 .footer .credit { margin-left: auto; text-align: right; }
 @media (max-width: 760px) { .footer .credit { margin-left: 0; width: 100%; text-align: center; } }
+.team-filter { margin: 4px 0 12px; }
+.team-record { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 12px 16px; margin-bottom: 14px; border-left: 6px solid var(--c); background: color-mix(in srgb, var(--c) 8%, #fff); font-weight: 700; font-size: 14px; color: var(--muted); }
+.team-record b { color: var(--text); font-size: 16px; margin-right: 4px; }
+.team-record .tr-w { color: var(--good); }
+.team-record .tr-l { color: var(--bad); }
+@media (max-width: 760px) { .team-filter { display: flex; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; } .team-filter .chip { flex: none; } }
