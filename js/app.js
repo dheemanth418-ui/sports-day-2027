@@ -1,24 +1,24 @@
-import { createStore } from './store.js?v=20261230m';
-import { sfx } from './sfx.js?v=20261230m';
-import { readPicture } from './picture.js?v=20261230m';
+import { createStore } from './store.js?v=20261230n';
+import { sfx } from './sfx.js?v=20261230n';
+import { readPicture } from './picture.js?v=20261230n';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261230m';
+} from './auction.js?v=20261230n';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
   leaguePointsFor,
-} from './fixtures.js?v=20261230m';
+} from './fixtures.js?v=20261230n';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261230m';
+} from './points.js?v=20261230n';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed,
   squadActions,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261230m';
+} from './scoring.js?v=20261230n';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -169,7 +169,7 @@ function renderTabbar(r, area) {
 // A phone with the browser's "Desktop site" switched on gets the laptop layout shrunk down
 // (tiny text, big empty gaps). Spot it and tell the viewer how to switch it off.
 function checkDesktopSite() {
-  const touch = navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
+  const touch = (navigator.maxTouchPoints > 0 || 'ontouchstart' in window) && matchMedia('(pointer: coarse)').matches;
   const phone = Math.min(screen.width, screen.height) <= 600;
   const looksDesktop = window.innerWidth >= 900;
   if (!touch || !phone || !looksDesktop || document.body.classList.contains('projector')) return;

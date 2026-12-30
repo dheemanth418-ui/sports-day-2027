@@ -1447,3 +1447,5 @@ body.projector #tabbar { display: none !important; }
   body[data-area="home"] .brand-text strong { font-size: 16px; }
   .sound-btn { width: 36px; height: 36px; }
 }
+.footer .credit { margin-left: auto; text-align: right; }
+@media (max-width: 760px) { .footer .credit { margin-left: 0; width: 100%; text-align: center; } }
