@@ -1,24 +1,24 @@
-import { createStore } from './store.js?v=20261230o';
-import { sfx } from './sfx.js?v=20261230o';
-import { readPicture } from './picture.js?v=20261230o';
+import { createStore } from './store.js?v=20261231a';
+import { sfx } from './sfx.js?v=20261231a';
+import { readPicture } from './picture.js?v=20261231a';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261230o';
+} from './auction.js?v=20261231a';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
   leaguePointsFor,
-} from './fixtures.js?v=20261230o';
+} from './fixtures.js?v=20261231a';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261230o';
+} from './points.js?v=20261231a';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed,
   squadActions,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261230o';
+} from './scoring.js?v=20261231a';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');

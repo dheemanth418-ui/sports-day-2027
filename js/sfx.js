@@ -334,7 +334,7 @@ function loadClips() {
   if (clipsLoading || !ctx || typeof fetch !== 'function' || (typeof OfflineAudioContext !== 'undefined' && ctx instanceof OfflineAudioContext)) return clipsLoading;
   const c = ctx;
   clipsLoading = Promise.all(CLIP_FILES.map(async (n) => {
-    try { buffers[n] = await c.decodeAudioData(await (await fetch(`sounds/${n}.mp3`)).arrayBuffer()); } catch { /* keep the code-made sound */ }
+    try { buffers[n] = await c.decodeAudioData(await (await fetch(`sounds/${n}.sfx`)).arrayBuffer()); } catch { /* keep the code-made sound */ }
   }));
   return clipsLoading;
 }
