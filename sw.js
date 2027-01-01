@@ -1,8 +1,8 @@
 // Sports Day 2027 app: lets the site install as a phone app and open even with a weak signal.
 // Pages, scripts and styles: always fetched fresh when online (so every update shows at once),
 // with the last copy kept for when the network is down. Live data (/api) is never cached.
-const CACHE = 'sd2027-app-v39';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
+const CACHE = 'sd2027-app-v40';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './scorer.html', './scorer.webmanifest', './icons/scorer-192.png', './icons/scorer-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -21,7 +21,7 @@ self.addEventListener('fetch', (e) => {
       return res;
     } catch {
       const hit = await caches.match(req, { ignoreSearch: req.mode === 'navigate' });
-      return hit || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error());
+      return hit || (req.mode === 'navigate' ? caches.match(url.pathname.endsWith('scorer.html') ? './scorer.html' : './index.html') : Response.error());
     }
   })());
 });

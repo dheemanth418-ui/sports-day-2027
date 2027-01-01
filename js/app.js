@@ -1,24 +1,24 @@
-import { createStore } from './store.js?v=20261231k';
-import { sfx } from './sfx.js?v=20261231k';
-import { readPicture } from './picture.js?v=20261231k';
+import { createStore } from './store.js?v=20261231l';
+import { sfx } from './sfx.js?v=20261231l';
+import { readPicture } from './picture.js?v=20261231l';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261231k';
+} from './auction.js?v=20261231l';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
   leaguePointsFor,
-} from './fixtures.js?v=20261231k';
+} from './fixtures.js?v=20261231l';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261231k';
+} from './points.js?v=20261231l';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed, womanStillNeeded,
   squadActions,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, carromCoins, COIN_PTS, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261231k';
+} from './scoring.js?v=20261231l';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -121,14 +121,19 @@ const matchById = (id) => (S.matches || []).find((m) => m.id === id);
 // Routes: #/<section>/<sub>, e.g. #/auction/teams, #/fixtures/cricket.
 // The old one-level links (#/live, #/teams…) still work.
 const LEGACY = { live: 'auction/live', teams: 'auction/teams', players: 'auction/players' };
+// The separate scorer app (scorer.html, its own phone icon) shows only the scoring screens.
+const SCORER_APP = /\/scorer(\.html)?$/.test(location.pathname);
 const SECTIONS = ['home', 'auction', 'sports', 'fixtures', 'results', 'points', 'awards', 'leaders', 'rules', 'match', 'score', 'admin'];
 function where() {
   let h = location.hash.replace(/^#\/?/, '').split('?')[0];
   h = LEGACY[h] || h;
   const [section = 'home', sub = ''] = h.split('/');
+  if (SCORER_APP) return { section: 'score', sub: section === 'score' ? sub : '' };
   return SECTIONS.includes(section) ? { section, sub } : { section: 'home', sub: '' };
 }
 const route = () => where().section;
+// The saved event name; the old default shows as the new name, MPL27.
+const eventName = () => (!S.settings.eventName || S.settings.eventName === 'Sports Day 2027' ? 'MPL27' : S.settings.eventName);
 
 // The site has two areas: Auction, and Sports (fixtures, results, points).
 // The top menu shows only the pages of the area you are in.
@@ -143,18 +148,19 @@ function renderNav(r, sub) {
   const here = area === 'auction' ? `auction/${['teams', 'players'].includes(sub) ? sub : 'teams'}` : ({ results: 'fixtures', awards: 'leaders' }[r] || r);
   const links = (AREA_NAV[area] || []).map(([href, label]) =>
     `<a href="#/${href}" class="${href === here ? 'active' : ''}"${href === here ? ' aria-current="page"' : ''}>${label}</a>`).join('');
-  document.getElementById('nav').innerHTML = `
+  document.getElementById('nav').innerHTML = SCORER_APP ? '' : `
     ${area === 'home' ? '' : '<a href="#/" class="nav-home" title="Back to the home screen">🏠<span> Home</span></a>'}
     ${links}
     <a href="#/admin" class="nav-admin ${area === 'admin' ? 'active' : ''}" data-area="${area}">Admin</a>`;
   const tag = document.getElementById('area');
-  tag.hidden = !AREA_LABEL[area];
+  tag.hidden = SCORER_APP || !AREA_LABEL[area];
   tag.textContent = AREA_LABEL[area] || '';
   tag.href = area === 'sports' ? '#/sports' : area === 'score' ? '#/score' : '#/auction/teams';
   document.body.dataset.area = area;
   renderTabbar(r, area);
   const on = document.querySelector('#nav a.active'); // on phones the menu scrolls: keep this page's link in view
   if (on) on.parentElement.scrollLeft = on.offsetLeft - 60;
+  if (SCORER_APP) { document.title = 'MPL27 Scorer'; return; }
   document.title = `${SCREEN_NAME ? SCREEN_NAME + ' · ' : ''}${{ auction: 'Teams · ', sports: 'Sports · ', admin: 'Admin · ', score: 'Scoring · ' }[area] || ''}MPL27 · MCA`;
 }
 // Phones: an app-style tab bar at the bottom with the pages people use most.
@@ -236,7 +242,7 @@ function liveView(dock = '') {
   if ((!p || a.status === 'idle') && auctionOver()) {
     stage = `
       <div class="stage card idle over">
-        <div class="kicker">${esc(S.settings.eventName)} · Player Auction</div>
+        <div class="kicker">${esc(eventName())} · Player Auction</div>
         <h1>Auction<br><span>complete! 🏆</span></h1>
         <div class="counts">
           <div class="count"><b>${sold}</b><span>Players sold</span></div>
@@ -247,7 +253,7 @@ function liveView(dock = '') {
   } else if (!p || a.status === 'idle') {
     stage = `
       <div class="stage card idle">
-        <div class="kicker">${esc(S.settings.eventName)} · Player Auction</div>
+        <div class="kicker">${esc(eventName())} · Player Auction</div>
         <h1>The auction floor<br><span>opens soon</span></h1>
         ${!sold ? countdown(S.settings.auctionStart) : ''}
         <p class="muted" style="font-size:18px;margin:0">Four teams. Four games. One overall champion.</p>
@@ -405,7 +411,7 @@ function teamsView() {
   }).join('');
   return `
     <div class="page-head">
-      <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>Teams &amp; squads</h1></div>
+      <div><div class="kicker">${esc(eventName())}</div><h1>Teams &amp; squads</h1></div>
       <div class="row"><span class="muted"><span class="role-mark c">C</span> Captain · <span class="role-mark m">M</span> Mentor · <span class="new-tag">NEW</span> joined after the auction</span>
         <button class="btn ghost sm" data-act="projector">⛶ Projector mode</button></div>
     </div>
@@ -447,7 +453,7 @@ function playersView() {
   const mentorCards = mentors.map(card).join('');
   return `
     <div class="page-head">
-      <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>Player pool</h1></div>
+      <div><div class="kicker">${esc(eventName())}</div><h1>Player pool</h1></div>
       <span class="muted">${S.players.filter(inAuction).length} in the auction${S.players.some((p) => p.role === 'mentor') ? ` · ${S.players.filter((p) => p.role === 'mentor').length} mentors` : ''}</span>
     </div>
     <div class="filters">
@@ -541,7 +547,7 @@ function homeView() {
     <section class="home">
       <div class="home-hero">
         <svg class="mca-logo" viewBox="0 0 390 200" role="img" aria-label="MCA Consulting"><g fill="none" stroke="currentColor" stroke-width="7"><path d="M22 132V30l55 82 55-82v102"/><path d="M251 48A52 52 0 1 0 251 114"/><path class="apex" d="M302 74L321 30L340 74"/><path d="M297 86L278 132M345 86L364 132"/></g><text x="22" y="186" fill="currentColor" font-family="Montserrat, Urbanist, sans-serif" font-size="33" font-weight="500" textLength="342" lengthAdjust="spacing">CONSULTING</text></svg>
-        <h1>${esc(!S.settings.eventName || S.settings.eventName === 'Sports Day 2027' ? 'MPL27' : S.settings.eventName)}</h1>
+        <h1>${esc(eventName())}</h1>
         <p>Four teams. Four games. One overall champion.</p>
         ${startsAt(SPORTS_START) > Date.now() - 3600e3 ? `<div class="sd-count"><div class="sd-count-h">MPL27 starts in</div>${countdown(SPORTS_START, '🏁 Sports Day is on!')}</div>` : ''}
         <div class="sd-sched">${SCHEDULE.map(([d, t, g, v]) => `<div class="sd-day"><b>${d}</b><span>${g}</span><small>${t} · ${v}</small></div>`).join('')}</div>
@@ -589,7 +595,7 @@ function sportsView() {
   }).join('');
   return `
     <div class="page-head">
-      <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>Sports</h1></div>
+      <div><div class="kicker">${esc(eventName())}</div><h1>Sports</h1></div>
       <span class="muted">${ms.length ? `${ms.filter((m) => m.status === 'done').length} of ${ms.length} matches played` : 'The fixtures will be published soon'}</span>
     </div>
     ${startsAt(SPORTS_START) > Date.now() ? `<section class="card panel sd-count wide"><div class="sd-count-h">MPL27 starts in</div>${countdown(SPORTS_START, '🏁 Sports Day is on!')}</section>` : ''}
@@ -736,7 +742,7 @@ function fixturesView(sub) {
   return `
     ${subnav('fixtures', GAME_TABS(['all', 'All games']), game ? slug(game) : 'all')}
     <div class="page-head">
-      <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>${game ? `${GAME_ICON[game]} ${game} fixtures` : 'Fixtures'}</h1></div>
+      <div><div class="kicker">${esc(eventName())}</div><h1>${game ? `${GAME_ICON[game]} ${game} fixtures` : 'Fixtures'}</h1></div>
       <div class="row"><span class="muted">${list.length} match${list.length === 1 ? '' : 'es'} · ${played.length} played</span>
         <button class="btn ghost sm" data-act="projector">⛶ Projector mode</button></div>
     </div>
@@ -773,7 +779,7 @@ function resultsOverview() {
   const recent = matchesFor(S).filter((m) => m.status === 'done' && playsIn(m, ui.mTeam)).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, ui.mTeam ? 99 : 6);
   return `
     <div class="page-head">
-      <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>Results</h1></div>
+      <div><div class="kicker">${esc(eventName())}</div><h1>Results</h1></div>
       <button class="btn ghost sm" data-act="projector">⛶ Projector mode</button>
     </div>
     <div class="game-grid">${cards}</div>
@@ -800,7 +806,7 @@ function gameResults(game) {
   const leagueDone = leagueMatches(S, game).filter((m) => m.status === 'done' && playsIn(m, ui.mTeam)).sort((a, b) => a.no - b.no);
   return `
     <div class="page-head">
-      <div><div class="kicker">${esc(S.settings.eventName)} · ${FORMATS[S.formats?.[game]]?.label || 'Results'}</div><h1>${GAME_ICON[game]} ${game} results</h1></div>
+      <div><div class="kicker">${esc(eventName())} · ${FORMATS[S.formats?.[game]]?.label || 'Results'}</div><h1>${GAME_ICON[game]} ${game} results</h1></div>
       <div class="row"><span class="muted">${o.played} of ${o.total} played</span><button class="btn ghost sm" data-act="projector">⛶ Projector mode</button></div>
     </div>
     ${ms.length ? '' : `<div class="card empty">The ${game} fixtures will be published soon.</div>`}
@@ -829,7 +835,7 @@ function overallBanner(st) {
       <section class="overall-banner" style="${teamVars(champ)}">
         <div class="ob-trophy" aria-hidden="true">🏆</div>
         <div class="ob-text">
-          <div class="ob-kicker">${esc(S.settings.eventName)} · Overall Champions</div>
+          <div class="ob-kicker">${esc(eventName())} · Overall Champions</div>
           <h2>Team ${esc(champ.name)}</h2>
           <p>${fmtPts(r.total)} points${medalText(r.medals) ? ` · ${medalText(r.medals)}` : ''}</p>
         </div>
@@ -876,7 +882,7 @@ function pointsTableView() {
   const adj = (S.adjustments || []).slice().sort((a, b) => b.t - a.t);
   return `
     <div class="page-head">
-      <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>Overall Champions</h1></div>
+      <div><div class="kicker">${esc(eventName())}</div><h1>Overall Champions</h1></div>
       <div class="row">
         <span class="status-chip ${st.complete ? 'final' : ''}">${st.complete ? '✓ Final standings' : `Provisional · ${st.decided.length} of ${GAMES.length} games decided`}</span>
         <button class="btn ghost sm" data-act="projector">⛶ Projector mode</button>
@@ -896,7 +902,7 @@ function pointsSystemView() {
   const ps = pointsSystem(S);
   return `
     <div class="page-head">
-      <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>How points work</h1></div>
+      <div><div class="kicker">${esc(eventName())}</div><h1>How points work</h1></div>
     </div>
     <div class="rules-grid">
       <section class="panel card">
@@ -968,7 +974,7 @@ function adminView() {
   const screen = { squads: '#/auction/teams', auction: '#/auction/live', fixtures: `#/fixtures/${slug(ui.fxGame)}`, scoring: '#/awards', points: '#/points', data: '#/results' }[ui.adminSection];
   return `
     <div class="page-head">
-      <div><div class="kicker">Admin console</div><h1>${esc(S.settings.eventName)}</h1></div>
+      <div><div class="kicker">Admin console</div><h1>${esc(eventName())}</h1></div>
       <div class="row"><a class="btn sm" href="${screen}" target="_blank" title="Audience-only screen, for a second display">Audience screen ↗</a><button class="btn sm ghost" data-act="logout">Sign out</button></div>
     </div>
     ${store.fallbackReason ? `<div class="notice"><b>Warning:</b> ${esc(store.fallbackReason)}</div>` : ''}
@@ -2096,7 +2102,7 @@ function awardsView() {
   const highlight = (label, icon, x, text) => `<div class="hl card">${icon}<div><div class="muted small">${label}</div>${x ? `<b>${esc(pname(x.id))}</b>${fem(x.id)} <span class="muted small">Team ${esc(teamById(x.team)?.name)}</span><div class="hl-val">${text}</div>` : '<span class="muted">To be decided</span>'}</div></div>`;
   return `
     <div class="page-head">
-      <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>🎖️ Awards &amp; stats</h1></div>
+      <div><div class="kicker">${esc(eventName())}</div><h1>🎖️ Awards &amp; stats</h1></div>
       <div class="row"><button class="btn ghost sm" data-act="projector">⛶ Projector mode</button></div>
     </div>
     <div class="row share-row" style="margin:-6px 0 14px"><span class="muted small">📤 Share on WhatsApp:</span><button class="btn sm" data-act="share-card" data-kind="orange">Orange Cap card</button><button class="btn sm" data-act="share-card" data-kind="purple">Purple Cap card</button><button class="btn sm" data-act="share-card" data-kind="mvp">MVP card</button>
@@ -2560,8 +2566,8 @@ async function loadScorers() {
   scorersBusy = false;
   render();
 }
-const scorerUrl = () => `${location.origin}${location.pathname}#/score`;
-const scorerMessage = (game, pin) => `Hi! You are a scorer for ${game === 'All' ? 'all games' : game} at ${S.settings.eventName}.\n\n1. Open ${scorerUrl()} on your phone\n2. Enter the PIN: ${pin}\n3. Tap ▶ Start when the match begins, pick the players, then score every point / ball.\n\nEvery tap shows live on the big screen. Use ↶ Undo for mistakes.`;
+const scorerUrl = () => `${location.origin}${location.pathname.replace(/[^/]*$/, "")}scorer.html#/score`; // the separate scorer app
+const scorerMessage = (game, pin) => `Hi! You are a scorer for ${game === 'All' ? 'all games' : game} at ${eventName()}.\n\n1. Open ${scorerUrl()} on your phone\n2. Enter the PIN: ${pin}\n3. Tap ▶ Start when the match begins, pick the players, then score every point / ball.\n\nEvery tap shows live on the big screen. Use ↶ Undo for mistakes.`;
 
 function adminScoring() {
   if (!scorersData && !scorersBusy) setTimeout(loadScorers);
@@ -3309,7 +3315,7 @@ function gameRulesView(sub) {
   };
   return `${nav}
     <div class="page-head">
-      <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>📜 ${game ? `${game} rules` : 'Rules of the games'}</h1></div>
+      <div><div class="kicker">${esc(eventName())}</div><h1>📜 ${game ? `${game} rules` : 'Rules of the games'}</h1></div>
       <div class="row"><a class="btn ghost sm" href="#/points">🏅 Overall points rules</a></div>
     </div>
     ${(game ? [game] : GAMES).map(card).join('')}
@@ -3373,7 +3379,7 @@ function leadersView() {
   }
   return `
     <div class="page-head">
-      <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>📊 Leaderboards</h1></div>
+      <div><div class="kicker">${esc(eventName())}</div><h1>📊 Leaderboards</h1></div>
       <div class="row"><button class="btn ghost sm" data-act="projector">⛶ Projector mode</button></div>
     </div>
     <div class="lb-filters">
@@ -3629,7 +3635,7 @@ async function shareCard(kind, id) {
     toast('Making the card…');
     if (kind === 'result') {
       const m = matchById(id);
-      return shareCanvas(await resultCard(m), `${m.game}-${matchTitle(m)}`.replace(/\W+/g, '-'), `${m.game} · ${matchTitle(m)} · ${S.settings.eventName}`);
+      return shareCanvas(await resultCard(m), `${m.game}-${matchTitle(m)}`.replace(/\W+/g, '-'), `${m.game} · ${matchTitle(m)} · ${eventName()}`);
     }
     if (kind === 'mom') {
       const m = matchById(id);
@@ -4434,7 +4440,7 @@ function setConn() {
   // the computer's voices arrive a moment after the page loads: refresh the voice list
   window.speechSynthesis?.addEventListener?.('voiceschanged', () => { if (route() === 'admin' && ui.adminSection === 'data') render(); });
   // Browsers stay silent until someone clicks the page once: say so on the audience screens.
-  if (sfx.on && !navigator.userActivation?.hasBeenActive) {
+  if (sfx.on && !SCORER_APP && !navigator.userActivation?.hasBeenActive) {
     const tip = document.createElement('button');
     tip.type = 'button';
     tip.className = 'sound-tip';
@@ -4466,21 +4472,35 @@ function setConn() {
 let installEvt = null;
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const installHidden = () => { try { return localStorage.getItem('sd2027_install_hide') === '1'; } catch { return false; } };
+const INSTALL_KEY = SCORER_APP ? 'sd2027_install_hide_scorer' : 'sd2027_install_hide';
+const APP_NAME = SCORER_APP ? 'MPL27 Scorer' : 'MPL27';
+const installHidden = () => { try { return localStorage.getItem(INSTALL_KEY) === '1'; } catch { return false; } };
 function setupInstall() {
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (standalone() || SCREEN_NAME) return;
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; installPill(); });
-  window.addEventListener('appinstalled', () => { installEvt = null; document.getElementById('install-pill')?.remove(); toast('Installed: open MPL27 from your home screen'); });
+  window.addEventListener('appinstalled', () => { installEvt = null; document.getElementById('install-pill')?.remove(); toast(`Installed: open ${APP_NAME} from your home screen`); });
   if (isIOS()) installPill();
+  scorerTab();
+}
+// A small tab on the right edge of the main app opens the separate scorer app.
+function scorerTab() {
+  if (SCORER_APP || SCREEN_NAME || document.body.classList.contains('projector') || document.getElementById('scorer-tab')) return;
+  const a = document.createElement('a');
+  a.id = 'scorer-tab';
+  a.href = 'scorer.html#/score';
+  a.title = 'Scorer app';
+  a.setAttribute('aria-label', 'Open the MPL27 Scorer app');
+  a.innerHTML = '<span aria-hidden="true">🎯</span>';
+  document.body.append(a);
 }
 function installPill() {
   if (document.getElementById('install-pill') || standalone() || installHidden()) return;
   const el = document.createElement('div');
   el.id = 'install-pill';
-  el.innerHTML = '<button type="button" class="ip-go">📲 Install the MPL27 app</button><button type="button" class="ip-x" aria-label="Hide">✕</button>';
+  el.innerHTML = `<button type="button" class="ip-go">📲 Install the ${APP_NAME} app</button><button type="button" class="ip-x" aria-label="Hide">✕</button>`;
   el.querySelector('.ip-go').addEventListener('click', installApp);
-  el.querySelector('.ip-x').addEventListener('click', () => { try { localStorage.setItem('sd2027_install_hide', '1'); } catch { /* private mode */ } el.remove(); });
+  el.querySelector('.ip-x').addEventListener('click', () => { try { localStorage.setItem(INSTALL_KEY, '1'); } catch { /* private mode */ } el.remove(); });
   document.body.append(el);
 }
 async function installApp() {
@@ -4494,7 +4514,7 @@ async function installApp() {
   const steps = isIOS()
     ? '<ol class="ip-steps"><li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button <span class="ip-ico">⬆︎</span> at the bottom.</li><li>Scroll and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>'
     : '<ol class="ip-steps"><li>Open this page in <b>Chrome</b>.</li><li>Tap the menu <span class="ip-ico">⋮</span> at the top right.</li><li>Tap <b>Install app</b> (or <b>Add to Home screen</b>), then <b>Install</b>.</li></ol>';
-  openModal(`<h2>📲 Install the MPL27 app</h2>
+  openModal(`<h2>📲 Install the ${APP_NAME} app</h2>
     <p class="muted" style="margin-top:0">Live scores, fixtures, leaderboards and the scorer screen, opening full screen from your home screen. Free, nothing to download from a store.</p>
     ${steps}
     <div class="foot"><button type="button" class="btn gold" data-close>Got it</button></div>`, () => {});

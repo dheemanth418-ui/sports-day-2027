@@ -1512,3 +1512,10 @@ body.cc-lock { overflow: hidden; }
 .cc-btns .btn.ghost:disabled, .cc-btns .btn:disabled { opacity: .45; }
 .queen-wait { margin: 10px 0 0; padding: 8px 10px; border-radius: 12px; background: #ffe4e6; color: #881337; border: 1px solid #fda4af; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; font-size: 13px; animation: cc-pulse 1.4s infinite; }
 .queen-wait .btn { background: #fff; color: #881337; border: 1px solid #fda4af; }
+
+/* Small side tab that opens the separate scorer app */
+#scorer-tab { position: fixed; right: 0; top: 46%; z-index: 55; width: 30px; height: 36px; display: grid; place-items: center; padding-left: 3px;
+  border-radius: 12px 0 0 12px; background: rgba(58, 20, 32, 0.82); border: 1px solid rgba(243, 213, 138, 0.55); border-right: none;
+  font-size: 15px; text-decoration: none; box-shadow: -2px 3px 10px rgba(0, 0, 0, 0.18); opacity: 0.85; }
+#scorer-tab:hover, #scorer-tab:focus-visible { opacity: 1; width: 34px; }
+body[data-area="score"] #scorer-tab, body[data-area="admin"] #scorer-tab, body.projector #scorer-tab { display: none; }

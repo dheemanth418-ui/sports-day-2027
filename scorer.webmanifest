@@ -1,0 +1,32 @@
+{
+  "name": "MPL27 Scorer",
+  "short_name": "MPL27 Scorer",
+  "description": "Score MPL27 matches: chess, carrom, badminton and cricket.",
+  "id": "./scorer.html",
+  "start_url": "./scorer.html#/score",
+  "scope": "./scorer.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#3A1420",
+  "theme_color": "#3A1420",
+  "icons": [
+    {
+      "src": "icons/scorer-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/scorer-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/scorer-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
