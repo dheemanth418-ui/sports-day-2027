@@ -1,24 +1,24 @@
-import { createStore } from './store.js?v=20261231l';
-import { sfx } from './sfx.js?v=20261231l';
-import { readPicture } from './picture.js?v=20261231l';
+import { createStore } from './store.js?v=20261231m';
+import { sfx } from './sfx.js?v=20261231m';
+import { readPicture } from './picture.js?v=20261231m';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261231l';
+} from './auction.js?v=20261231m';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
   leaguePointsFor,
-} from './fixtures.js?v=20261231l';
+} from './fixtures.js?v=20261231m';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261231l';
+} from './points.js?v=20261231m';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed, womanStillNeeded,
   squadActions,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, carromCoins, COIN_PTS, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261231l';
+} from './scoring.js?v=20261231m';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -2163,7 +2163,7 @@ function scoreView(sub) {
   const who = admin ? 'Admin' : `${game === 'All' ? 'All games' : `${GAME_ICON[game]} ${game}`} scorer`;
   const head = `<div class="page-head sc-headbar">
       <div><div class="kicker">🎯 Scoring · ${esc(who)}</div><h1>${sub ? '' : 'Matches to score'}</h1></div>
-      <div class="row">${sub ? '<a class="btn sm ghost" href="#/score">← All matches</a>' : ''}${!admin ? '<button class="btn sm ghost" data-act="sc-logout">Sign out</button>' : ''}</div>
+      <div class="row">${sub ? '<a class="btn sm ghost" href="#/score">← All matches</a>' : ''}${!admin ? '<button class="btn sm ghost" data-act="sc-logout">Sign out</button>' : SCORER_APP && !sub ? '<button class="btn sm ghost" data-act="logout" title="Sign out of Admin on this phone, then sign in with a scorer PIN">Sign out of Admin</button>' : ''}</div>
     </div>`;
   if (sub) {
     const m = matchById(sub);
