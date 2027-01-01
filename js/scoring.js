@@ -7,6 +7,7 @@
 //   match.sheet = { setup: { a: [playerIds], b: [playerIds], …rules }, ev: [ … ] }
 //   Chess      ev: { t: 'res', w: 'a' | 'b' | 'd' }
 //   Carrom     ev: { t: 'board', w: 'a' | 'b', p: points, q: true if the queen was covered }
+//              or coin by coin: { t: 'coin', s: 'a' | 'b', c: 'w' | 'k' | 'q', p: playerId } … then { t: 'bend' }
 //   Badminton  ev: { t: 'pt', w: 'a' | 'b' }                       (rally scoring)
 //   Cricket    ev: { t: 'bat', id, end: 's' | 'n' }  a new batter (striker / non-striker end)
 //                  { t: 'bowl', id }                 the bowler for the over
@@ -71,9 +72,37 @@ export function playedBefore(s, m, id) {
     && [...(k.sheet?.setup?.a || []), ...(k.sheet?.setup?.b || [])].includes(id)) || null;
 }
 export const repeatAllowed = (s, game, id) => (s.repeatOK?.[game] || []).includes(id);
-export function blockedFor(s, m, id) { // the earlier match, if this player may not play this one
+const isWoman = (s, id) => (s.players || []).find((p) => p.id === id)?.gender === 'F';
+const leagueOf = (s, m) => (s.matches || []).filter((k) => k.id !== m.id && k.game === m.game && k.stage === 'league');
+const picksIn = (k) => [...(k.sheet?.setup?.a || []), ...(k.sheet?.setup?.b || [])];
+export const leagueCount = (s, m, id) => leagueOf(s, m).filter((k) => k.status !== 'scheduled' && picksIn(k).includes(id)).length;
+// Why this player may not play this match (with .label of the earlier match), or null.
+// Chess / Carrom: one league match each. Badminton: a second league match only once every
+// teammate has played, at most 2 matches, and only one player per team may play twice.
+export function blockedFor(s, m, id, picked = []) {
   if (!ONE_MATCH_GAMES.includes(m.game) || m.stage !== 'league' || repeatAllowed(s, m.game, id)) return null;
-  return playedBefore(s, m, id);
+  const prev = playedBefore(s, m, id);
+  if (!prev) return null;
+  if (m.game !== 'Badminton') return { label: prev.label, why: `already played in ${prev.label}` };
+  if (leagueCount(s, m, id) >= 2) return { label: prev.label, why: 'has already played 2 league matches' };
+  const team = (s.players || []).find((p) => p.id === id)?.team;
+  const mates = squadOf(s, team);
+  const waiting = mates.filter((p) => p.id !== id && !picked.includes(p.id) && !playedBefore(s, m, p.id));
+  if (waiting.length) return { label: prev.label, why: `played in ${prev.label}; ${waiting.length} teammate${waiting.length === 1 ? ' has' : 's have'} not played yet` };
+  const twice = mates.find((p) => p.id !== id && leagueCount(s, m, p.id) >= 2);
+  if (twice) return { label: prev.label, why: `played in ${prev.label}; ${twice.name} has already played a second match` };
+  return null;
+}
+// Rule 17: every team must field a woman in every sport. In the league games, a team's last
+// league match must include a woman if none of its women has played yet.
+export function womanStillNeeded(s, m, side) {
+  const team = m[side];
+  if (!team || !ONE_MATCH_GAMES.includes(m.game) || m.stage !== 'league') return false;
+  if (!squadOf(s, team).some((p) => p.gender === 'F')) return false;
+  const mine = leagueOf(s, m).filter((k) => k.a === team || k.b === team);
+  const sideIn = (k) => (k.a === team ? 'a' : 'b');
+  if (mine.some((k) => k.status !== 'scheduled' && (k.sheet?.setup?.[sideIn(k)] || []).some((id) => isWoman(s, id)))) return false;
+  return !mine.some((k) => k.status === 'scheduled');
 }
 
 export function cleanSetup(s, m, data = {}, admin = false) {
@@ -87,15 +116,25 @@ export function cleanSetup(s, m, data = {}, admin = false) {
     const squad = new Set(squadOf(s, team).map((p) => p.id));
     const stranger = ids.find((id) => !squad.has(id));
     if (stranger) throw new Error('Pick players from the team\'s own squad');
-    if (!admin) { // a player who has played already needs the admin's OK (players already in this match can stay)
+    { // the rules apply to everyone; the admin can allow a player a second match (Admin, Scoring & awards)
       const kept = new Set(m.sheet?.setup?.[side] || []);
       for (const id of ids) {
-        const was = kept.has(id) ? null : blockedFor(s, m, id);
-        if (was) throw new Error(`${(s.players || []).find((p) => p.id === id)?.name || 'A player'} already played in ${was.label}. Only the admin can allow a second match.`);
+        const was = kept.has(id) ? null : blockedFor(s, m, id, ids);
+        if (was) throw new Error(`${(s.players || []).find((p) => p.id === id)?.name || 'A player'} ${was.why}. The admin can allow an exception in Admin, Scoring & awards.`);
+      }
+      if (m.game === 'Badminton' && m.stage === 'league' && ids.filter((id) => !kept.has(id) && playedBefore(s, m, id) && !repeatAllowed(s, m.game, id)).length > 1) {
+        throw new Error('Only one player per team may play a second league match');
       }
     }
     if (ids.length < lo || ids.length > hi) {
       throw new Error(lo === hi ? `Pick ${lo} player${lo > 1 ? 's' : ''} for each team` : `Pick ${lo} to ${hi} players for each team`);
+    }
+    const tname = `Team ${(s.teams || []).find((t) => t.id === team)?.name || ''}`;
+    if (womanStillNeeded(s, m, side) && !ids.some((id) => isWoman(s, id))) {
+      throw new Error(`Rule 17: ${tname} has not fielded a woman in ${m.game} yet, and this is its last league match. Pick a woman.`);
+    }
+    if (m.game === 'Cricket' && squadOf(s, team).some((p) => p.gender === 'F') && !ids.some((id) => isWoman(s, id))) {
+      throw new Error(`Rule 17: ${tname} must include at least one woman in the team`);
     }
     out[side] = ids;
   }
@@ -358,21 +397,50 @@ export function rally(m) {
 }
 
 // ── Carrom ──────────────────────────────────────────
+export const COIN_PTS = { w: 2, k: 1, q: 5 };
+// Coins pocketed by each player: { id: { w, k, q, pts } }
+export function carromCoins(m) {
+  const out = {};
+  for (const e of sheetOf(m).ev || []) {
+    if (e.t !== 'coin' || !e.p) continue;
+    const x = out[e.p] || (out[e.p] = { w: 0, k: 0, q: 0, pts: 0 });
+    x[e.c]++; x.pts += COIN_PTS[e.c] || 0;
+  }
+  return out;
+}
 export function carrom(m) {
   const { setup, ev } = sheetOf(m);
   const to = setup?.to ?? 0;
   const tot = { a: 0, b: 0 };
   const boards = [];
-  let done = false, winner = null;
+  let done = false, winner = null, cur = null;
+  const reached = (w) => { if (to > 0 && (tot.a >= to || tot.b >= to)) { done = true; winner = tot.a === tot.b ? w : tot.a > tot.b ? 'a' : 'b'; } };
   for (const e of ev) {
-    if (done || e.t !== 'board') continue;
+    if (done) continue;
+    if (e.t === 'coin') { // white 2, black 1, queen (covered) 5
+      cur = cur || { pa: 0, pb: 0, q: '', coins: [] };
+      const v = COIN_PTS[e.c] || 0;
+      cur[`p${e.s}`] += v; tot[e.s] += v;
+      if (e.c === 'q') cur.q = e.s;
+      cur.coins.push(e);
+      continue;
+    }
+    if (e.t === 'bend') {
+      if (!cur) continue;
+      const w = cur.pa > cur.pb ? 'a' : cur.pb > cur.pa ? 'b' : '';
+      boards.push({ t: 'board', w, pa: cur.pa, pb: cur.pb, p: Math.max(cur.pa, cur.pb), q: cur.q, coins: cur.coins, a: tot.a, b: tot.b });
+      cur = null;
+      reached(w);
+      continue;
+    }
+    if (e.t !== 'board') continue;
     const pa = e.pa ?? (e.w === 'a' ? e.p : 0), pb = e.pb ?? (e.w === 'b' ? e.p : 0);
     const w = e.w || (pa > pb ? 'a' : 'b');
     tot.a += pa; tot.b += pb;
     boards.push({ ...e, w, pa, pb, p: Math.max(pa, pb), a: tot.a, b: tot.b });
-    if (to > 0 && (tot.a >= to || tot.b >= to)) { done = true; winner = tot.a === tot.b ? w : tot.a > tot.b ? 'a' : 'b'; }
+    reached(w);
   }
-  return { tot, boards, to, done, winner };
+  return { tot, boards, to, done, winner, cur };
 }
 
 // ── Chess ───────────────────────────────────────────
@@ -408,8 +476,16 @@ export function summary(m) {
   return { done: c.done, winner: c.winner, scoreA: pts('a'), scoreB: pts('b'), note: '' };
 }
 
+// Cricket: the innings' last over must go to a woman if no woman has bowled yet (and one is in the XI).
+export function womanOverNeeded(s, st, inn) {
+  const fielding = st[other(inn.side)] || [];
+  if (!fielding.some((id) => isWoman(s, id))) return false;
+  if (inn.bowl.some((b) => b.balls > 0 && isWoman(s, b.id))) return false;
+  return Math.floor(inn.balls / 6) >= (st.overs || 6) - 1;
+}
+
 // ── Checking a scorer's tap before it is saved ──────
-export function checkEvent(m, raw) {
+export function checkEvent(m, raw, s = null) {
   const e = raw || {};
   const st = sheetOf(m).setup;
   if (!st) throw new Error('Pick the players first');
@@ -419,8 +495,19 @@ export function checkEvent(m, raw) {
     return { t: 'res', w: e.w };
   }
   if (m.game === 'Carrom') {
+    const cm = carrom(m);
+    if (cm.done) throw new Error(`The game is over: a side has reached ${st.to}`);
+    if (e.t === 'coin') {
+      if (!['a', 'b'].includes(e.s) || !COIN_PTS[e.c]) throw new Error('Tap a white, black or queen button');
+      if (e.c === 'q' && cm.cur?.q) throw new Error('The queen is already covered on this board');
+      return { t: 'coin', s: e.s, c: e.c, p: (st[e.s] || []).includes(e.p) ? e.p : '' };
+    }
+    if (e.t === 'bend') {
+      if (!cm.cur) throw new Error('Tap the coins pocketed on this board first');
+      return { t: 'bend' };
+    }
     if (e.t !== 'board') throw new Error('Enter the board points');
-    if (carrom(m).done) throw new Error(`The game is over: a side has reached ${st.to}`);
+    if (cm.cur) throw new Error('End the board being tapped first, or undo its coins');
     if (e.pa !== undefined || e.pb !== undefined) { // points for both teams
       const pa = Math.round(Number(e.pa) || 0), pb = Math.round(Number(e.pb) || 0);
       if (pa < 0 || pb < 0 || pa > 40 || pb > 40) throw new Error('Board points must be from 0 to 40');
@@ -458,6 +545,7 @@ export function checkEvent(m, raw) {
     const max = st.maxPerBowler || 0;
     const done = Math.floor((inn.bowl.find((x) => x.id === e.id)?.balls || 0) / 6);
     if (max && done >= max) throw new Error(`Each bowler can bowl at most ${max} over${max === 1 ? '' : 's'}`);
+    if (s && womanOverNeeded(s, st, inn) && !isWoman(s, e.id)) throw new Error('Rule: at least 1 over must be bowled by a woman. This is the last over, so pick a woman bowler.');
     return { t: 'bowl', id: e.id };
   }
   if (e.t === 'swap') { if (!inn.s && !inn.n) throw new Error('No batters in'); return { t: 'swap' }; }
@@ -553,7 +641,7 @@ export function scoreOp(s, body) {
     case 'ev': {
       if (m.status !== 'live') throw new Error('This match is not live');
       sameLength();
-      const e = checkEvent(m, body.ev);
+      const e = checkEvent(m, body.ev, s);
       sheet().ev.push(e);
       return null;
     }

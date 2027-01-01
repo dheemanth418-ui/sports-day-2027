@@ -1,24 +1,24 @@
-import { createStore } from './store.js?v=20261231f';
-import { sfx } from './sfx.js?v=20261231f';
-import { readPicture } from './picture.js?v=20261231f';
+import { createStore } from './store.js?v=20261231g';
+import { sfx } from './sfx.js?v=20261231g';
+import { readPicture } from './picture.js?v=20261231g';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261231f';
+} from './auction.js?v=20261231g';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
   leaguePointsFor,
-} from './fixtures.js?v=20261231f';
+} from './fixtures.js?v=20261231g';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261231f';
+} from './points.js?v=20261231g';
 import {
-  ONE_MATCH_GAMES, blockedFor, repeatAllowed,
+  ONE_MATCH_GAMES, blockedFor, repeatAllowed, womanStillNeeded,
   squadActions,
-  scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
+  scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, carromCoins, COIN_PTS, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261231f';
+} from './scoring.js?v=20261231g';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -2046,8 +2046,15 @@ function carromDetail(m) {
   return `<section class="card panel">
     <h2>${c.to ? `First to ${c.to} points` : '15-minute match: the higher score wins'}</h2>
     ${c.boards.length ? `<div class="table-wrap"><table class="tbl sc"><thead><tr><th>Board</th><th>Won by</th><th class="num">${esc(A?.name)}</th><th class="num">${esc(B?.name)}</th><th class="num">Total</th></tr></thead>
-      <tbody>${c.boards.map((b, i) => `<tr><td>${i + 1}</td><td>${teamBadge(teamById(m[b.w]))}${b.q ? ` <span title="Queen covered by Team ${esc(teamById(m[b.q === true ? b.w : b.q])?.name)}">👑</span>` : ''}</td><td class="num ${b.w === 'a' ? 'win' : ''}">+${b.pa}</td><td class="num ${b.w === 'b' ? 'win' : ''}">+${b.pb}</td><td class="num">${b.a}–${b.b}</td></tr>`).join('')}</tbody></table></div>`
-      : '<p class="muted" style="margin:0">No boards played yet.</p>'}
+      <tbody>${c.boards.map((b, i) => `<tr><td>${i + 1}</td><td>${b.w ? teamBadge(teamById(m[b.w])) : '<span class="muted">level</span>'}${b.q ? ` <span title="Queen covered by Team ${esc(teamById(m[b.q === true ? b.w : b.q])?.name)}">👑</span>` : ''}</td><td class="num ${b.w === 'a' ? 'win' : ''}">+${b.pa}</td><td class="num ${b.w === 'b' ? 'win' : ''}">+${b.pb}</td><td class="num">${b.a}–${b.b}</td></tr>`).join('')}</tbody></table></div>`
+      : c.cur ? '' : '<p class="muted" style="margin:0">No boards played yet.</p>'}
+    ${c.cur ? `<p class="coin-live">🎯 Board ${c.boards.length + 1} in play: <b>${esc(A?.name)} ${c.cur.pa}</b> – <b>${c.cur.pb} ${esc(B?.name)}</b> <span class="coin-trail-inline">${c.cur.coins.map((x) => (x.c === 'w' ? '⚪' : x.c === 'k' ? '⚫' : '👑')).join('')}</span></p>` : ''}
+    ${(() => {
+      const coins = carromCoins(m);
+      const ids = [...(m.sheet?.setup?.a || []), ...(m.sheet?.setup?.b || [])].filter((id) => coins[id]);
+      return ids.length ? `<h3 class="mini-head" style="margin-top:14px">Coins by player</h3><div class="table-wrap"><table class="tbl sc"><thead><tr><th>Player</th><th class="num">⚪</th><th class="num">⚫</th><th class="num">👑</th><th class="num">Points</th></tr></thead>
+        <tbody>${ids.sort((x, y) => coins[y].pts - coins[x].pts).map((id) => `<tr><td>${esc(pname(id))}${fem(id)}</td><td class="num">${coins[id].w}</td><td class="num">${coins[id].k}</td><td class="num">${coins[id].q}</td><td class="num"><b>${coins[id].pts}</b></td></tr>`).join('')}</tbody></table></div>` : '';
+    })()}
   </section>`;
 }
 
@@ -2226,10 +2233,12 @@ function pickList(m, side, type, max) {
   return `<fieldset class="pick" style="${teamVars(t)}"><legend><span class="swatch"></span> Team ${esc(t?.name)} <span class="muted small">${max === 1 ? 'pick 1' : `pick ${max}`}</span></legend>
     <div class="pick-grid">${squad.map((p) => {
       const was = chosen.has(p.id) ? null : blockedFor(S, m, p.id);
-      const locked = was && !store.isAdmin();
-      return `<label class="pchip ${was ? 'played' : ''} ${locked ? 'off' : ''}" title="${was ? `Played in ${esc(was.label)}${locked ? ': ask the admin to allow a second match' : ': you are the admin, you can still pick'}` : ''}"><input type="${type}" name="${side}" value="${p.id}" ${chosen.has(p.id) ? 'checked' : ''} ${locked ? 'disabled' : ''}><span>${esc(p.name)}${p.gender === 'F' ? ' ♀' : ''}${was ? `<small>played · ${esc(was.label)}${locked ? '' : ' (admin OK)'}</small>` : repeatAllowed(S, m.game, p.id) && ONE_MATCH_GAMES.includes(m.game) ? '<small>allowed again</small>' : ''}</span></label>`;
+      const locked = !!was;
+      return `<label class="pchip ${was ? 'played' : ''} ${locked ? 'off' : ''}" title="${was ? `${esc(p.name)} ${esc(was.why)}: the admin can allow an exception` : ''}"><input type="${type}" name="${side}" value="${p.id}" ${chosen.has(p.id) ? 'checked' : ''} ${locked ? 'disabled' : ''}><span>${esc(p.name)}${p.gender === 'F' ? ' ♀' : ''}${was ? `<small>${esc(was.why)}</small>` : repeatAllowed(S, m.game, p.id) && ONE_MATCH_GAMES.includes(m.game) ? '<small>allowed again</small>' : ''}</span></label>`;
     }).join('')}</div>
-    ${ONE_MATCH_GAMES.includes(m.game) ? '<p class="muted small" style="margin:6px 0 0">Each player plays one match in this game. Greyed-out players have played already; the admin can allow a second match.</p>' : ''}</fieldset>`;
+    ${womanStillNeeded(S, m, side) ? `<p class="rule-warn">♀ Rule 17: Team ${esc(t?.name)} has not fielded a woman in ${esc(m.game)} yet and this is its last league match. Pick a woman.</p>` : ''}
+    ${m.game === 'Cricket' && squadOf(S, m[side]).some((p) => p.gender === 'F') ? '<p class="muted small" style="margin:6px 0 0">Include at least one woman: one over must be bowled by a woman.</p>' : ''}
+    ${ONE_MATCH_GAMES.includes(m.game) && m.stage === 'league' ? `<p class="muted small" style="margin:6px 0 0">${m.game === 'Badminton' ? 'A player may play a second league match only after every teammate has played once, at most 2 matches, and only one player per team.' : 'Each player plays one league match.'} Greyed-out players cannot play; the admin can allow an exception in Admin, Scoring &amp; awards.</p>` : ''}</fieldset>`;
 }
 
 function setupForm(m) {
@@ -2275,11 +2284,85 @@ function setupForm(m) {
 const finishBar = (m, sm, text) => `<div class="sc-finish card"><b>${text}</b><div class="row">${m.game === 'Cricket' ? momPicker(m, true) : ''}<button class="btn gold lg" data-act="sc-finish" data-id="${m.id}">✓ Save result</button><button class="btn ghost" data-act="sc-undo" data-id="${m.id}">↶ Undo last</button></div></div>`;
 const finishEarly = (m) => `<button class="btn ghost sm" data-act="sc-finish-early" data-id="${m.id}">⏱ Finish now (time up / retired)</button>`;
 
+// ── Chess clock (on the scorer's phone; kept through reloads) ──
+const chessClock = (() => {
+  let m = null, st = null, timer = null, el = null;
+  const key = (id) => `sd-cc-${id}`;
+  const fresh = (min) => ({ min, left: { a: min * 60000, b: min * 60000 }, turn: null, at: 0, white: 'a', flag: null });
+  const save = () => { try { localStorage.setItem(key(m.id), JSON.stringify(st)); } catch { /* private mode */ } };
+  const load = () => { try { return JSON.parse(localStorage.getItem(key(m.id))) || null; } catch { return null; } };
+  const now = (side) => Math.max(0, st.left[side] - (st.turn === side ? Date.now() - st.at : 0));
+  const fmt = (ms) => { const t = Math.ceil(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+  const other = (x) => (x === 'a' ? 'b' : 'a');
+  const stop = () => { if (st.turn) { st.left[st.turn] = now(st.turn); st.turn = null; } };
+  function press(side) { // the player on this side finished their move
+    if (st.flag) return;
+    if (!st.turn) { if (side === st.white) return; st.turn = st.white; st.at = Date.now(); } // Black presses to start White's clock
+    else if (st.turn !== side) return;
+    else { st.left[side] = now(side); st.turn = other(side); st.at = Date.now(); }
+    navigator.vibrate?.(25);
+    save(); draw();
+  }
+  function draw() {
+    if (!el) return;
+    for (const side of ['a', 'b']) {
+      const ms = now(side);
+      if (!st.flag && st.turn === side && ms <= 0) { stop(); st.flag = side; save(); sfx.play('error'); navigator.vibrate?.([200, 100, 200]); }
+      const h = el.querySelector(`[data-cc="${side}"]`);
+      h.querySelector('.cc-time').textContent = st.flag === side ? '0:00' : fmt(ms);
+      h.classList.toggle('on', st.turn === side);
+      h.classList.toggle('low', ms < 30000 && !st.flag);
+      h.classList.toggle('flag', st.flag === side);
+      h.querySelector('.cc-colour').textContent = st.white === side ? '♔ White' : '♚ Black';
+    }
+    const mid = el.querySelector('.cc-msg');
+    mid.innerHTML = st.flag ? `⏰ <b>${esc(pname(m.sheet.setup[st.flag][0]))}</b> ran out of time`
+      : !st.turn ? (st.at ? 'Paused: the player to move taps their side… or ▶' : `Black (${esc(pname(m.sheet.setup[other(st.white)][0]))}) taps their side to start White's clock`)
+      : 'Tap your side after each move';
+    el.querySelector('[data-cc-act="pause"]').textContent = st.turn ? '⏸ Pause' : '▶ Resume';
+    el.querySelector('[data-cc-act="pause"]').disabled = !st.at || !!st.flag;
+    el.querySelector('[data-cc-act="win"]').hidden = !st.flag;
+    if (st.flag) el.querySelector('[data-cc-act="win"]').textContent = `Save: ${pname(m.sheet.setup[other(st.flag)][0])} wins on time`;
+  }
+  function close() { clearInterval(timer); timer = null; el?.remove(); el = null; document.body.classList.remove('cc-lock'); }
+  function open(match) {
+    close(); m = match; st = load() || fresh(m.stage === 'league' || m.stage === 'final' || m.stage === 'third' ? 10 : 5);
+    const half = (side) => `<button class="cc-half ${side === 'b' ? 'top' : ''}" data-cc="${side}" style="${teamVars(teamById(m[side]))}"><span class="cc-colour"></span><span class="cc-time"></span><span class="cc-name">${esc(pname(m.sheet.setup[side][0]))} · Team ${esc(teamById(m[side])?.name)}</span></button>`;
+    el = document.createElement('div');
+    el.className = 'cc'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Chess clock');
+    el.innerHTML = `${half('b')}<div class="cc-mid"><p class="cc-msg"></p><div class="cc-btns">
+      <button class="btn sm" data-cc-act="pause"></button>
+      <button class="btn sm ghost" data-cc-act="white">⇅ Swap colours</button>
+      <select class="input sm" data-cc-act="min">${[3, 5, 10, 15].map((n) => `<option value="${n}" ${n === st.min ? 'selected' : ''}>${n} min each</option>`).join('')}</select>
+      <button class="btn sm ghost" data-cc-act="reset">⟲ Reset</button>
+      <button class="btn sm ghost" data-cc-act="close">✕ Close</button>
+      <button class="btn sm gold" data-cc-act="win" hidden></button></div></div>${half('a')}`;
+    el.addEventListener('click', (ev) => {
+      const h = ev.target.closest('[data-cc]');
+      if (h) return press(h.dataset.cc);
+      const a = ev.target.closest('[data-cc-act]')?.dataset.ccAct;
+      if (a === 'pause') { if (st.turn) { st.left[st.turn] = now(st.turn); st.paused = st.turn; st.turn = null; } else if (st.paused) { st.turn = st.paused; st.at = Date.now(); st.paused = null; } save(); draw(); }
+      if (a === 'white' && !st.turn && !st.flag) { st.white = other(st.white); save(); draw(); }
+      if (a === 'reset') confirmModal('Reset the clock?', 'Both players go back to the full time.', 'Reset', () => { st = fresh(st.min); save(); draw(); });
+      if (a === 'close') close();
+      if (a === 'win') { const w = other(st.flag); close(); handlers['sc-chess']({ dataset: { id: m.id, w } }); }
+    });
+    el.querySelector('[data-cc-act="min"]').addEventListener('change', (ev) => {
+      if (st.at && !confirm('Change the time? Both clocks restart.')) { ev.target.value = st.min; return; }
+      st = { ...fresh(Number(ev.target.value)), white: st.white }; save(); draw();
+    });
+    document.body.append(el); document.body.classList.add('cc-lock');
+    draw(); timer = setInterval(draw, 200);
+  }
+  return { open, close };
+})();
+
 function chessPad(m) {
   const A = teamById(m.a), B = teamById(m.b);
   const one = (side) => esc(pname(m.sheet.setup[side][0]));
   return `<div class="card panel center">
     <div class="sc-players"><span style="${teamVars(A)}" class="team-ink">${one('a')}${fem(m.sheet.setup.a[0])}</span><span class="vs">vs</span><span style="${teamVars(B)}" class="team-ink">${one('b')}${fem(m.sheet.setup.b[0])}</span></div>
+    <button class="btn teal lg cc-open" data-act="cc-open" data-id="${m.id}">⏱ Open chess clock</button>
     <p class="muted">When the game ends, tap the result.</p>
     <div class="sc-big3">
       <button class="sc-side" style="${teamVars(A)}" data-act="sc-chess" data-id="${m.id}" data-w="a">🏆 ${one('a')} wins</button>
@@ -2296,6 +2379,22 @@ function carromPad(m) {
   const side = (s, t) => `<label class="field cb-pts" style="${teamVars(t)}"><span><span class="swatch"></span> Team ${esc(t?.name)} points</span><input class="input" type="number" name="p${s}" min="0" max="40" inputmode="numeric" placeholder="0"></label>`;
   return `<div class="card panel">
     <div class="sc-total"><div style="${teamVars(A)}"><span class="team-ink">${esc(A?.name)}</span><b>${c.tot.a}</b><small>${sidePlayers(m, 'a')}</small></div><div class="muted">${c.to ? `first to ${c.to}` : '15 min'}</div><div style="${teamVars(B)}"><span class="team-ink">${esc(B?.name)}</span><b>${c.tot.b}</b><small>${sidePlayers(m, 'b')}</small></div></div>
+    <div class="coin-board">
+      <h3 class="mini-head">Board ${c.boards.length + 1}${c.cur ? ` · this board ${c.cur.pa}–${c.cur.pb}` : ''}</h3>
+      <div class="coin-pad">${['a', 'b'].map((sd) => {
+        const t = teamById(m[sd]);
+        return `<div class="coin-team" style="${teamVars(t)}"><div class="coin-team-h"><span class="swatch"></span> Team ${esc(t?.name)}<b>${c.cur ? `+${c.cur[`p${sd}`]}` : ''}</b></div>
+          ${(m.sheet.setup[sd] || []).map((id) => `<div class="coin-row"><span class="coin-name">${esc(pname(id).split(' ')[0])}${fem(id)}</span>
+            <button class="coin w" data-act="sc-coin" data-id="${m.id}" data-s="${sd}" data-c="w" data-p="${id}" aria-label="White coin by ${esc(pname(id))}">⚪<small>+2</small></button>
+            <button class="coin k" data-act="sc-coin" data-id="${m.id}" data-s="${sd}" data-c="k" data-p="${id}" aria-label="Black coin by ${esc(pname(id))}">⚫<small>+1</small></button>
+            <button class="coin q" data-act="sc-coin" data-id="${m.id}" data-s="${sd}" data-c="q" data-p="${id}" ${c.cur?.q ? 'disabled' : ''} aria-label="Queen covered by ${esc(pname(id))}">👑<small>+5</small></button></div>`).join('')}
+        </div>`;
+      }).join('')}</div>
+      ${c.cur ? `<p class="coin-trail">${c.cur.coins.map((x) => `<span style="${teamVars(teamById(m[x.s]))}">${x.c === 'w' ? '⚪' : x.c === 'k' ? '⚫' : '👑'} ${esc(pname(x.p).split(' ')[0] || teamById(m[x.s])?.name)}</span>`).join('')}</p>` : ''}
+      <p class="muted small" style="margin:6px 0 0">Tap the player and coin each time one is pocketed: white +2, black +1. Queen: tap 👑 (+5) once it is covered, then tap the covering coin too.</p>
+      <div class="row" style="margin-top:10px"><button class="btn gold lg" data-act="sc-bend" data-id="${m.id}" ${c.cur ? '' : 'disabled'}>✓ End board ${c.boards.length + 1}</button></div>
+    </div>
+    <details class="coin-alt"><summary>Or enter a board's totals</summary>
     <form data-form="sc-board" data-id="${m.id}" class="sc-board">
       <h3 class="mini-head">Board ${c.boards.length + 1}: points for each team</h3>
       <div class="grid-2">${side('a', A)}${side('b', B)}</div>
@@ -2304,10 +2403,11 @@ function carromPad(m) {
         ${['a', 'b'].map((s) => `<label class="check" style="${teamVars(teamById(m[s]))}"><input type="radio" name="q" value="${s}"> Team ${esc(teamById(m[s])?.name)}</label>`).join('')}
       </div></div>
       <p class="muted small" style="margin:0">The team with more points wins the board. Leave a box empty for 0.</p>
-      <button class="btn gold lg">+ Add board</button>
+      <button class="btn ghost">+ Add board totals</button>
     </form>
-    ${c.boards.length ? `<button class="btn teal lg" style="width:100%;margin-top:12px" data-act="sc-carrom-end" data-id="${m.id}">⏱ Time up: ${c.tot.a === c.tot.b ? 'scores level, tie-break' : `Team ${esc(teamById(m[c.tot.a > c.tot.b ? 'a' : 'b'])?.name)} win ${Math.max(c.tot.a, c.tot.b)}–${Math.min(c.tot.a, c.tot.b)}`}</button>` : ''}
-    <div class="row" style="margin-top:10px"><button class="btn ghost" data-act="sc-undo" data-id="${m.id}" ${evCount(m) ? '' : 'disabled'}>↶ Undo last board</button>${finishEarly(m)}</div>
+    </details>
+    ${c.boards.length || c.cur ? `<button class="btn teal lg" style="width:100%;margin-top:12px" data-act="sc-carrom-end" data-id="${m.id}">⏱ Time up: ${c.tot.a === c.tot.b ? 'scores level, tie-break' : `Team ${esc(teamById(m[c.tot.a > c.tot.b ? 'a' : 'b'])?.name)} win ${Math.max(c.tot.a, c.tot.b)}–${Math.min(c.tot.a, c.tot.b)}`}</button>` : ''}
+    <div class="row" style="margin-top:10px"><button class="btn ghost" data-act="sc-undo" data-id="${m.id}" ${evCount(m) ? '' : 'disabled'}>↶ Undo last</button>${finishEarly(m)}</div>
   </div>${carromDetail(m)}`;
 }
 
@@ -2520,7 +2620,7 @@ function adminScoring() {
 
     <form class="panel card" data-form="sc-repeat">
       <h2>🔁 Allow a second match</h2>
-      <p class="muted small" style="margin-top:0">In Chess, Carrom and Badminton each player plays one match. Allow a player here and any scorer can pick them again for that game. (On your own admin screen you can always pick them.)</p>
+      <p class="muted small" style="margin-top:0">The rules limit how many league matches a player may play (Chess and Carrom: one; Badminton: a second only in turn). Allow a player here and any scorer can pick them again for that game.</p>
       <div class="grid-4">
         <label class="field">Game<select class="input" name="game">${ONE_MATCH_GAMES.map((g) => `<option value="${g}">${GAME_ICON[g]} ${g}</option>`).join('')}</select></label>
         <label class="field">Player<select class="input" name="player" required><option value="">Choose…</option>${S.players.filter((p) => p.team).sort((a, b) => a.name.localeCompare(b.name)).map((p) => `<option value="${p.id}">${esc(p.name)} · ${esc(teamById(p.team)?.name)}</option>`).join('')}</select></label>
@@ -3783,6 +3883,9 @@ const handlers = {
       <div class="foot"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn gold">Retire</button></div>`, (fd) => { tap(m, { t: 'retire', id: fd.get('id') }); });
   },
   'sc-end-inn': (el) => confirmModal('End this innings?', 'Use this only if the innings closes early (e.g. the team runs out of batters). Innings also end by themselves after the last over, when all out, or when the target is reached.', 'End innings', () => { tap(matchById(el.dataset.id), { t: 'end' }); }),
+  'sc-coin': (el) => { const m = matchById(el.dataset.id); navigator.vibrate?.(15); tap(m, { t: 'coin', s: el.dataset.s, c: el.dataset.c, p: el.dataset.p }); },
+  'sc-bend': (el) => { const m = matchById(el.dataset.id); tap(m, { t: 'bend' }); },
+  'cc-open': (el) => chessClock.open(matchById(el.dataset.id)),
   'sc-chess': (el) => {
     const m = matchById(el.dataset.id);
     const w = el.dataset.w;
