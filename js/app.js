@@ -1,24 +1,24 @@
-import { createStore } from './store.js?v=20261231m';
-import { sfx } from './sfx.js?v=20261231m';
-import { readPicture } from './picture.js?v=20261231m';
+import { createStore } from './store.js?v=20261231n';
+import { sfx } from './sfx.js?v=20261231n';
+import { readPicture } from './picture.js?v=20261231n';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261231m';
+} from './auction.js?v=20261231n';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
   leaguePointsFor,
-} from './fixtures.js?v=20261231m';
+} from './fixtures.js?v=20261231n';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261231m';
+} from './points.js?v=20261231n';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed, womanStillNeeded,
   squadActions,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, carromCoins, COIN_PTS, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261231m';
+} from './scoring.js?v=20261231n';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -2349,7 +2349,11 @@ const chessClock = (() => {
       const a = ev.target.closest('[data-cc-act]')?.dataset.ccAct;
       if (a === 'pause') { if (st.turn) { st.left[st.turn] = now(st.turn); st.paused = st.turn; st.turn = null; } else if (st.paused) { st.turn = st.paused; st.at = Date.now(); st.paused = null; } save(); draw(); }
       if (a === 'white' && !st.turn && !st.flag) { st.white = other(st.white); save(); draw(); }
-      if (a === 'reset') confirmModal('Reset the clock?', 'Both players go back to the full time.', 'Reset', () => { st = fresh(st.min); save(); draw(); });
+      if (a === 'reset') { // the clock covers the screen, so confirm on the button itself: tap twice
+        const b = ev.target.closest('[data-cc-act="reset"]');
+        if (b.classList.contains('arm')) { clearTimeout(b._t); b.classList.remove('arm'); b.textContent = '⟲ Reset'; st = { ...fresh(st.min), white: st.white }; save(); draw(); navigator.vibrate?.(40); }
+        else { b.classList.add('arm'); b.textContent = 'Tap again to reset'; b._t = setTimeout(() => { b.classList.remove('arm'); b.textContent = '⟲ Reset'; }, 3000); }
+      }
       if (a === 'close') close();
       if (a === 'win') { const w = other(st.flag); close(); handlers['sc-chess']({ dataset: { id: m.id, w } }); }
     });

@@ -1519,3 +1519,4 @@ body.cc-lock { overflow: hidden; }
   font-size: 15px; text-decoration: none; box-shadow: -2px 3px 10px rgba(0, 0, 0, 0.18); opacity: 0.85; }
 #scorer-tab:hover, #scorer-tab:focus-visible { opacity: 1; width: 34px; }
 body[data-area="score"] #scorer-tab, body[data-area="admin"] #scorer-tab, body.projector #scorer-tab { display: none; }
+.cc-btns [data-cc-act="reset"].arm { background: #c0392b; color: #fff; border-color: #c0392b; }
