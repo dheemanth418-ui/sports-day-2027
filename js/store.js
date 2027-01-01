@@ -3,9 +3,9 @@
 // LocalStore  → this browser only (tabs on the same computer stay in sync)
 // FirebaseStore → Firestore real-time document, shared with every viewer
 
-import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261231h';
-import { defaultState } from './auction.js?v=20261231h';
-import { scoreOp } from './scoring.js?v=20261231h';
+import { FIREBASE_CONFIG, ADMIN_EMAILS } from './config.js?v=20261231i';
+import { defaultState } from './auction.js?v=20261231i';
+import { scoreOp } from './scoring.js?v=20261231i';
 
 const KEY = 'sd2027_state';
 const PW_KEY = 'sd2027_admin_hash';

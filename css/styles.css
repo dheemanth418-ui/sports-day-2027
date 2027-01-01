@@ -1457,24 +1457,36 @@ body.projector #tabbar { display: none !important; }
 @media (max-width: 760px) { .team-filter { display: flex; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; } .team-filter .chip { flex: none; } }
 .rule-warn { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: rgba(236, 72, 153, .14); border: 1px solid rgba(236, 72, 153, .45); font-size: 13px; font-weight: 600; }
 
-/* ── Carrom: coin by coin ── */
-.coin-pad { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.coin-team { border: 2px solid var(--team, var(--line)); border-radius: 14px; padding: 8px; background: color-mix(in srgb, var(--team, #888) 12%, transparent); }
-.coin-team-h { display: flex; align-items: center; gap: 6px; font-weight: 700; margin-bottom: 6px; }
-.coin-team-h b { margin-left: auto; font-size: 18px; }
-.coin-row { display: grid; grid-template-columns: 1fr repeat(4, 44px); gap: 5px; align-items: center; margin-top: 6px; }
-.coin-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.coin { height: 48px; border-radius: 12px; border: 1px solid var(--line); background: var(--card, #1b1f2a); font-size: 20px; line-height: 1; display: grid; place-items: center; padding: 2px; cursor: pointer; touch-action: manipulation; }
-.coin small { font-size: 10px; font-weight: 700; color: var(--muted); }
-.coin.w { background: #f4f1e8; color: #222; } .coin.w small { color: #555; }
-.coin.k { background: #202020; color: #fff; }
-.coin.q { background: linear-gradient(135deg, #e11d48, #9f1239); color: #fff; } .coin.q small { color: #ffe4e6; }
-.coin:active { transform: scale(.93); }
-.coin:disabled { opacity: .35; }
-.coin-trail { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 0; }
-.coin-trail span { font-size: 12px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--team, var(--line)); }
+/* ── Carrom: coin by coin (team buttons) ── */
+.coin-board-h { display: flex; align-items: baseline; justify-content: space-between; margin: 4px 0 10px; font-weight: 800; font-size: 15px; letter-spacing: .02em; }
+.coin-board-score { font-size: 22px; font-variant-numeric: tabular-nums; }
+.coin-pad { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.coin-team { border-radius: 16px; padding: 12px; background: color-mix(in srgb, var(--team, #888) 10%, var(--card, #fff)); border: 1px solid color-mix(in srgb, var(--team, #888) 45%, transparent); border-top: 5px solid var(--team, #888); }
+.coin-team-h { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.coin-team-name { font-weight: 800; font-size: 16px; }
+.coin-team-h b { margin-left: auto; font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; }
+.cbtns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.cbtn { position: relative; min-width: 0; min-height: 84px; border-radius: 14px; border: 1px solid rgba(0,0,0,.12); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  font: inherit; cursor: pointer; touch-action: manipulation; box-shadow: 0 2px 0 rgba(0,0,0,.15); transition: transform .08s; padding: 6px 4px; }
+.cbtn:active { transform: translateY(2px) scale(.97); box-shadow: none; }
+.cbtn:disabled { opacity: .35; }
+.cdot { width: 26px; height: 26px; border-radius: 50%; display: block; }
+.clabel { font-size: 12px; font-weight: 700; line-height: 1.1; text-align: center; }
+.cpts { font-size: 15px; font-weight: 800; min-height: 1em; }
+.cbtn.w { background: #fbf8f1; color: #1f2937; } .cbtn.w .cdot { background: radial-gradient(circle at 35% 35%, #fff, #e7e1d3); border: 2px solid #cfc6b2; }
+.cbtn.k { background: #1f2329; color: #fff; } .cbtn.k .cdot { background: radial-gradient(circle at 35% 35%, #555, #0b0b0b); border: 2px solid #000; }
+.cbtn.q { background: #be123c; color: #fff; } .cbtn.q .cdot { background: radial-gradient(circle at 35% 35%, #fb7185, #9f1239); border: 2px solid #fecdd3; }
+.cbtn.f { background: #fff1f2; color: #9f1239; border-color: #fecdd3; } .cbtn.f .cdot { background: none; border: 3px solid #e11d48; position: relative; }
+.cbtn.f .cdot::after { content: '✕'; position: absolute; inset: 0; display: grid; place-items: center; font-weight: 900; font-size: 15px; color: #e11d48; }
+.coin-fouls { margin: 10px 0 0; font-size: 13px; padding: 6px 10px; border-radius: 10px; background: rgba(245, 158, 11, .15); }
+.coin-fouls.due { background: rgba(225, 29, 72, .14); }
+.coin-trail { display: flex; flex-wrap: wrap; gap: 5px; margin: 12px 0 0; }
+.ct { font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--team, #888) 22%, transparent); border: 1px solid var(--team, #888); font-variant-numeric: tabular-nums; }
+.ct.f { background: #ffe4e6; color: #9f1239; }
+.coin-hint { margin: 10px 0 0; }
+.coin-end { width: 100%; margin-top: 10px; }
 .coin-alt { margin-top: 12px; } .coin-alt summary { cursor: pointer; color: var(--muted); font-size: 13px; }
-@media (max-width: 560px) { .coin-pad { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .coin-pad { grid-template-columns: minmax(0, 1fr); } .cbtn { min-height: 76px; } .clabel { font-size: 11px; } .coin-team { padding: 10px; } }
 
 /* ── Chess clock ── */
 .cc-open { width: 100%; margin: 10px 0; }
@@ -1498,5 +1510,3 @@ body.cc-lock { overflow: hidden; }
 .cc-btns [hidden] { display: none !important; }
 .cc-btns .btn.ghost { color: #e5e7eb; border: 1px solid #4b5563; background: #1f2430; }
 .cc-btns .btn.ghost:disabled, .cc-btns .btn:disabled { opacity: .45; }
-.coin.f { background: #3f1d1d; color: #fff; border-color: #7f1d1d; } .coin.f small { color: #fecaca; }
-.coin-fouls { font-size: 12px; margin: 2px 0 4px; color: var(--text, inherit); }

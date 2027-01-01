@@ -1,24 +1,24 @@
-import { createStore } from './store.js?v=20261231h';
-import { sfx } from './sfx.js?v=20261231h';
-import { readPicture } from './picture.js?v=20261231h';
+import { createStore } from './store.js?v=20261231i';
+import { sfx } from './sfx.js?v=20261231i';
+import { readPicture } from './picture.js?v=20261231i';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261231h';
+} from './auction.js?v=20261231i';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
   leaguePointsFor,
-} from './fixtures.js?v=20261231h';
+} from './fixtures.js?v=20261231i';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261231h';
+} from './points.js?v=20261231i';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed, womanStillNeeded,
   squadActions,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, carromCoins, COIN_PTS, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261231h';
+} from './scoring.js?v=20261231i';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -2380,21 +2380,20 @@ function carromPad(m) {
   return `<div class="card panel">
     <div class="sc-total"><div style="${teamVars(A)}"><span class="team-ink">${esc(A?.name)}</span><b>${c.tot.a}</b><small>${sidePlayers(m, 'a')}</small></div><div class="muted">${c.to ? `first to ${c.to}` : '15 min'}</div><div style="${teamVars(B)}"><span class="team-ink">${esc(B?.name)}</span><b>${c.tot.b}</b><small>${sidePlayers(m, 'b')}</small></div></div>
     <div class="coin-board">
-      <h3 class="mini-head">Board ${c.boards.length + 1}${c.cur ? ` · this board ${c.cur.pa}–${c.cur.pb}` : ''}</h3>
+      <div class="coin-board-h"><span>Board ${c.boards.length + 1}</span>${c.cur ? `<span class="coin-board-score">${c.cur.pa} – ${c.cur.pb}</span>` : '<span class="muted small">tap a coin to start</span>'}</div>
       <div class="coin-pad">${['a', 'b'].map((sd) => {
         const t = teamById(m[sd]);
-        return `<div class="coin-team" style="${teamVars(t)}"><div class="coin-team-h"><span class="swatch"></span> Team ${esc(t?.name)}<b>${c.cur ? `${c.cur[`p${sd}`] >= 0 ? '+' : ''}${c.cur[`p${sd}`]}` : ''}</b></div>
-          ${c.cur && (c.cur.fouls[sd] || c.cur.due[sd]) ? `<div class="coin-fouls">❌ Striker fouls: ${c.cur.fouls[sd]}${c.cur.fouls[sd] === 1 ? ' (warning: next foul, a black goes back)' : ''}${c.cur.back[sd] ? ` · ⚫ ${c.cur.back[sd]} returned` : ''}${c.cur.due[sd] ? ` · <b>⚫ ${c.cur.due[sd]} due</b>: the next black goes back` : ''}</div>` : ''}
-          ${(m.sheet.setup[sd] || []).map((id) => `<div class="coin-row"><span class="coin-name">${esc(pname(id).split(' ')[0])}${fem(id)}</span>
-            <button class="coin w" data-act="sc-coin" data-id="${m.id}" data-s="${sd}" data-c="w" data-p="${id}" aria-label="White coin by ${esc(pname(id))}">⚪<small>+2</small></button>
-            <button class="coin k" data-act="sc-coin" data-id="${m.id}" data-s="${sd}" data-c="k" data-p="${id}" aria-label="Black coin by ${esc(pname(id))}">⚫<small>+1</small></button>
-            <button class="coin q" data-act="sc-coin" data-id="${m.id}" data-s="${sd}" data-c="q" data-p="${id}" ${c.cur?.q ? 'disabled' : ''} aria-label="Queen covered by ${esc(pname(id))}">👑<small>+5</small></button>
-            <button class="coin f" data-act="sc-foul" data-id="${m.id}" data-s="${sd}" data-p="${id}" aria-label="Striker pocketed by ${esc(pname(id))}">❌<small>foul</small></button></div>`).join('')}
+        const f = c.cur?.fouls[sd] || 0, due = c.cur?.due[sd] || 0, back = c.cur?.back[sd] || 0;
+        const btn = (cls, act, c2, label, pts, dis = false) => `<button class="cbtn ${cls}" data-act="${act}" data-id="${m.id}" data-s="${sd}"${c2 ? ` data-c="${c2}"` : ''} ${dis ? 'disabled' : ''} aria-label="${label} for Team ${esc(t?.name)}"><span class="cdot"></span><span class="clabel">${label}</span><span class="cpts">${pts}</span></button>`;
+        return `<div class="coin-team" style="${teamVars(t)}">
+          <div class="coin-team-h"><span class="swatch"></span><span class="coin-team-name">Team ${esc(t?.name)}</span><b>${c.cur ? c.cur[`p${sd}`] : 0}</b></div>
+          <div class="cbtns">${btn('w', 'sc-coin', 'w', 'White', '+2')}${btn('k', 'sc-coin', 'k', 'Black', '+1')}${btn('q', 'sc-coin', 'q', 'Queen', '+5', !!c.cur?.q)}${btn('f', 'sc-foul', '', 'Striker foul', f ? `${f}` : '')}</div>
+          ${f || due ? `<p class="coin-fouls ${due ? 'due' : ''}">${f === 1 && !due ? 'Foul 1: warning. Next foul, a black goes back.' : `${back ? `⚫ ${back} back` : ''}${back && due ? ' · ' : ''}${due ? `<b>⚫ ${due} owed</b>: next black goes back` : ''}`}</p>` : ''}
         </div>`;
       }).join('')}</div>
-      ${c.cur ? `<p class="coin-trail">${c.cur.coins.map((x) => `<span style="${teamVars(teamById(m[x.s]))}">${x.t === 'foul' ? `❌ ${esc(pname(x.p).split(' ')[0] || teamById(m[x.s])?.name)} foul${x.pen === 'back' ? ', ⚫ back' : x.pen === 'due' ? ', ⚫ due' : ''}` : `${x.c === 'w' ? '⚪' : x.c === 'k' ? '⚫' : '👑'} ${esc(pname(x.p).split(' ')[0] || teamById(m[x.s])?.name)}${x.back ? ' (went back)' : ''}`}</span>`).join('')}</p>` : ''}
-      <p class="muted small" style="margin:6px 0 0">Tap the player and coin each time one is pocketed: white +2, black +1. Queen: tap 👑 (+5) once it is covered, then tap the covering coin too. ❌ = striker pocketed: the 1st on a board is a warning; from the 2nd, a black goes back (or is owed).</p>
-      <div class="row" style="margin-top:10px"><button class="btn gold lg" data-act="sc-bend" data-id="${m.id}" ${c.cur ? '' : 'disabled'}>✓ End board ${c.boards.length + 1}</button></div>
+      ${c.cur ? `<div class="coin-trail">${c.cur.coins.slice(-10).map((x) => `<span class="ct ${x.t === 'foul' ? 'f' : x.c}" style="${teamVars(teamById(m[x.s]))}" title="Team ${esc(teamById(m[x.s])?.name)}">${x.t === 'foul' ? `✕${x.pen === 'back' ? ' −1' : x.pen === 'due' ? ' owed' : ''}` : x.back ? '↩' : x.c === 'w' ? '+2' : x.c === 'k' ? '+1' : '+5'}</span>`).join('')}</div>` : ''}
+      <p class="muted small coin-hint">Queen: tap it once covered, then tap the covering coin. Striker foul: 1st on a board is a warning, then a black goes back (or is owed).</p>
+      <button class="btn gold lg coin-end" data-act="sc-bend" data-id="${m.id}" ${c.cur ? '' : 'disabled'}>✓ End board ${c.boards.length + 1}</button>
     </div>
     <details class="coin-alt"><summary>Or enter a board's totals</summary>
     <form data-form="sc-board" data-id="${m.id}" class="sc-board">
