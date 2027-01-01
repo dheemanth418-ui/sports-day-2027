@@ -785,7 +785,7 @@ let voiceIdx = null;
 function loadVoiceIndex() {
   if (voiceIdx || typeof fetch !== 'function') return;
   voiceIdx = {};
-  fetch('voice/index.json?v=3').then((r) => r.json()).then((j) => { voiceIdx = j; }).catch(() => { voiceIdx = null; });
+  fetch('voice/index.json?v=4').then((r) => r.json()).then((j) => { voiceIdx = j; }).catch(() => { voiceIdx = null; });
 }
 const voiceBufs = new Map(); // id -> Promise<AudioBuffer>
 function voiceBuffer(id) {
@@ -820,8 +820,12 @@ async function playVoice() {
   if (job.at > Date.now()) await wait(job.at - Date.now()); // let the sound effect land first
   if (vNow !== token) return; // cut off while loading: a newer line has the voice now
   if (job.gen !== vGen || !buf || !ctx) { vNow = null; playVoice(); return; }
-  if (!vGain) { vGain = ctx.createGain(); vGain.connect(ctx.destination); }
-  vGain.gain.value = Math.min(1.4, 0.55 + prefs.volume * 0.7);
+  if (!vGain) {
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -24; comp.knee.value = 12; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.2;
+    vGain = ctx.createGain(); vGain.connect(comp); comp.connect(ctx.destination);
+  }
+  vGain.gain.value = Math.min(2.2, 1 + prefs.volume * 1.2);
   const src = ctx.createBufferSource();
   src.buffer = buf; src.connect(vGain);
   src.onended = () => { if (vNow === src) { vNow = null; if (!vQueue.length) duck(false); vTimers.push(setTimeout(playVoice, 250)); } }; // a short breath between lines
@@ -833,7 +837,7 @@ function duck(on) {
   if (!master || !ctx) return;
   const t = ctx.currentTime;
   master.gain.cancelScheduledValues(t);
-  master.gain.setTargetAtTime(prefs.volume * (on ? 0.35 : 1), t, on ? 0.08 : 0.4);
+  master.gain.setTargetAtTime(prefs.volume * (on ? 0.15 : 1), t, on ? 0.05 : 0.5);
 }
 
 // Kannada voice: Edge has "Microsoft Gagan / Sapna Online (Natural) - Kannada (India)",
