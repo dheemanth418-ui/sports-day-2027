@@ -8,6 +8,7 @@
 //   Chess      ev: { t: 'res', w: 'a' | 'b' | 'd' }
 //   Carrom     ev: { t: 'board', w: 'a' | 'b', p: points, q: true if the queen was covered }
 //              or coin by coin: { t: 'coin', s: 'a' | 'b', c: 'w' | 'k' | 'q', p: playerId } … then { t: 'bend' }
+//              striker pocketed: { t: 'foul', s, p }: from a team's 2nd foul on a board, a black goes back (or is owed)
 //   Badminton  ev: { t: 'pt', w: 'a' | 'b' }                       (rally scoring)
 //   Cricket    ev: { t: 'bat', id, end: 's' | 'n' }  a new batter (striker / non-striker end)
 //                  { t: 'bowl', id }                 the bowler for the over
@@ -402,8 +403,9 @@ export const COIN_PTS = { w: 2, k: 1, q: 5 };
 export function carromCoins(m) {
   const out = {};
   for (const e of sheetOf(m).ev || []) {
-    if (e.t !== 'coin' || !e.p) continue;
-    const x = out[e.p] || (out[e.p] = { w: 0, k: 0, q: 0, pts: 0 });
+    if (!['coin', 'foul'].includes(e.t) || !e.p) continue;
+    const x = out[e.p] || (out[e.p] = { w: 0, k: 0, q: 0, f: 0, pts: 0 });
+    if (e.t === 'foul') { x.f++; continue; }
     x[e.c]++; x.pts += COIN_PTS[e.c] || 0;
   }
   return out;
@@ -417,18 +419,35 @@ export function carrom(m) {
   const reached = (w) => { if (to > 0 && (tot.a >= to || tot.b >= to)) { done = true; winner = tot.a === tot.b ? w : tot.a > tot.b ? 'a' : 'b'; } };
   for (const e of ev) {
     if (done) continue;
+    const open = () => (cur = cur || { pa: 0, pb: 0, q: '', coins: [], fouls: { a: 0, b: 0 }, blacks: { a: 0, b: 0 }, due: { a: 0, b: 0 }, back: { a: 0, b: 0 } });
     if (e.t === 'coin') { // white 2, black 1, queen (covered) 5
-      cur = cur || { pa: 0, pb: 0, q: '', coins: [] };
+      open();
+      if (e.c === 'k' && cur.due[e.s] > 0) { // owed a black: this one goes back instead of scoring
+        cur.due[e.s]--; cur.back[e.s]++;
+        cur.coins.push({ ...e, back: true });
+        continue;
+      }
       const v = COIN_PTS[e.c] || 0;
       cur[`p${e.s}`] += v; tot[e.s] += v;
+      if (e.c === 'k') cur.blacks[e.s]++;
       if (e.c === 'q') cur.q = e.s;
       cur.coins.push(e);
+      continue;
+    }
+    if (e.t === 'foul') { // striker pocketed
+      open();
+      const n = ++cur.fouls[e.s];
+      let pen = '';
+      if (n >= 2) {
+        if (cur.blacks[e.s] > 0) { cur.blacks[e.s]--; cur[`p${e.s}`] -= 1; tot[e.s] -= 1; cur.back[e.s]++; pen = 'back'; } else { cur.due[e.s]++; pen = 'due'; }
+      }
+      cur.coins.push({ ...e, n, pen });
       continue;
     }
     if (e.t === 'bend') {
       if (!cur) continue;
       const w = cur.pa > cur.pb ? 'a' : cur.pb > cur.pa ? 'b' : '';
-      boards.push({ t: 'board', w, pa: cur.pa, pb: cur.pb, p: Math.max(cur.pa, cur.pb), q: cur.q, coins: cur.coins, a: tot.a, b: tot.b });
+      boards.push({ t: 'board', w, pa: cur.pa, pb: cur.pb, p: Math.max(cur.pa, cur.pb), q: cur.q, coins: cur.coins, fouls: cur.fouls, back: cur.back, a: tot.a, b: tot.b });
       cur = null;
       reached(w);
       continue;
@@ -501,6 +520,10 @@ export function checkEvent(m, raw, s = null) {
       if (!['a', 'b'].includes(e.s) || !COIN_PTS[e.c]) throw new Error('Tap a white, black or queen button');
       if (e.c === 'q' && cm.cur?.q) throw new Error('The queen is already covered on this board');
       return { t: 'coin', s: e.s, c: e.c, p: (st[e.s] || []).includes(e.p) ? e.p : '' };
+    }
+    if (e.t === 'foul') {
+      if (!['a', 'b'].includes(e.s)) throw new Error('Whose striker fell?');
+      return { t: 'foul', s: e.s, p: (st[e.s] || []).includes(e.p) ? e.p : '' };
     }
     if (e.t === 'bend') {
       if (!cm.cur) throw new Error('Tap the coins pocketed on this board first');

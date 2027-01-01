@@ -1,24 +1,24 @@
-import { createStore } from './store.js?v=20261231g';
-import { sfx } from './sfx.js?v=20261231g';
-import { readPicture } from './picture.js?v=20261231g';
+import { createStore } from './store.js?v=20261231h';
+import { sfx } from './sfx.js?v=20261231h';
+import { readPicture } from './picture.js?v=20261231h';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261231g';
+} from './auction.js?v=20261231h';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
   leaguePointsFor,
-} from './fixtures.js?v=20261231g';
+} from './fixtures.js?v=20261231h';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261231g';
+} from './points.js?v=20261231h';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed, womanStillNeeded,
   squadActions,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, carromCoins, COIN_PTS, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261231g';
+} from './scoring.js?v=20261231h';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -2048,12 +2048,12 @@ function carromDetail(m) {
     ${c.boards.length ? `<div class="table-wrap"><table class="tbl sc"><thead><tr><th>Board</th><th>Won by</th><th class="num">${esc(A?.name)}</th><th class="num">${esc(B?.name)}</th><th class="num">Total</th></tr></thead>
       <tbody>${c.boards.map((b, i) => `<tr><td>${i + 1}</td><td>${b.w ? teamBadge(teamById(m[b.w])) : '<span class="muted">level</span>'}${b.q ? ` <span title="Queen covered by Team ${esc(teamById(m[b.q === true ? b.w : b.q])?.name)}">👑</span>` : ''}</td><td class="num ${b.w === 'a' ? 'win' : ''}">+${b.pa}</td><td class="num ${b.w === 'b' ? 'win' : ''}">+${b.pb}</td><td class="num">${b.a}–${b.b}</td></tr>`).join('')}</tbody></table></div>`
       : c.cur ? '' : '<p class="muted" style="margin:0">No boards played yet.</p>'}
-    ${c.cur ? `<p class="coin-live">🎯 Board ${c.boards.length + 1} in play: <b>${esc(A?.name)} ${c.cur.pa}</b> – <b>${c.cur.pb} ${esc(B?.name)}</b> <span class="coin-trail-inline">${c.cur.coins.map((x) => (x.c === 'w' ? '⚪' : x.c === 'k' ? '⚫' : '👑')).join('')}</span></p>` : ''}
+    ${c.cur ? `<p class="coin-live">🎯 Board ${c.boards.length + 1} in play: <b>${esc(A?.name)} ${c.cur.pa}</b> – <b>${c.cur.pb} ${esc(B?.name)}</b> <span class="coin-trail-inline">${c.cur.coins.map((x) => (x.t === 'foul' ? '❌' : x.c === 'w' ? '⚪' : x.c === 'k' ? '⚫' : '👑')).join('')}</span></p>` : ''}
     ${(() => {
       const coins = carromCoins(m);
       const ids = [...(m.sheet?.setup?.a || []), ...(m.sheet?.setup?.b || [])].filter((id) => coins[id]);
-      return ids.length ? `<h3 class="mini-head" style="margin-top:14px">Coins by player</h3><div class="table-wrap"><table class="tbl sc"><thead><tr><th>Player</th><th class="num">⚪</th><th class="num">⚫</th><th class="num">👑</th><th class="num">Points</th></tr></thead>
-        <tbody>${ids.sort((x, y) => coins[y].pts - coins[x].pts).map((id) => `<tr><td>${esc(pname(id))}${fem(id)}</td><td class="num">${coins[id].w}</td><td class="num">${coins[id].k}</td><td class="num">${coins[id].q}</td><td class="num"><b>${coins[id].pts}</b></td></tr>`).join('')}</tbody></table></div>` : '';
+      return ids.length ? `<h3 class="mini-head" style="margin-top:14px">Coins by player</h3><div class="table-wrap"><table class="tbl sc"><thead><tr><th>Player</th><th class="num">⚪</th><th class="num">⚫</th><th class="num">👑</th><th class="num">❌</th><th class="num">Points</th></tr></thead>
+        <tbody>${ids.sort((x, y) => coins[y].pts - coins[x].pts).map((id) => `<tr><td>${esc(pname(id))}${fem(id)}</td><td class="num">${coins[id].w}</td><td class="num">${coins[id].k}</td><td class="num">${coins[id].q}</td><td class="num">${coins[id].f}</td><td class="num"><b>${coins[id].pts}</b></td></tr>`).join('')}</tbody></table></div>` : '';
     })()}
   </section>`;
 }
@@ -2383,15 +2383,17 @@ function carromPad(m) {
       <h3 class="mini-head">Board ${c.boards.length + 1}${c.cur ? ` · this board ${c.cur.pa}–${c.cur.pb}` : ''}</h3>
       <div class="coin-pad">${['a', 'b'].map((sd) => {
         const t = teamById(m[sd]);
-        return `<div class="coin-team" style="${teamVars(t)}"><div class="coin-team-h"><span class="swatch"></span> Team ${esc(t?.name)}<b>${c.cur ? `+${c.cur[`p${sd}`]}` : ''}</b></div>
+        return `<div class="coin-team" style="${teamVars(t)}"><div class="coin-team-h"><span class="swatch"></span> Team ${esc(t?.name)}<b>${c.cur ? `${c.cur[`p${sd}`] >= 0 ? '+' : ''}${c.cur[`p${sd}`]}` : ''}</b></div>
+          ${c.cur && (c.cur.fouls[sd] || c.cur.due[sd]) ? `<div class="coin-fouls">❌ Striker fouls: ${c.cur.fouls[sd]}${c.cur.fouls[sd] === 1 ? ' (warning: next foul, a black goes back)' : ''}${c.cur.back[sd] ? ` · ⚫ ${c.cur.back[sd]} returned` : ''}${c.cur.due[sd] ? ` · <b>⚫ ${c.cur.due[sd]} due</b>: the next black goes back` : ''}</div>` : ''}
           ${(m.sheet.setup[sd] || []).map((id) => `<div class="coin-row"><span class="coin-name">${esc(pname(id).split(' ')[0])}${fem(id)}</span>
             <button class="coin w" data-act="sc-coin" data-id="${m.id}" data-s="${sd}" data-c="w" data-p="${id}" aria-label="White coin by ${esc(pname(id))}">⚪<small>+2</small></button>
             <button class="coin k" data-act="sc-coin" data-id="${m.id}" data-s="${sd}" data-c="k" data-p="${id}" aria-label="Black coin by ${esc(pname(id))}">⚫<small>+1</small></button>
-            <button class="coin q" data-act="sc-coin" data-id="${m.id}" data-s="${sd}" data-c="q" data-p="${id}" ${c.cur?.q ? 'disabled' : ''} aria-label="Queen covered by ${esc(pname(id))}">👑<small>+5</small></button></div>`).join('')}
+            <button class="coin q" data-act="sc-coin" data-id="${m.id}" data-s="${sd}" data-c="q" data-p="${id}" ${c.cur?.q ? 'disabled' : ''} aria-label="Queen covered by ${esc(pname(id))}">👑<small>+5</small></button>
+            <button class="coin f" data-act="sc-foul" data-id="${m.id}" data-s="${sd}" data-p="${id}" aria-label="Striker pocketed by ${esc(pname(id))}">❌<small>foul</small></button></div>`).join('')}
         </div>`;
       }).join('')}</div>
-      ${c.cur ? `<p class="coin-trail">${c.cur.coins.map((x) => `<span style="${teamVars(teamById(m[x.s]))}">${x.c === 'w' ? '⚪' : x.c === 'k' ? '⚫' : '👑'} ${esc(pname(x.p).split(' ')[0] || teamById(m[x.s])?.name)}</span>`).join('')}</p>` : ''}
-      <p class="muted small" style="margin:6px 0 0">Tap the player and coin each time one is pocketed: white +2, black +1. Queen: tap 👑 (+5) once it is covered, then tap the covering coin too.</p>
+      ${c.cur ? `<p class="coin-trail">${c.cur.coins.map((x) => `<span style="${teamVars(teamById(m[x.s]))}">${x.t === 'foul' ? `❌ ${esc(pname(x.p).split(' ')[0] || teamById(m[x.s])?.name)} foul${x.pen === 'back' ? ', ⚫ back' : x.pen === 'due' ? ', ⚫ due' : ''}` : `${x.c === 'w' ? '⚪' : x.c === 'k' ? '⚫' : '👑'} ${esc(pname(x.p).split(' ')[0] || teamById(m[x.s])?.name)}${x.back ? ' (went back)' : ''}`}</span>`).join('')}</p>` : ''}
+      <p class="muted small" style="margin:6px 0 0">Tap the player and coin each time one is pocketed: white +2, black +1. Queen: tap 👑 (+5) once it is covered, then tap the covering coin too. ❌ = striker pocketed: the 1st on a board is a warning; from the 2nd, a black goes back (or is owed).</p>
       <div class="row" style="margin-top:10px"><button class="btn gold lg" data-act="sc-bend" data-id="${m.id}" ${c.cur ? '' : 'disabled'}>✓ End board ${c.boards.length + 1}</button></div>
     </div>
     <details class="coin-alt"><summary>Or enter a board's totals</summary>
@@ -3884,6 +3886,7 @@ const handlers = {
   },
   'sc-end-inn': (el) => confirmModal('End this innings?', 'Use this only if the innings closes early (e.g. the team runs out of batters). Innings also end by themselves after the last over, when all out, or when the target is reached.', 'End innings', () => { tap(matchById(el.dataset.id), { t: 'end' }); }),
   'sc-coin': (el) => { const m = matchById(el.dataset.id); navigator.vibrate?.(15); tap(m, { t: 'coin', s: el.dataset.s, c: el.dataset.c, p: el.dataset.p }); },
+  'sc-foul': (el) => { const m = matchById(el.dataset.id); navigator.vibrate?.([30, 40, 30]); tap(m, { t: 'foul', s: el.dataset.s, p: el.dataset.p }); },
   'sc-bend': (el) => { const m = matchById(el.dataset.id); tap(m, { t: 'bend' }); },
   'cc-open': (el) => chessClock.open(matchById(el.dataset.id)),
   'sc-chess': (el) => {

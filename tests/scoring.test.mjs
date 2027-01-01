@@ -532,4 +532,31 @@ const ev = (s, m, e) => op(s, { matchId: m.id, op: 'ev', n: m.sheet?.ev?.length 
   assert.deepEqual(m.pts, { a: 8, b: 3 });
 }
 
+// ── Carrom striker fouls: from the 2nd foul on a board, a black goes back (or is owed) ──
+{
+  const s = setupState();
+  F.generate(s, 'Carrom', 'chit_playoff', {});
+  const m = matchesFor(s, 'Carrom')[0];
+  op(s, { matchId: m.id, op: 'start' });
+  op(s, { matchId: m.id, op: 'setup', setup: { a: [`${m.a}0`, `${m.a}5`], b: [`${m.b}0`, `${m.b}5`] } });
+  ev(s, m, { t: 'coin', s: 'a', c: 'k', p: `${m.a}0` });
+  ev(s, m, { t: 'coin', s: 'a', c: 'w', p: `${m.a}0` });
+  ev(s, m, { t: 'foul', s: 'a', p: `${m.a}5` }); // 1st: warning
+  assert.equal(carrom(m).tot.a, 3);
+  ev(s, m, { t: 'foul', s: 'a', p: `${m.a}5` }); // 2nd: the black goes back
+  let c = carrom(m);
+  assert.equal(c.tot.a, 2); assert.equal(c.cur.back.a, 1);
+  ev(s, m, { t: 'foul', s: 'a', p: `${m.a}0` }); // 3rd: no black left, one is owed
+  c = carrom(m);
+  assert.equal(c.tot.a, 2); assert.equal(c.cur.due.a, 1);
+  ev(s, m, { t: 'coin', s: 'a', c: 'k', p: `${m.a}0` }); // goes back, no point
+  c = carrom(m);
+  assert.equal(c.tot.a, 2); assert.equal(c.cur.due.a, 0);
+  ev(s, m, { t: 'coin', s: 'a', c: 'k', p: `${m.a}0` }); // scores again
+  assert.equal(carrom(m).tot.a, 3);
+  ev(s, m, { t: 'bend' });
+  ev(s, m, { t: 'foul', s: 'a', p: `${m.a}0` }); // new board: the count starts again
+  assert.equal(carrom(m).tot.a, 3);
+}
+
 console.log('ALL TESTS PASSED');

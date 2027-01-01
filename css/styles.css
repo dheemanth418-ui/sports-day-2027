@@ -1462,7 +1462,7 @@ body.projector #tabbar { display: none !important; }
 .coin-team { border: 2px solid var(--team, var(--line)); border-radius: 14px; padding: 8px; background: color-mix(in srgb, var(--team, #888) 12%, transparent); }
 .coin-team-h { display: flex; align-items: center; gap: 6px; font-weight: 700; margin-bottom: 6px; }
 .coin-team-h b { margin-left: auto; font-size: 18px; }
-.coin-row { display: grid; grid-template-columns: 1fr repeat(3, 44px); gap: 5px; align-items: center; margin-top: 6px; }
+.coin-row { display: grid; grid-template-columns: 1fr repeat(4, 44px); gap: 5px; align-items: center; margin-top: 6px; }
 .coin-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .coin { height: 48px; border-radius: 12px; border: 1px solid var(--line); background: var(--card, #1b1f2a); font-size: 20px; line-height: 1; display: grid; place-items: center; padding: 2px; cursor: pointer; touch-action: manipulation; }
 .coin small { font-size: 10px; font-weight: 700; color: var(--muted); }
@@ -1498,3 +1498,5 @@ body.cc-lock { overflow: hidden; }
 .cc-btns [hidden] { display: none !important; }
 .cc-btns .btn.ghost { color: #e5e7eb; border: 1px solid #4b5563; background: #1f2430; }
 .cc-btns .btn.ghost:disabled, .cc-btns .btn:disabled { opacity: .45; }
+.coin.f { background: #3f1d1d; color: #fff; border-color: #7f1d1d; } .coin.f small { color: #fecaca; }
+.coin-fouls { font-size: 12px; margin: 2px 0 4px; color: var(--text, inherit); }
