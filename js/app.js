@@ -1,24 +1,24 @@
-import { createStore } from './store.js?v=20261231a';
-import { sfx } from './sfx.js?v=20261231a';
-import { readPicture } from './picture.js?v=20261231a';
+import { createStore } from './store.js?v=20261231c';
+import { sfx } from './sfx.js?v=20261231c';
+import { readPicture } from './picture.js?v=20261231c';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261231a';
+} from './auction.js?v=20261231c';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
   leaguePointsFor,
-} from './fixtures.js?v=20261231a';
+} from './fixtures.js?v=20261231c';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261231a';
+} from './points.js?v=20261231c';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed,
   squadActions,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261231a';
+} from './scoring.js?v=20261231c';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -1702,7 +1702,7 @@ function adminData() {
           <select class="input" id="cr-lang" style="width:auto">${[['mix', 'Mix: English & ಕನ್ನಡ 50:50'], ['both', 'English + ಕನ್ನಡ every time'], ['en', 'English only'], ['kn', 'ಕನ್ನಡ only'], ['off', 'Off (sounds only)']].map(([v, l]) => `<option value="${v}" ${sfx.crLang === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
         </label>
       </div>
-      ${sfx.kannadaVoice ? `<p class="voice-ok">✓ Kannada voice: <b>${esc(sfx.kannadaVoice)}</b></p>` : '<div class="notice"><b>No Kannada voice on this computer</b>, so the calls are in English only. Open the site in <b>Microsoft Edge</b> (it has <b>Microsoft Gagan (Natural), Kannada</b>), or on Android Chrome with Google\'s Kannada voice.</div>'}
+      <p class="voice-ok">✓ Commentary is pre-recorded with natural voices (Prabhat in English, Gagan in ಕನ್ನಡ), the same on every phone and laptop.</p>
       <div class="row" style="margin-bottom:16px">
         <button class="btn sm" data-act="preview-cr" data-k="four">🏏 Four</button>
         <button class="btn sm" data-act="preview-cr" data-k="six">🏏 Six</button>
@@ -2684,134 +2684,133 @@ const enTeam = (id) => `Team ${teamById(id)?.name || ''}`;
 
 // {b} batter, {w} bowler, {f} fielder, {t}/{tk} team in English/Kannada, {n}, {need}, {left}, {r}, {wk}, {target}
 const LINES = {
-  // Short, punchy, no commas: a phone voice pauses at every comma.
+  // Best-of set: funny office/Bengaluru banter. Every line is pre-recorded (see voice/).
   four: {
-    en: ['Four!', 'Cracking shot! Four!', 'Sakkath shot guru!', 'Races away for four!', 'Bombat shot! Four runs!', 'Chindi shot maga!', 'Through the gap for four!', 'That is four more!', 'Beautiful! Four runs!', 'All along the ground! Four!'],
-    kn: ['ಫೋರ್!', 'ಸಕ್ಕತ್ ಶಾಟ್ ಗುರು!', 'ಬೌಂಡರಿ ಮಗಾ!', 'ಬೊಂಬಾಟ್ ಶಾಟ್!', 'ಚಿಂದಿ ಶಾಟ್!', 'ನಾಲ್ಕು ರನ್!'],
+    en: ['Four! Sakkath shot guru!', 'Four! Faster than an IT refund!', 'Four! The fielder is still looking for it!', 'Four! Finds the gap like an auto in Silk Board traffic!', 'Boundary! Even the partner is impressed!', 'Four! No GST applicable on this shot!', 'Cracking shot! Four runs!', 'Four! Chindi shot maga!'],
+    kn: ['ಫೋರ್! ಸಕ್ಕತ್ ಶಾಟ್ ಗುರು!', 'ಬೌಂಡರಿ! ಐಟಿ ರಿಫಂಡ್‌ಗಿಂತ ವೇಗ ಗುರು!', 'ಫೀಲ್ಡರ್ ಇನ್ನೂ ಬಾಲ್ ಹುಡುಕ್ತಿದ್ದಾರೆ!', 'ಚಿಂದಿ ಶಾಟ್! ಫೋರ್!', 'ಬೌಂಡರಿ ಬಂತು, ಮ್ಯಾನೇಜರ್ ಮುಖದಲ್ಲಿ ನಗು!'],
   },
   six: {
-    en: ['Six! That is huge!', 'Gone all the way! Six!', 'Massive hit! Six!', 'Out of the ground!', 'Bombat six maga!', 'Into the crowd! Six!', 'Hodi maga! Six!', 'Sakkath hit guru! Six!', 'Monster six!', 'That ball is in orbit!'],
-    kn: ['ಸಿಕ್ಸ್!', 'ಭರ್ಜರಿ ಸಿಕ್ಸರ್!', 'ಬೊಂಬಾಟ್ ಸಿಕ್ಸ್!', 'ಹೊಡಿ ಮಗಾ! ಸಿಕ್ಸ್!', 'ಸಿಕ್ಸ್! ತಲೆ ಕೆಟ್ಟೋಗಿದೆ!', 'ಏನ್ ಹೊಡೆತ ಗುರು!'],
+    en: ['Six! Somebody call ISRO, we have a new satellite!', 'Six! That ball has reached Electronic City!', 'Bombat six maga!', 'Six! Even Namma Metro could not catch it!', 'Six! That shot needs board approval!', 'Hodi maga! And he has! Six!', 'Six! Bigger than our year-end workload!', 'Monster hit! Six!'],
+    kn: ['ಸಿಕ್ಸರ್! ನೇರವಾಗಿ ವಿಧಾನಸೌಧದ ಮೇಲೆ!', 'ಬೊಂಬಾಟ್ ಸಿಕ್ಸ್ ಮಗಾ!', 'ಹೊಡಿ ಮಗಾ! ಸಿಕ್ಸ್!', 'ಸಿಕ್ಸ್! ತಲೆ ಕೆಟ್ಟೋಗಿದೆ!', 'ನಮ್ಮ ಮೆಟ್ರೋ ಕೂಡ ಹಿಡಿಯಲಾಗಲಿಲ್ಲ!'],
   },
   dot: {
-    en: ['No run.', 'Dot ball.', 'Beaten!', 'Defended.', 'Swing and a miss!', 'Big swing. Big miss!', 'Nothing there.', 'Well bowled.'],
-    kn: ['ಡಾಟ್ ಬಾಲ್.', 'ರನ್ ಇಲ್ಲ.', 'ಬೀಟ್ ಆದ್ರು!', 'ಸಕ್ಕತ್ ಬಾಲ್.'],
+    en: ['Dot ball.', 'No run! More waiting than the income tax portal!', 'Beaten! The batter is checking if the bat is broken!', 'Swing and a miss! Lots of air, no ball!', 'Zero runs! Reconciliation is still pending!', 'Big swing! Big miss! Big embarrassment!', 'Dot ball! Even the GST portal responds faster!', 'Well bowled! Nothing there.'],
+    kn: ['ಡಾಟ್ ಬಾಲ್.', 'ಅಯ್ಯೋ ಮಗಾ, ರನ್ ಕೂಡ ಆಡಿಟ್‌ಗೆ ಹೋಗಿದೆ!', 'ಬೀಟ್ ಆದ್ರು!', 'ಚೆಂಡು ಬಂತು, ಬ್ಯಾಟ್ ಮಾತ್ರ ಫೈಲ್‌ನಲ್ಲಿದೆ!', 'ಬ್ಯಾಟ್ ಬೀಸಿದ್ರು, ಬಾಲ್ ಸಿಗ್ಲಿಲ್ಲ!'],
   },
   one: {
-    en: ['Single.', 'Just the one.', 'Quick single.', 'One run.', 'Pushed for one.'],
-    kn: ['ಒಂದು ರನ್.', 'ಸಿಂಗಲ್.'],
+    en: ['Single.', 'Just the one.', 'Quick single! No client confirmation needed!', 'One run! The ledger finally moves!', 'Tip and run! One!'],
+    kn: ['ಒಂದು ರನ್.', 'ಸಿಂಗಲ್.', 'ಒಂದು ರನ್, ಖಾತೆಗೆ ಸರಿಯಾಗಿ ಜಮಾ!'],
   },
   two: {
-    en: ['Two runs.', 'They come back for two.', 'Good running! Two.'],
-    kn: ['ಎರಡು ರನ್.', 'ಓಡಿ ಎರಡು!'],
+    en: ['Two runs.', 'Two runs! Double entry in the books!', 'Good running! Two!', 'Two! Faster than a client payment!'],
+    kn: ['ಎರಡು ರನ್.', 'ಎರಡು ರನ್, ಎರಡು ಎಂಟ್ರಿ ಕ್ಲಿಯರ್!'],
   },
   three: {
-    en: ['Three runs!', 'They run three! Full josh!', 'Three! Great running!'],
+    en: ['Three runs!', 'Three! Somebody give them an energy drink!', 'Three runs! Mileage claim approved!'],
     kn: ['ಮೂರು ರನ್!', 'ಮೂರು ರನ್! ಫುಲ್ ಜೋಶ್!'],
   },
   byes: {
-    en: ['{n} bye{s}.', 'Byes! Keeper missed it!'],
-    kn: ['{n} ಬೈ ರನ್.', 'ಬೈ! ಕೀಪರ್ ಮಿಸ್!'],
+    en: ['Byes! The keeper is looking at the sky!', 'Byes! Keeper, wake up please!'],
+    kn: ['ಬೈ! ಕೀಪರ್ ಮಿಸ್!'],
   },
   freeHit: {
-    en: ['Free hit!', 'Free hit coming up!', 'Free hit! Hodi maga!'],
-    kn: ['ಫ್ರೀ ಹಿಟ್!', 'ಫ್ರೀ ಹಿಟ್ ಮಗಾ! ಹೊಡಿ!'],
+    en: ['Free hit!', 'Free hit! Hodi maga!', 'Free hit! No TDS on this shot!', 'Free hit! The crowd wants a six!'],
+    kn: ['ಫ್ರೀ ಹಿಟ್!', 'ಫ್ರೀ ಹಿಟ್ ಮಗಾ! ಹೊಡಿ!', 'ಫ್ರೀ ಹಿಟ್! ಇವತ್ತು ಟ್ಯಾಕ್ಸ್ ಫ್ರೀ ಅವಕಾಶ!'],
   },
   twoInTwo: {
-    en: ['Back to back!', 'Another one! {b} is on fire!', 'Again! What a batter!', 'Two in two!'],
-    kn: ['ಮತ್ತೊಂದು!', 'ಬ್ಯಾಕ್ ಟು ಬ್ಯಾಕ್!', 'ಬಿಡ್ತಾನೇ ಇಲ್ಲ ಮಗಾ!'],
+    en: ['Back to back!', 'Another one! {b} is on fire!', 'Back to back! Double billing today!', 'Back to back! The bowler needs a hug!'],
+    kn: ['ಬ್ಯಾಕ್ ಟು ಬ್ಯಾಕ್!', 'ಬಿಡ್ತಾನೇ ಇಲ್ಲ ಮಗಾ!'],
   },
   bowled: {
-    en: ['Bowled him!', 'Timber!', 'Clean bowled!', 'Stumps everywhere!', 'Through the gate! Bowled!'],
-    kn: ['ಕ್ಲೀನ್ ಬೌಲ್ಡ್!', 'ಬೌಲ್ಡ್! ಸ್ಟಂಪ್ಸ್ ಹಾರಿ ಹೋಯ್ತು!', 'ಬೊಂಬಾಟ್ ಬಾಲ್! ಬೌಲ್ಡ್!'],
+    en: ['Bowled him!', 'Timber!', 'Clean bowled! The stumps have closed the audit!', 'Bowled! The pavilion is that way!', 'Bowled! No appeal against this assessment!'],
+    kn: ['ಕ್ಲೀನ್ ಬೌಲ್ಡ್!', 'ಕ್ಲೀನ್ ಬೌಲ್ಡ್! ಆಡಿಟ್ ಕ್ಲೋಸ್ ಆಯ್ತು ಗುರು!', 'ಬೌಲ್ಡ್! ಸ್ಟಂಪ್ಸ್ ಹಾರಿ ಹೋಯ್ತು!'],
   },
   caught: {
-    en: ['Caught!', 'Caught! Gone!', 'Taken! What a catch!', 'Up in the air and taken!', 'Caught by {f}!'],
-    kn: ['ಕ್ಯಾಚ್! ಔಟ್!', 'ಸಕ್ಕತ್ ಕ್ಯಾಚ್ ಗುರು!', 'ಕ್ಯಾಚ್ ಹಿಡಿದ್ರು!'],
+    en: ['Caught!', 'Caught by {f}!', 'Taken! What a catch!', 'Safe hands, like a bank locker!'],
+    kn: ['ಕ್ಯಾಚ್! ಔಟ್!', 'ಸಕ್ಕತ್ ಕ್ಯಾಚ್ ಗುರು!', 'ಫೀಲ್ಡರ್‌ಗೆ ಪರ್ಫಾರ್ಮೆನ್ಸ್ ಬೋನಸ್ ಕೊಡಬೇಕು!'],
   },
   lbw: {
-    en: ['L B W!', 'Plumb! L B W!'],
+    en: ['L B W!', 'L B W! The appeal has been accepted!'],
     kn: ['ಎಲ್ ಬಿ ಡಬ್ಲ್ಯೂ! ಔಟ್!'],
   },
   runout: {
-    en: ['Run out!', 'Direct hit! Run out!', 'Run out! Big mix up!'],
+    en: ['Run out!', 'Run out! Yes, no, sorry! Classic!', 'Run out! Communication failed like a client follow-up!'],
     kn: ['ರನ್ ಔಟ್!', 'ಅಯ್ಯೋ ಶಿವನೇ! ರನ್ ಔಟ್!'],
   },
   stumped: {
-    en: ['Stumped!', 'Stumped! Quick hands!'],
+    en: ['Stumped!', 'Stumped! No extension granted!'],
     kn: ['ಸ್ಟಂಪ್ ಔಟ್!'],
   },
   out: {
-    en: ['Out!', 'Gone!', 'Wicket!'],
+    en: ['Out!', 'Gone! Walk back, boss!', 'Wicket! The audit has found an exception!'],
     kn: ['ಔಟ್!', 'ವಿಕೆಟ್!'],
   },
   hattrick: {
-    en: ['Hat-trick! Unbelievable!', 'Three in three! Hat-trick!'],
+    en: ['Hat-trick! Unbelievable!', 'Hat-trick! Triple entry performance!'],
     kn: ['ಹ್ಯಾಟ್ರಿಕ್! ನಂಬೋಕೆ ಆಗ್ತಿಲ್ಲ!'],
   },
   wide: {
-    en: ['Wide!', 'Wide ball!', 'Ayyo! Wide!', 'Way down the leg side! Wide!', 'That was going to Mysore! Wide!'],
-    kn: ['ವೈಡ್!', 'ಅಯ್ಯೋ! ವೈಡ್!', 'ಮತ್ತೆ ವೈಡ್ ಆ?'],
+    en: ['Wide!', 'Ayyo! Wide!', 'Wide! That was going to Mysore!', 'Wide! The ball has gone to another branch!', 'Wide! Free run, no invoice required!', 'Wide again? Aim for the stumps please!'],
+    kn: ['ವೈಡ್!', 'ಅಯ್ಯೋ! ವೈಡ್!', 'ವೈಡ್ ಗುರು, ಚೆಂಡು ಬೇರೆ ಬ್ರಾಂಚ್‌ಗೆ ಹೋಗಿದೆ!', 'ಮತ್ತೆ ವೈಡ್ ಆ?'],
   },
   noball: {
-    en: ['No ball!', 'Overstepped! No ball!', 'No ball! Free run!'],
-    kn: ['ನೋ ಬಾಲ್!', 'ಅಯ್ಯೋ! ನೋ ಬಾಲ್!'],
+    en: ['No ball!', 'Overstepped! No ball!', 'No ball! That is a non-compliant delivery!', 'No ball! The umpire has issued a show cause notice!'],
+    kn: ['ನೋ ಬಾಲ್!', 'ನೋ ಬಾಲ್! ಕಾಂಪ್ಲೈಯನ್ಸ್ ಫೇಲ್ ಆಯ್ತು ಗುರು!'],
   },
   dots: {
-    en: ['Three dots in a row!', 'Pressure building!', 'Dot dot dot!'],
-    kn: ['ಮೂರು ಡಾಟ್ ಬಾಲ್!', 'ಪ್ರೆಶರ್ ಮಗಾ!'],
+    en: ['Three dots in a row!', 'Pressure building! The cooker is about to whistle!', 'Three dots! Please escalate to the partner!'],
+    kn: ['ಮೂರು ಡಾಟ್ ಬಾಲ್!', 'ಮೂರು ಡಾಟ್, ಮೂರು ಕೆಲಸ ಬಾಕಿ!'],
   },
   maiden: {
-    en: ['Maiden over! Not a single run!'],
+    en: ['Maiden over! Zero revenue, perfect control!'],
     kn: ['ಮೇಡನ್ ಓವರ್!'],
   },
-  // End of the over: one line with how it went and the score.
   overEnd: {
-    en: ['{off} off the over. {t} {r} for {wk}.', 'End of the over. {t} {r} for {wk}.'],
-    kn: ['ಓವರ್ ಮುಗೀತು. {tk} {r} ರನ್ {wk} ವಿಕೆಟ್.'],
+    en: ['End of the over.', 'That is the over.', 'Over closed! Books temporarily balanced!'],
+    kn: ['ಓವರ್ ಮುಗೀತು.', 'ಓವರ್ ಮುಗೀತು, ಫೈಲ್ ಕ್ಲೋಸ್ ಗುರು!'],
   },
   overBig: {
-    en: ['{off} off the over! Expensive! {t} {r} for {wk}.', 'Party over! {off} runs! {t} {r} for {wk}.'],
-    kn: ['{off} ರನ್! ದುಬಾರಿ ಓವರ್!'],
+    en: ['Expensive over! The budget has exploded!', 'Expensive over!'],
+    kn: ['ದುಬಾರಿ ಓವರ್, ಬಜೆಟ್ ಮೀರಿದೆ ಗುರು!'],
   },
   overTight: {
-    en: ['Just {off} off it. Tight over!', 'Only {off} from the over. Bombat bowling!'],
-    kn: ['ಕೇವಲ {off} ರನ್! ಸಕ್ಕತ್ ಬೌಲಿಂಗ್!'],
+    en: ['Tight over! Bombat bowling!', 'Cheap over! The finance department is very happy!'],
+    kn: ['ಸಕ್ಕತ್ ಬೌಲಿಂಗ್!'],
   },
   overWicket: {
-    en: ['{w} finishes with {wk2} for {off}!', 'Great over from {w}! {wk2} for {off}!'],
-    kn: ['ಸಕ್ಕತ್ ಓವರ್! {wk2} ವಿಕೆಟ್!'],
+    en: ['Great over from {w}!', 'Wicket over! Great bowling!'],
+    kn: ['ಸಕ್ಕತ್ ಓವರ್!'],
   },
   needs: {
-    en: ['{need} needed off {left}.', '{need} to win. {left} balls left.', 'Required rate {rrr}.'],
-    kn: ['{left} ಬಾಲ್‌ನಲ್ಲಿ {need} ರನ್ ಬೇಕು.'],
+    en: ['{need} needed off {left}.', '{need} to win.'],
+    kn: ['{left} ಬಾಲ್‌ನಲ್ಲಿ {need} ರನ್ ಬೇಕು.', '{need} ರನ್ ಬೇಕು.'],
   },
   lastOver: {
-    en: ['Last over! {need} needed!', 'Final over! {need} to win! Hold your breath!'],
+    en: ['Last over! {need} needed!', 'Final over! Final audit! Final verdict!'],
     kn: ['ಕೊನೆಯ ಓವರ್! {need} ರನ್ ಬೇಕು!', 'ಫುಲ್ ಟೆನ್ಶನ್ ಮಗಾ! ಕೊನೆಯ ಓವರ್!'],
   },
   walkin: {
-    en: ['Here comes {b}!', 'New batter {b}!'],
+    en: ['Here comes {b}!', 'New batter walks in! The appraisal starts now!'],
     kn: ['ಹೊಸ ಬ್ಯಾಟ್ಸ್‌ಮನ್ ಬಂದ್ರು!'],
   },
   nearFifty: {
-    en: ['{k} away from a fifty!', 'Fifty is close!'],
-    kn: ['ಅರ್ಧ ಶತಕಕ್ಕೆ ಇನ್ನು {k} ರನ್!'],
+    en: ['Fifty is close!'],
+    kn: ['ಅರ್ಧ ಶತಕ ಹತ್ತಿರ!'],
   },
   partnership: {
-    en: ['{n} run partnership!', 'Partnership of {n}! Sakkath batting!'],
+    en: ['{n} run partnership!'],
     kn: ['{n} ರನ್ ಜೊತೆಯಾಟ!'],
   },
   twentyfive: {
-    en: ['25 for {b}!', '{b} moves to 25!'],
+    en: ['{b} moves to 25!', 'Quarter century! Better than our quarterly results!'],
     kn: ['ಇಪ್ಪತ್ತೈದು ರನ್!'],
   },
   fifty: {
-    en: ['Fifty for {b}! Take a bow!', 'Half century! Bombat batting!'],
-    kn: ['ಅರ್ಧ ಶತಕ! ಸಕ್ಕತ್ ಆಟ!', 'ಐವತ್ತು ರನ್! ಬೊಂಬಾಟ್!'],
+    en: ['Fifty for {b}! Take a bow!', 'Half century! Half-year appraisal done!'],
+    kn: ['ಅರ್ಧ ಶತಕ! ಚಿಂದಿ ಬ್ಯಾಟಿಂಗ್ ಗುರು!'],
   },
   twoWkts: {
-    en: ['Two for {w}!', 'Second wicket for {w}!'],
+    en: ['Two for {w}!', 'Two wickets now!'],
     kn: ['ಎರಡು ವಿಕೆಟ್!'],
   },
   threeWkts: {
@@ -2819,8 +2818,8 @@ const LINES = {
     kn: ['ಮೂರು ವಿಕೆಟ್! ಸೂಪರ್!'],
   },
   innings: {
-    en: ['Innings over! {t2} need {target} to win!', 'End of the innings. Target {target}!'],
-    kn: ['ಇನ್ನಿಂಗ್ಸ್ ಮುಗೀತು. ಗೆಲ್ಲೋಕೆ {target} ರನ್ ಬೇಕು.'],
+    en: ['End of the innings. Target {target}!', 'Innings over! Big chase coming up!'],
+    kn: ['ಇನ್ನಿಂಗ್ಸ್ ಮುಗೀತು. ಗೆಲ್ಲೋಕೆ {target} ರನ್ ಬೇಕು.', 'ಇನ್ನಿಂಗ್ಸ್ ಮುಗೀತು!'],
   },
   gamePoint: {
     en: ['Game point!', 'Game point {t}!'],
@@ -2834,17 +2833,25 @@ const LINES = {
     en: ['{tA} versus {tB}. Let us play!', '{game} is live!'],
     kn: ['{gameKn} ಪಂದ್ಯ ಆರಂಭ!'],
   },
+  kickoffCricket: {
+    en: ['Welcome to the biggest office cricket showdown!', 'Forget Form 16! Today it is sixes and wickets!', 'Today the only deadline is six overs!'],
+    kn: ['ಇವತ್ತು ಆಡಿಟ್ ಇಲ್ಲ, ಕ್ರಿಕೆಟ್ ಮಾತ್ರ ಗುರು!', 'ಡೆಡ್‌ಲೈನ್ ಬಿಟ್ಟು ಸಿಕ್ಸರ್ ಹೊಡೆಯೋ ಸಮಯ!'],
+  },
   win: {
-    en: ['{t} win! Well played!', '{t} win it! Party tonight maga!', 'And that is the match! {t} win!'],
-    kn: ['{tk}ಕ್ಕೆ ಗೆಲುವು!', '{tk} ಗೆದ್ದಿದೆ! ಸಕ್ಕತ್!', '{tk} ಗೆದ್ದಿದೆ! ಬೊಂಬಾಟ್!'],
+    en: ['{t} win! Well played!', '{t} win it! Party tonight maga!', '{t} have closed the books in style!'],
+    kn: ['{tk} ಗೆದ್ದಿದೆ! ಸಕ್ಕತ್!', '{tk} ಗೆಲುವಿಗೆ ಒಂದು ದೊಡ್ಡ ಚಪ್ಪಾಳೆ!'],
   },
   draw: {
-    en: ['It is a draw!'],
-    kn: ['ಪಂದ್ಯ ಡ್ರಾ!'],
+    en: ['It is a draw!', 'Match tied! Even the auditor needs clarification!'],
+    kn: ['ಪಂದ್ಯ ಡ್ರಾ!', 'ಪಂದ್ಯ ಟೈ ಆಯ್ತು, ಲೆಕ್ಕ ಬ್ಯಾಲೆನ್ಸ್ ಗುರು!'],
   },
   champion: {
     en: ['{t} are the {game} champions!'],
     kn: ['{tk} {gameKn} ಚಾಂಪಿಯನ್!'],
+  },
+  overall: {
+    en: ['{t} are the overall champions! What a day!'],
+    kn: ['{tk} ಒಟ್ಟಾರೆ ಚಾಂಪಿಯನ್!'],
   },
 };
 // A different line every time: never the same one twice in a row.
@@ -2862,8 +2869,20 @@ const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => (v[k] ?? ''));
 const scorerScreen = () => where().section === 'score';
 function cheer(key, vars = {}, opts = {}) {
   if (scorerScreen() && !opts.force) return;
-  let en = fill(pickLine(key, 'en'), vars);
-  sfx.call(en, fill(pickLine(key, 'kn'), vars), opts);
+  sfx.call(voiceLine(key, 'en', vars), voiceLine(key, 'kn', vars), opts);
+}
+// A line that has a recorded (natural) voice clip, tried in random order, never the same twice in a row.
+function voiceLine(key, lang, vars = {}) {
+  const list = LINES[key]?.[lang] || [];
+  const k = `${key}.${lang}`;
+  const start = Math.floor(Math.random() * list.length);
+  for (let j = 0; j < list.length; j++) {
+    const i = (start + j) % list.length;
+    if (list.length > 1 && i === lastLine[k] && j < list.length - 1) continue;
+    const text = fill(list[i], vars);
+    if (sfx.hasClip(text, lang)) { lastLine[k] = i; return text; }
+  }
+  return '';
 }
 const call = (en, kn, opts) => { if (!scorerScreen()) sfx.call(en, kn, opts); };
 
@@ -2923,7 +2942,7 @@ function cricketAlerts(matches) {
       }
     } else if (e.x === 'wd' || e.x === 'nb') {
       sfx.play(e.x === 'wd' ? 'wide' : 'noball');
-      cheer(e.x === 'wd' ? 'wide' : 'noball', v, { interrupt: true });
+      cheer(e.x === 'wd' ? 'wide' : 'noball', v, { interrupt: true, delay: e.x === 'wd' ? 650 : 900 }); // after the buzzer / siren starts
       if (e.x === 'nb') { // the next ball is a free hit
         setTimeout(() => sfx.play('freehit'), 1700);
         cheer('freeHit', v, { big: true });
@@ -2938,10 +2957,10 @@ function cricketAlerts(matches) {
     } else {
       sfx.play(dot(e) ? 'dot' : 'bat'); // a funny sound for every dot ball
       const d = balls.slice(-4);
-      if (dot(e) && d.length >= 3 && d.slice(-3).every(dot) && !(d.length === 4 && dot(d[0]))) { sfx.play('streak'); cheer('dots', v, { interrupt: true }); } else {
+      if (dot(e) && d.length >= 3 && d.slice(-3).every(dot) && !(d.length === 4 && dot(d[0]))) { sfx.play('streak'); cheer('dots', v, { interrupt: true, delay: 500 }); } else {
         const runs = e.x ? (e.xr || 0) : e.r;
         const key = e.x === 'b' || e.x === 'lb' ? 'byes' : dot(e) ? 'dot' : runs === 1 ? 'one' : runs === 2 ? 'two' : runs === 3 ? 'three' : 'two';
-        cheer(key, { ...v, n: runs, s: runs === 1 ? '' : 's' }, { interrupt: true });
+        cheer(key, { ...v, n: runs, s: runs === 1 ? '' : 's' }, { interrupt: true, delay: key === 'dot' ? 700 : 350 }); // a beat after the sound
       }
       spoke = true;
     }
@@ -2973,7 +2992,7 @@ function cricketAlerts(matches) {
       }
       if (chase && left === 6 && need > 0) {
         setTimeout(() => sfx.play('tension'), 900);
-        cheer('lastOver', { t: v.t, need }, { big: true });
+        cheer('lastOver', { t: v.t, need, left }, { big: true });
       } else if (chase && need > 0) cheer('needs', { t: v.t, need, left, rrr: (need * 6 / left).toFixed(1) });
     } else if (chase && !inn.closed && left <= 6 && need > 0 && need <= 24 && !kind) {
       // last over of a chase: the equation after every ball
@@ -3701,7 +3720,7 @@ const handlers = {
     const v = { b: 'Arjun', w: 'Akhil', f: 'Ahamed', t: 'Team Blue', tk: 'ನೀಲಿ ತಂಡ', need: 9, left: 6, r: 42, wk: 3 };
     const key = { four: 'four', six: 'six', wicket: 'bowled', wide: 'wide', noball: 'noball', freehit: 'freeHit', milestone: 'fifty', tension: 'lastOver', walkin: 'walkin', streak: 'dots' }[k];
     sfx.preview(k);
-    if (key) sfx.call(fill(pickLine(key, 'en'), v), fill(pickLine(key, 'kn'), v), { interrupt: true, force: true, big: ['milestone', 'tension'].includes(k), delay: k === 'tension' ? 2600 : 0 });
+    if (key) sfx.call(voiceLine(key, 'en', v), voiceLine(key, 'kn', v), { interrupt: true, force: true, big: ['milestone', 'tension'].includes(k), delay: k === 'tension' ? 2600 : 0 });
   },
   'preview-music': () => {
     if (!sfx.on || !sfx.music) return toast('Turn on sound and suspense music first', 'error');
@@ -4215,12 +4234,9 @@ function matchEvents(before, after, quiet = false) {
   const A = sideTeam(S, m, 'a'), B = sideTeam(S, m, 'b');
   const W = m[m.winner] || sideTeam(S, m, m.winner);
   const gv = { game: m.game, label: m.label, gameKn: KN_GAME[m.game] || '' };
-  if (event.type === 'kickoff') cheer('kickoff', { ...gv, tA: enTeam(A), tB: enTeam(B), tkA: knTeam(A), tkB: knTeam(B) }, { delay: 300 });
+  if (event.type === 'kickoff') cheer(m.game === 'Cricket' && Math.random() < 0.7 ? 'kickoffCricket' : 'kickoff', { ...gv, tA: enTeam(A), tB: enTeam(B), tkA: knTeam(A), tkB: knTeam(B) }, { delay: 300 });
   if (event.type === 'result') cheer(m.winner === 'draw' ? 'draw' : 'win', { ...gv, t: enTeam(W), tk: knTeam(W) }, { big: true });
   if (event.type === 'champion') cheer('champion', { ...gv, t: enTeam(event.team), tk: knTeam(event.team) }, { big: true });
-  if (event.type === 'kickoff') sfx.say(`${m.game}, ${m.label}. ${side('a')} take on ${side('b')}... and we are underway!`, { delay: 1300, interrupt: true });
-  if (event.type === 'result') sfx.say(`${m.game}, ${m.label}. ${m.winner === 'draw' ? 'Honours even! The match is drawn.' : `${side(m.winner)} win it! ${pick(['Well played!', 'What a performance!', 'Superb!'])}`}`, { delay: 900, interrupt: true });
-  if (event.type === 'champion') sfx.say(`${teamName(event.team)} are the ${m.game} champions! Take a bow!`, { delay: 1300, interrupt: true });
   if (event.type === 'champion') {
     const t = teamById(event.team);
     setTimeout(() => confetti([t?.color || '#C29537', '#C29537', '#ffffff', t?.color || '#025B6A']), 300);
@@ -4245,7 +4261,7 @@ function onState(state) {
   prevMatches = structuredClone(S.matches || []);
   if (crowned) {
     sfx.play('overall');
-    sfx.say(`Ladies and gentlemen... the Overall Champions of ${S.settings.eventName || 'Sports Day 2027'} are... ${teamName(overall)}! What a day, what a team!`, { delay: 1900, interrupt: true });
+    cheer('overall', { t: enTeam(overall), tk: knTeam(overall) }, { delay: 1900, interrupt: true, big: true });
     const t = teamById(overall);
     const colors = [t?.color || '#C29537', '#C29537', '#E0B55A', '#ffffff', t?.color || '#025B6A'];
     [300, 1500, 2700].forEach((ms) => setTimeout(() => confetti(colors), ms));

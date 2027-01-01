@@ -779,6 +779,51 @@ function pickVoice() {
 const isIndianMale = (v) => !!v && isIndian(v) && INDIAN_MALE.test(v.name);
 
 // Lower the sound effects while the announcer is talking, so every word is clear.
+// ── Natural commentary voice: lines recorded in advance with Microsoft neural voices
+// (Prabhat for English, Gagan for Kannada), in voice/. Never the phone's own robot voice.
+let voiceIdx = null;
+function loadVoiceIndex() {
+  if (voiceIdx || typeof fetch !== 'function') return;
+  voiceIdx = {};
+  fetch('voice/index.json?v=3').then((r) => r.json()).then((j) => { voiceIdx = j; }).catch(() => { voiceIdx = null; });
+}
+const voiceBufs = new Map(); // id -> Promise<AudioBuffer>
+function voiceBuffer(id) {
+  if (!voiceBufs.has(id)) {
+    const c = ctx;
+    voiceBufs.set(id, fetch(`voice/${id}.sfx`).then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b)).catch(() => null));
+    if (voiceBufs.size > 80) voiceBufs.delete(voiceBufs.keys().next().value);
+  }
+  return voiceBufs.get(id);
+}
+let vGen = 0, vQueue = [], vNow = null, vTimers = [], vGain = null;
+function stopVoice() {
+  vGen++; vQueue = []; vTimers.forEach(clearTimeout); vTimers = [];
+  if (vNow) { try { vNow.stop(); } catch { /* already ended */ } vNow = null; }
+  duck(false);
+}
+function speakClip(text, lang, { delay = 0 } = {}) {
+  const id = voiceIdx?.[lang]?.[text];
+  if (!id || !audio()) return;
+  const gen = vGen;
+  const go = () => { if (gen !== vGen) return; vQueue.push({ gen, buf: voiceBuffer(id) }); playVoice(); };
+  if (delay > 0) vTimers.push(setTimeout(go, delay)); else go();
+}
+async function playVoice() {
+  if (vNow || !vQueue.length) return;
+  const job = vQueue.shift();
+  vNow = 'loading';
+  const buf = await job.buf;
+  if (job.gen !== vGen || !buf || !ctx) { vNow = null; playVoice(); return; }
+  if (!vGain) { vGain = ctx.createGain(); vGain.connect(ctx.destination); }
+  vGain.gain.value = Math.min(1.4, 0.55 + prefs.volume * 0.7);
+  const src = ctx.createBufferSource();
+  src.buffer = buf; src.connect(vGain);
+  src.onended = () => { if (vNow === src) { vNow = null; if (!vQueue.length) duck(false); playVoice(); } };
+  vNow = src; duck(true); src.start();
+}
+loadVoiceIndex();
+
 function duck(on) {
   if (!master || !ctx) return;
   const t = ctx.currentTime;
@@ -857,15 +902,15 @@ export const sfx = {
       const r = Math.random();
       mode = big ? 'both' : r < 0.45 ? 'en' : r < 0.9 ? 'kn' : 'both';
     }
-    const hasKn = !!kannadaVoice();
-    const sayKn = (mode === 'kn' || mode === 'both') && hasKn && kn;
+    const sayKn = (mode === 'kn' || mode === 'both') && kn;
     const sayEn = en && (mode === 'en' || mode === 'both' || !sayKn);
-    if (interrupt) speak('', { interrupt: true });
-    if (sayEn) speak(en, { delay, big, match: true });
-    if (sayKn) speak(kn, { delay, lang: 'kn', big, match: true });
+    if (interrupt) stopVoice();
+    if (sayEn) speakClip(en, 'en', { delay });
+    if (sayKn) speakClip(kn, 'kn', { delay });
   },
   get crLang() { return prefs.cr; },
-  setCrLang(v) { prefs.cr = ['mix', 'both', 'en', 'kn', 'off'].includes(v) ? v : 'mix'; savePrefs(); if (v === 'off') synth?.cancel(); changed(); },
+  hasClip: (text, lang) => !!(text && voiceIdx?.[lang]?.[text]),
+  setCrLang(v) { prefs.cr = ['mix', 'both', 'en', 'kn', 'off'].includes(v) ? v : 'mix'; savePrefs(); if (v === 'off') { synth?.cancel(); stopVoice(); } changed(); },
   get kannadaVoice() { return kannadaVoice()?.name || ''; },
   get on() { return prefs.on; },
   get volume() { return prefs.volume; },
@@ -881,7 +926,7 @@ export const sfx = {
   voices: () => englishVoices().sort((a, b) => rank(a) - rank(b)).map((v) => ({ name: v.name, lang: v.lang, indianMale: isIndianMale(v) })),
   setOn(on) {
     prefs.on = !!on; savePrefs();
-    if (!on) { synth?.cancel(); voiceTimers.forEach(clearTimeout); voiceTimers = []; stopMusic(); } else applyMusic();
+    if (!on) { synth?.cancel(); stopVoice(); voiceTimers.forEach(clearTimeout); voiceTimers = []; stopMusic(); } else applyMusic();
     changed();
     if (on) sfx.play('test');
   },
