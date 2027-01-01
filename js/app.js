@@ -1,24 +1,24 @@
-import { createStore } from './store.js?v=20270101a';
-import { sfx } from './sfx.js?v=20270101a';
-import { readPicture } from './picture.js?v=20270101a';
+import { createStore } from './store.js?v=20270102a';
+import { sfx } from './sfx.js?v=20270102a';
+import { readPicture } from './picture.js?v=20270102a';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20270101a';
+} from './auction.js?v=20270102a';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
   leaguePointsFor, practiceMatches, isPractice,
-} from './fixtures.js?v=20270101a';
+} from './fixtures.js?v=20270102a';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20270101a';
+} from './points.js?v=20270102a';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed, womanStillNeeded,
   squadActions,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, carromCoins, COIN_PTS, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS, PRACTICE_SIDES,
-} from './scoring.js?v=20270101a';
+} from './scoring.js?v=20270102a';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -3011,9 +3011,33 @@ function pickLine(key, lang) {
 }
 const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => (v[k] ?? ''));
 const scorerScreen = () => where().section === 'score';
+// The next ball's likely lines are picked and loaded in advance (prepBall), then used here.
+const prepped = new Map();
+const prepSig = (key, lang, v) => `${key}.${lang}|${v.b}|${v.w}|${v.n ?? ''}`;
 function cheer(key, vars = {}, opts = {}) {
   if (scorerScreen() && !opts.force) return;
-  sfx.call(voiceLine(key, 'en', vars), voiceLine(key, 'kn', vars), opts);
+  const pick = (lang) => { const k = prepSig(key, lang, vars); const t = prepped.get(k); prepped.delete(k); return t || voiceLine(key, lang, vars); };
+  sfx.call(pick('en'), pick('kn'), opts);
+}
+let prepKey = '';
+function prepBall(matches) {
+  if (!sfx.on || sfx.crLang === 'off' || scorerScreen()) return;
+  const m = (matches || []).find((x) => x.game === 'Cricket' && x.status === 'live' && x.sheet?.setup?.bat);
+  if (!m) return;
+  const c = cricket(m), inn = c.cur;
+  if (!inn?.s || !inn.bowler) return;
+  const sig = `${m.id}|${inn.s}|${inn.bowler}|${m.sheet.ev.length}`;
+  if (sig === prepKey) return;
+  prepKey = sig;
+  prepped.clear();
+  const v = { b: first(inn.s), w: first(inn.bowler), f: 'the fielder', t: enTeam(m[inn.side]), tk: knTeam(m[inn.side]) };
+  const keys = [['dot', v], ['one', { ...v, n: 1, s: '' }], ['two', { ...v, n: 2, s: 's' }], ['four', v], ['six', v], ['wide', v], ['noball', v], ['bowled', v], ['out', v]];
+  for (const [key, vars] of keys) {
+    for (const lang of ['en', 'kn']) {
+      const text = voiceLine(key, lang, vars);
+      if (text) { prepped.set(prepSig(key, lang, vars), text); sfx.preload(text, lang); }
+    }
+  }
 }
 // A line that has a recorded (natural) voice clip, tried in random order, never the same twice in a row.
 function voiceLine(key, lang, vars = {}) {
@@ -3076,8 +3100,8 @@ function cricketAlerts(matches) {
       if (hat) {
         kind = 'hattrick';
         setTimeout(() => sfx.play('milestone'), 600);
-        cheer('hattrick', v, { interrupt: true, big: true, delay: 700 });
-      } else cheer(LINES[e.w] ? e.w : 'out', v, { interrupt: true, big: true, delay: 600 });
+        cheer('hattrick', v, { interrupt: true, big: true, delay: 450 });
+      } else cheer(LINES[e.w] ? e.w : 'out', v, { interrupt: true, big: true, delay: 300 });
       spoke = true;
       const bw = inn.bowl.find((x) => x.id === e.bowler);
       if (!hat && bw && [2, 3].includes(bw.w) && ['bowled', 'caught', 'lbw', 'stumped', 'hitwicket'].includes(e.w)) {
@@ -3086,7 +3110,7 @@ function cricketAlerts(matches) {
       }
     } else if (e.x === 'wd' || e.x === 'nb') {
       sfx.play(e.x === 'wd' ? 'wide' : 'noball');
-      cheer(e.x === 'wd' ? 'wide' : 'noball', v, { interrupt: true, delay: e.x === 'wd' ? 650 : 900 }); // after the buzzer / siren starts
+      cheer(e.x === 'wd' ? 'wide' : 'noball', v, { interrupt: true, delay: e.x === 'wd' ? 300 : 450 }); // after the buzzer / siren starts
       if (e.x === 'nb') { // the next ball is a free hit
         setTimeout(() => sfx.play('freehit'), 1700);
         cheer('freeHit', v, { big: true });
@@ -3096,15 +3120,15 @@ function cricketAlerts(matches) {
     } else if (e.r === 6 || e.r === 4) {
       kind = e.r === 6 ? 'six' : 'four';
       sfx.play(kind);
-      if (boundary(prev)) { setTimeout(() => sfx.play('streak'), 1400); cheer('twoInTwo', v, { interrupt: true, big: true, delay: 600 }); } else cheer(kind, v, { interrupt: true, big: kind === 'six', delay: 600 });
+      if (boundary(prev)) { setTimeout(() => sfx.play('streak'), 1400); cheer('twoInTwo', v, { interrupt: true, big: true, delay: 250 }); } else cheer(kind, v, { interrupt: true, big: kind === 'six', delay: 250 });
       spoke = true;
     } else {
       sfx.play(dot(e) ? 'dot' : 'bat'); // a funny sound for every dot ball
       const d = balls.slice(-4);
-      if (dot(e) && d.length >= 3 && d.slice(-3).every(dot) && !(d.length === 4 && dot(d[0]))) { sfx.play('streak'); cheer('dots', v, { interrupt: true, delay: 500 }); } else {
+      if (dot(e) && d.length >= 3 && d.slice(-3).every(dot) && !(d.length === 4 && dot(d[0]))) { sfx.play('streak'); cheer('dots', v, { interrupt: true, delay: 250 }); } else {
         const runs = e.x ? (e.xr || 0) : e.r;
         const key = e.x === 'b' || e.x === 'lb' ? 'byes' : dot(e) ? 'dot' : runs === 1 ? 'one' : runs === 2 ? 'two' : runs === 3 ? 'three' : 'two';
-        cheer(key, { ...v, n: runs, s: runs === 1 ? '' : 's' }, { interrupt: true, delay: key === 'dot' ? 700 : 350 }); // a beat after the sound
+        cheer(key, { ...v, n: runs, s: runs === 1 ? '' : 's' }, { interrupt: true, delay: key === 'dot' ? 300 : 80 }); // a beat after the sound
       }
       spoke = true;
     }
@@ -4416,6 +4440,7 @@ function onState(state) {
   prevOverall = overall;
   matchEvents(prevMatches, S.matches || [], crowned);
   cricketAlerts(S.matches);
+  prepBall(S.matches);
   prevMatches = structuredClone(S.matches || []);
   if (crowned) {
     sfx.play('overall');

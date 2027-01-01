@@ -791,8 +791,14 @@ const voiceBufs = new Map(); // id -> Promise<AudioBuffer>
 function voiceBuffer(id) {
   if (!voiceBufs.has(id)) {
     const c = ctx;
-    voiceBufs.set(id, fetch(`voice/${id}.sfx`).then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b)).catch(() => null));
-    if (voiceBufs.size > 80) voiceBufs.delete(voiceBufs.keys().next().value);
+    voiceBufs.set(id, fetch(`voice/${id}.sfx`).then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b)).then((buf) => {
+      // skip the silence at the start of the clip, so the voice comes in at once
+      const d = buf.getChannelData(0);
+      let i = 0; while (i < d.length && Math.abs(d[i]) < 0.02) i++;
+      buf.lead = i < d.length ? Math.max(0, i / buf.sampleRate - 0.02) : 0;
+      return buf;
+    }).catch(() => null));
+    if (voiceBufs.size > 300) voiceBufs.delete(voiceBufs.keys().next().value);
   }
   return voiceBufs.get(id);
 }
@@ -828,8 +834,8 @@ async function playVoice() {
   vGain.gain.value = Math.min(2.2, 1 + prefs.volume * 1.2);
   const src = ctx.createBufferSource();
   src.buffer = buf; src.connect(vGain);
-  src.onended = () => { if (vNow === src) { vNow = null; if (!vQueue.length) duck(false); vTimers.push(setTimeout(playVoice, 250)); } }; // a short breath between lines
-  vNow = src; duck(true); src.start();
+  src.onended = () => { if (vNow === src) { vNow = null; if (!vQueue.length) duck(false); vTimers.push(setTimeout(playVoice, 90)); } }; // a short breath between lines
+  vNow = src; duck(true); src.start(0, buf.lead || 0);
 }
 loadVoiceIndex();
 
@@ -916,6 +922,8 @@ export const sfx = {
   },
   get crLang() { return prefs.cr; },
   hasClip: (text, lang) => !!(text && voiceIdx?.[lang]?.[text]),
+  // Load a line's clip ahead of time (the next ball's likely calls), so it plays without a wait.
+  preload(text, lang) { const id = text && voiceIdx?.[lang]?.[text]; if (id && ctx && prefs.on && prefs.cr !== 'off') voiceBuffer(id); },
   setCrLang(v) { prefs.cr = ['mix', 'both', 'en', 'kn', 'off'].includes(v) ? v : 'mix'; savePrefs(); if (v === 'off') { synth?.cancel(); stopVoice(); } changed(); },
   get kannadaVoice() { return kannadaVoice()?.name || ''; },
   get on() { return prefs.on; },
