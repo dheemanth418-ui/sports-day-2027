@@ -1,24 +1,24 @@
-import { createStore } from './store.js?v=20261231j';
-import { sfx } from './sfx.js?v=20261231j';
-import { readPicture } from './picture.js?v=20261231j';
+import { createStore } from './store.js?v=20261231k';
+import { sfx } from './sfx.js?v=20261231k';
+import { readPicture } from './picture.js?v=20261231k';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261231j';
+} from './auction.js?v=20261231k';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
   leaguePointsFor,
-} from './fixtures.js?v=20261231j';
+} from './fixtures.js?v=20261231k';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261231j';
+} from './points.js?v=20261231k';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed, womanStillNeeded,
   squadActions,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, carromCoins, COIN_PTS, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261231j';
+} from './scoring.js?v=20261231k';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -155,7 +155,7 @@ function renderNav(r, sub) {
   renderTabbar(r, area);
   const on = document.querySelector('#nav a.active'); // on phones the menu scrolls: keep this page's link in view
   if (on) on.parentElement.scrollLeft = on.offsetLeft - 60;
-  document.title = `${SCREEN_NAME ? SCREEN_NAME + ' · ' : ''}${{ auction: 'Teams · ', sports: 'Sports · ', admin: 'Admin · ', score: 'Scoring · ' }[area] || ''}Sports Day 2027 · MCA`;
+  document.title = `${SCREEN_NAME ? SCREEN_NAME + ' · ' : ''}${{ auction: 'Teams · ', sports: 'Sports · ', admin: 'Admin · ', score: 'Scoring · ' }[area] || ''}MPL27 · MCA`;
 }
 // Phones: an app-style tab bar at the bottom with the pages people use most.
 const TABBAR = [['', '🏠', 'Home'], ['fixtures', '📅', 'Matches'], ['points', '🏅', 'Points'], ['leaders', '⭐', 'Stars'], ['rules', '📜', 'Rules']];
@@ -541,9 +541,9 @@ function homeView() {
     <section class="home">
       <div class="home-hero">
         <svg class="mca-logo" viewBox="0 0 390 200" role="img" aria-label="MCA Consulting"><g fill="none" stroke="currentColor" stroke-width="7"><path d="M22 132V30l55 82 55-82v102"/><path d="M251 48A52 52 0 1 0 251 114"/><path class="apex" d="M302 74L321 30L340 74"/><path d="M297 86L278 132M345 86L364 132"/></g><text x="22" y="186" fill="currentColor" font-family="Montserrat, Urbanist, sans-serif" font-size="33" font-weight="500" textLength="342" lengthAdjust="spacing">CONSULTING</text></svg>
-        <h1>${esc(S.settings.eventName || 'Sports Day 2027')}</h1>
+        <h1>${esc(!S.settings.eventName || S.settings.eventName === 'Sports Day 2027' ? 'MPL27' : S.settings.eventName)}</h1>
         <p>Four teams. Four games. One overall champion.</p>
-        ${startsAt(SPORTS_START) > Date.now() - 3600e3 ? `<div class="sd-count"><div class="sd-count-h">Sports Day starts in</div>${countdown(SPORTS_START, '🏁 Sports Day is on!')}</div>` : ''}
+        ${startsAt(SPORTS_START) > Date.now() - 3600e3 ? `<div class="sd-count"><div class="sd-count-h">MPL27 starts in</div>${countdown(SPORTS_START, '🏁 Sports Day is on!')}</div>` : ''}
         <div class="sd-sched">${SCHEDULE.map(([d, t, g, v]) => `<div class="sd-day"><b>${d}</b><span>${g}</span><small>${t} · ${v}</small></div>`).join('')}</div>
         <div class="home-teams">${S.teams.map((t) => `<span class="team-badge" style="${teamVars(t)}">${esc(t.name)}</span>`).join('')}</div>
       </div>
@@ -592,7 +592,7 @@ function sportsView() {
       <div><div class="kicker">${esc(S.settings.eventName)}</div><h1>Sports</h1></div>
       <span class="muted">${ms.length ? `${ms.filter((m) => m.status === 'done').length} of ${ms.length} matches played` : 'The fixtures will be published soon'}</span>
     </div>
-    ${startsAt(SPORTS_START) > Date.now() ? `<section class="card panel sd-count wide"><div class="sd-count-h">Sports Day starts in</div>${countdown(SPORTS_START, '🏁 Sports Day is on!')}</section>` : ''}
+    ${startsAt(SPORTS_START) > Date.now() ? `<section class="card panel sd-count wide"><div class="sd-count-h">MPL27 starts in</div>${countdown(SPORTS_START, '🏁 Sports Day is on!')}</section>` : ''}
     ${overallBanner(st)}
     ${live.length ? `<section class="live-now"><h2 class="section-title"><span class="pulse"></span> Live now</h2><div class="match-list">${live.map((m) => matchCard(m)).join('')}</div></section>` : ''}
     <div class="game-grid">${games}</div>
@@ -2102,9 +2102,9 @@ function awardsView() {
     <div class="row share-row" style="margin:-6px 0 14px"><span class="muted small">📤 Share on WhatsApp:</span><button class="btn sm" data-act="share-card" data-kind="orange">Orange Cap card</button><button class="btn sm" data-act="share-card" data-kind="purple">Purple Cap card</button><button class="btn sm" data-act="share-card" data-kind="mvp">MVP card</button>
     </div>
     ${committee.length ? `<section class="card panel"><h2>🏆 Special awards</h2><ul class="award-list">${committee.map((a) => `<li><span class="aw-title">${esc(a.title)}</span><span>${a.player ? `${whoCell(a.player)}` : teamBadge(teamById(a.team))}</span>${a.note ? `<span class="muted small">${esc(a.note)}</span>` : ''}</li>`).join('')}</ul></section>` : ''}
-    <h2 class="section-title">⭐ Sports Day</h2>
+    <h2 class="section-title">⭐ MPL27</h2>
     <div class="aw-grid">
-      ${leaders('Sports Day MVP', '⭐', mvp, [{ h: 'Player', v: (x) => whoCell(x.id) }, { h: 'Sports', v: (x) => x.played.map((g) => GAME_ICON[g]).join(' ') }, { h: 'Points', num: true, v: (x) => `<b>${x.mvp}</b>` }], 'The most valuable player across all four games appears here.')}
+      ${leaders('MPL27 MVP', '⭐', mvp, [{ h: 'Player', v: (x) => whoCell(x.id) }, { h: 'Sports', v: (x) => x.played.map((g) => GAME_ICON[g]).join(' ') }, { h: 'Points', num: true, v: (x) => `<b>${x.mvp}</b>` }], 'The most valuable player across all four games appears here.')}
       ${leaders('Best Female Player', '👑', women, [{ h: 'Player', v: (x) => whoCell(x.id) }, { h: 'Sports', v: (x) => x.played.map((g) => GAME_ICON[g]).join(' ') }, { h: 'Points', num: true, v: (x) => `<b>${x.mvp}</b>` }], 'Appears once women have played.')}
     </div>
     <h2 class="section-title">🏏 Cricket</h2>
@@ -2132,7 +2132,7 @@ function awardsView() {
     </div>
     <details class="card panel how"><summary><b>How the awards are worked out</b></summary>
       <ul class="small">
-        <li><b>Sports Day MVP</b>: ${P.win} points for every chess, carrom or badminton win (${P.draw} for a draw), and in cricket 1 point per ${P.perRuns} runs, ${P.wicket} per wicket, ${P.field} per catch, stumping or run-out and ${P.mom} for Player of the match. <b>Best Female Player</b> uses the same points.</li>
+        <li><b>MPL27 MVP</b>: ${P.win} points for every chess, carrom or badminton win (${P.draw} for a draw), and in cricket 1 point per ${P.perRuns} runs, ${P.wicket} per wicket, ${P.field} per catch, stumping or run-out and ${P.mom} for Player of the match. <b>Best Female Player</b> uses the same points.</li>
         <li><b>Orange Cap</b>: most runs (fewer balls faced breaks a tie). <b>Purple Cap</b>: most wickets (better economy breaks a tie).</li>
         <li><b>Player of the series</b> and the suggested <b>Player of the match</b>: 1 point per run, 20 per wicket, 10 per catch, stumping or run-out. The umpires confirm the Player of the match.</li>
         <li><b>Best pair / duo</b>: most wins, then the points difference. <b>Grandmaster</b>: 1 point a win, ½ a draw.</li>
@@ -2148,7 +2148,7 @@ function scoreView(sub) {
   if (!admin && !me) {
     return `<form class="card panel narrow" data-form="sc-login" style="max-width:420px;margin:30px auto">
       <h1 style="font-size:26px">🎯 Scorer sign-in</h1>
-      <p class="muted">Enter the scorer PIN the Sports Day team gave you.</p>
+      <p class="muted">Enter the scorer PIN the MPL27 team gave you.</p>
       <label class="field">PIN<input class="input pin" name="pin" inputmode="numeric" autocomplete="one-time-code" pattern="\\d{4,8}" maxlength="8" required autofocus></label>
       <div class="row" style="margin-top:14px"><button class="btn gold lg" style="flex:1">Sign in</button></div>
     </form>`;
@@ -3369,7 +3369,7 @@ function leadersView() {
     </div>`);
   }
   if (sport === 'All') {
-    blocks.unshift(`<div class="aw-grid">${leaders('Sports Day MVP', '⭐', top(all.filter((x) => x.mvp).sort((a, b) => b.mvp - a.mvp), 15), [pl, { h: 'Sports', v: (x) => x.played.map((g) => GAME_ICON[g]).join(' ') }, P('Wins', (x) => x.chess.w + x.carrom.w + x.bad.w), P('Runs', (x) => x.cr.r), P('Wkts', (x) => x.cr.wk), P('Pts', (x) => `<b>${x.mvp}</b>`)], 'The MVP race starts with the first result.')}</div>`);
+    blocks.unshift(`<div class="aw-grid">${leaders('MPL27 MVP', '⭐', top(all.filter((x) => x.mvp).sort((a, b) => b.mvp - a.mvp), 15), [pl, { h: 'Sports', v: (x) => x.played.map((g) => GAME_ICON[g]).join(' ') }, P('Wins', (x) => x.chess.w + x.carrom.w + x.bad.w), P('Runs', (x) => x.cr.r), P('Wkts', (x) => x.cr.wk), P('Pts', (x) => `<b>${x.mvp}</b>`)], 'The MVP race starts with the first result.')}</div>`);
   }
   return `
     <div class="page-head">
@@ -4471,14 +4471,14 @@ function setupInstall() {
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (standalone() || SCREEN_NAME) return;
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; installPill(); });
-  window.addEventListener('appinstalled', () => { installEvt = null; document.getElementById('install-pill')?.remove(); toast('Installed: open Sports Day from your home screen'); });
+  window.addEventListener('appinstalled', () => { installEvt = null; document.getElementById('install-pill')?.remove(); toast('Installed: open MPL27 from your home screen'); });
   if (isIOS()) installPill();
 }
 function installPill() {
   if (document.getElementById('install-pill') || standalone() || installHidden()) return;
   const el = document.createElement('div');
   el.id = 'install-pill';
-  el.innerHTML = '<button type="button" class="ip-go">📲 Install the Sports Day app</button><button type="button" class="ip-x" aria-label="Hide">✕</button>';
+  el.innerHTML = '<button type="button" class="ip-go">📲 Install the MPL27 app</button><button type="button" class="ip-x" aria-label="Hide">✕</button>';
   el.querySelector('.ip-go').addEventListener('click', installApp);
   el.querySelector('.ip-x').addEventListener('click', () => { try { localStorage.setItem('sd2027_install_hide', '1'); } catch { /* private mode */ } el.remove(); });
   document.body.append(el);
@@ -4494,7 +4494,7 @@ async function installApp() {
   const steps = isIOS()
     ? '<ol class="ip-steps"><li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button <span class="ip-ico">⬆︎</span> at the bottom.</li><li>Scroll and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>'
     : '<ol class="ip-steps"><li>Open this page in <b>Chrome</b>.</li><li>Tap the menu <span class="ip-ico">⋮</span> at the top right.</li><li>Tap <b>Install app</b> (or <b>Add to Home screen</b>), then <b>Install</b>.</li></ol>';
-  openModal(`<h2>📲 Install the Sports Day app</h2>
+  openModal(`<h2>📲 Install the MPL27 app</h2>
     <p class="muted" style="margin-top:0">Live scores, fixtures, leaderboards and the scorer screen, opening full screen from your home screen. Free, nothing to download from a store.</p>
     ${steps}
     <div class="foot"><button type="button" class="btn gold" data-close>Got it</button></div>`, () => {});

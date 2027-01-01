@@ -119,7 +119,7 @@ export function defaultState() {
   return {
     version: 1,
     settings: {
-      eventName: 'Sports Day 2027',
+      eventName: 'MPL27',
       purse: 600,
       basePrice: 20,
       increment: 3, // raise below `incrementFrom`

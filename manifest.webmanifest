@@ -1,7 +1,7 @@
 {
-  "name": "MCA Sports Day 2027",
-  "short_name": "Sports Day",
-  "description": "Live scores, fixtures, leaderboards and awards for MCA Sports Day 2027.",
+  "name": "MPL27 · MCA",
+  "short_name": "MPL27",
+  "description": "Live scores, fixtures, leaderboards and awards for MPL27, MCA Sports Day 2027.",
   "id": "./",
   "start_url": "./#/",
   "scope": "./",
