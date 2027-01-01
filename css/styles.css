@@ -1510,3 +1510,5 @@ body.cc-lock { overflow: hidden; }
 .cc-btns [hidden] { display: none !important; }
 .cc-btns .btn.ghost { color: #e5e7eb; border: 1px solid #4b5563; background: #1f2430; }
 .cc-btns .btn.ghost:disabled, .cc-btns .btn:disabled { opacity: .45; }
+.queen-wait { margin: 10px 0 0; padding: 8px 10px; border-radius: 12px; background: #ffe4e6; color: #881337; border: 1px solid #fda4af; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; font-size: 13px; animation: cc-pulse 1.4s infinite; }
+.queen-wait .btn { background: #fff; color: #881337; border: 1px solid #fda4af; }

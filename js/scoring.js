@@ -9,6 +9,8 @@
 //   Carrom     ev: { t: 'board', w: 'a' | 'b', p: points, q: true if the queen was covered }
 //              or coin by coin: { t: 'coin', s: 'a' | 'b', c: 'w' | 'k' | 'q', p: playerId } … then { t: 'bend' }
 //              striker pocketed: { t: 'foul', s, p }: from a team's 2nd foul on a board, a black goes back (or is owed)
+//              queen: { t: 'coin', c: 'q' } waits for a cover; the same team's next white/black covers it (+5),
+//              anything else (or { t: 'qback' }) sends it back to the centre with no points
 //   Badminton  ev: { t: 'pt', w: 'a' | 'b' }                       (rally scoring)
 //   Cricket    ev: { t: 'bat', id, end: 's' | 'n' }  a new batter (striker / non-striker end)
 //                  { t: 'bowl', id }                 the bowler for the over
@@ -419,7 +421,16 @@ export function carrom(m) {
   const reached = (w) => { if (to > 0 && (tot.a >= to || tot.b >= to)) { done = true; winner = tot.a === tot.b ? w : tot.a > tot.b ? 'a' : 'b'; } };
   for (const e of ev) {
     if (done) continue;
-    const open = () => (cur = cur || { pa: 0, pb: 0, q: '', coins: [], fouls: { a: 0, b: 0 }, blacks: { a: 0, b: 0 }, due: { a: 0, b: 0 }, back: { a: 0, b: 0 } });
+    const open = () => (cur = cur || { pa: 0, pb: 0, q: '', qPend: '', coins: [], fouls: { a: 0, b: 0 }, blacks: { a: 0, b: 0 }, due: { a: 0, b: 0 }, back: { a: 0, b: 0 } });
+    const queenBack = () => { if (cur?.qPend) { cur.coins.push({ t: 'qback', s: cur.qPend }); cur.qPend = ''; } };
+    if (e.t === 'qback') { if (cur) queenBack(); continue; }
+    if (cur?.qPend) { // the queen is waiting for its cover
+      if (e.t === 'coin' && e.s === cur.qPend && (e.c === 'w' || e.c === 'k')) {
+        cur[`p${e.s}`] += COIN_PTS.q; tot[e.s] += COIN_PTS.q; cur.q = e.s;
+        cur.coins.push({ t: 'coin', s: e.s, c: 'q', cover: true });
+        cur.qPend = '';
+      } else queenBack();
+    }
     if (e.t === 'coin') { // white 2, black 1, queen (covered) 5
       open();
       if (e.c === 'k' && cur.due[e.s] > 0) { // owed a black: this one goes back instead of scoring
@@ -427,10 +438,10 @@ export function carrom(m) {
         cur.coins.push({ ...e, back: true });
         continue;
       }
+      if (e.c === 'q') { cur.qPend = e.s; cur.coins.push({ ...e, pend: true }); continue; }
       const v = COIN_PTS[e.c] || 0;
       cur[`p${e.s}`] += v; tot[e.s] += v;
       if (e.c === 'k') cur.blacks[e.s]++;
-      if (e.c === 'q') cur.q = e.s;
       cur.coins.push(e);
       continue;
     }
@@ -446,6 +457,7 @@ export function carrom(m) {
     }
     if (e.t === 'bend') {
       if (!cur) continue;
+      queenBack();
       const w = cur.pa > cur.pb ? 'a' : cur.pb > cur.pa ? 'b' : '';
       boards.push({ t: 'board', w, pa: cur.pa, pb: cur.pb, p: Math.max(cur.pa, cur.pb), q: cur.q, coins: cur.coins, fouls: cur.fouls, back: cur.back, a: tot.a, b: tot.b });
       cur = null;
@@ -518,8 +530,12 @@ export function checkEvent(m, raw, s = null) {
     if (cm.done) throw new Error(`The game is over: a side has reached ${st.to}`);
     if (e.t === 'coin') {
       if (!['a', 'b'].includes(e.s) || !COIN_PTS[e.c]) throw new Error('Tap a white, black or queen button');
-      if (e.c === 'q' && cm.cur?.q) throw new Error('The queen is already covered on this board');
+      if (e.c === 'q' && (cm.cur?.q || cm.cur?.qPend)) throw new Error('The queen is already covered or waiting for its cover on this board');
       return { t: 'coin', s: e.s, c: e.c, p: (st[e.s] || []).includes(e.p) ? e.p : '' };
+    }
+    if (e.t === 'qback') {
+      if (!cm.cur?.qPend) throw new Error('No queen is waiting for a cover');
+      return { t: 'qback' };
     }
     if (e.t === 'foul') {
       if (!['a', 'b'].includes(e.s)) throw new Error('Whose striker fell?');

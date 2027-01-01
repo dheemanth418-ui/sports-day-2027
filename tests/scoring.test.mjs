@@ -559,4 +559,27 @@ const ev = (s, m, e) => op(s, { matchId: m.id, op: 'ev', n: m.sheet?.ev?.length 
   assert.equal(carrom(m).tot.a, 3);
 }
 
+// ── Carrom queen must be covered by the same team's next coin, or it goes back ──
+{
+  const s = setupState();
+  F.generate(s, 'Carrom', 'chit_playoff', {});
+  const m = matchesFor(s, 'Carrom')[0];
+  op(s, { matchId: m.id, op: 'start' });
+  op(s, { matchId: m.id, op: 'setup', setup: { a: [`${m.a}0`, `${m.a}5`], b: [`${m.b}0`, `${m.b}5`] } });
+  ev(s, m, { t: 'coin', s: 'a', c: 'q' });
+  assert.equal(carrom(m).tot.a, 0); assert.equal(carrom(m).cur.qPend, 'a');
+  ev(s, m, { t: 'coin', s: 'b', c: 'w' }); // other team scores: the queen goes back
+  let c = carrom(m);
+  assert.equal(c.cur.qPend, ''); assert.equal(c.cur.q, ''); assert.deepEqual(c.tot, { a: 0, b: 2 });
+  ev(s, m, { t: 'coin', s: 'b', c: 'q' });
+  assert.throws(() => ev(s, m, { t: 'coin', s: 'a', c: 'q' }), /already covered or waiting/);
+  ev(s, m, { t: 'qback' }); // not covered
+  assert.deepEqual(carrom(m).tot, { a: 0, b: 2 });
+  ev(s, m, { t: 'coin', s: 'a', c: 'q' });
+  ev(s, m, { t: 'coin', s: 'a', c: 'w' }); // covered: 5 + 2
+  c = carrom(m);
+  assert.equal(c.cur.q, 'a'); assert.deepEqual(c.tot, { a: 7, b: 2 });
+  assert.throws(() => ev(s, m, { t: 'qback' }), /No queen/);
+}
+
 console.log('ALL TESTS PASSED');
