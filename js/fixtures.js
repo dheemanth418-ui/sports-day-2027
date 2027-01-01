@@ -6,7 +6,7 @@
 // filled in once it is known:  W:<matchId> winner of a match,
 // L:<matchId> loser of a match,  R:<n> team ranked n in the league table.
 
-import { GAMES, uid } from './auction.js?v=20261231n';
+import { GAMES, uid } from './auction.js?v=20261231o';
 
 export const FORMATS = {
   chit_playoff: { label: 'Chit draw + 3rd place & Final', help: 'Each team plays a set number of games (5 by default) against opponents drawn by chit. Then 3rd place (3rd vs 4th in the table) and the Final (1st vs 2nd).' },
@@ -97,9 +97,12 @@ export function standings(s, game) {
   };
   const order = s.teams.map((t) => t.id);
   const pdFirst = PD_FIRST.includes(game);
-  const list = [...rows.values()].sort((x, y) => y.pts - x.pts || (pdFirst ? y.pd - x.pd || y.w - x.w || h2h(x.id, y.id) : y.w - x.w || h2h(x.id, y.id) || y.pd - x.pd) || order.indexOf(x.id) - order.indexOf(y.id));
+  // The game rules: chess is split by points only; carrom and badminton by points, then points
+  // difference. Teams still level play a tie-break match (no head-to-head count).
+  const list = [...rows.values()].sort((x, y) => y.pts - x.pts || (pdFirst ? y.pd - x.pd : 0) || order.indexOf(x.id) - order.indexOf(y.id));
+  void h2h;
   list.forEach((r, i) => {
-    const level = (o) => o && o.pts === r.pts && o.w === r.w && o.p > 0 && h2h(r.id, o.id) === 0 && o.pd === r.pd;
+    const level = (o) => o && o.pts === r.pts && o.p > 0 && (!pdFirst || o.pd === r.pd);
     r.tied = level(list[i - 1]) || level(list[i + 1]);
   });
   return list;

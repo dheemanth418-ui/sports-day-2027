@@ -1,24 +1,24 @@
-import { createStore } from './store.js?v=20261231n';
-import { sfx } from './sfx.js?v=20261231n';
-import { readPicture } from './picture.js?v=20261231n';
+import { createStore } from './store.js?v=20261231o';
+import { sfx } from './sfx.js?v=20261231o';
+import { readPicture } from './picture.js?v=20261231o';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261231n';
+} from './auction.js?v=20261231o';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
   leaguePointsFor,
-} from './fixtures.js?v=20261231n';
+} from './fixtures.js?v=20261231o';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261231n';
+} from './points.js?v=20261231o';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed, womanStillNeeded,
   squadActions,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, carromCoins, COIN_PTS, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261231n';
+} from './scoring.js?v=20261231o';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -703,10 +703,16 @@ function standingsTable(game, compact = false) {
           <td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td>${showPd ? `<td class="${r.pd > 0 ? 'pd-up' : r.pd < 0 ? 'pd-down' : ''}">${r.pd > 0 ? '+' : ''}${r.pd}</td>` : ''}<td><b>${half(r.pts)}</b></td></tr>`;
       }).join('')}</tbody>
     </table></div>
-    ${compact ? '' : `<p class="muted small">Win ${half(pts.win)} pt${pts.win === 1 ? '' : 's'} · Draw ${half(pts.draw)} · Loss 0. ${showPd ? 'Teams level on points are split by points difference (PD: points scored minus points conceded), then by wins and head-to-head.' : 'Teams level on points are split by wins, then by their head-to-head result.'}${hasFinal ? ' The top two (highlighted) play the Final.' : ''}</p>`}
-    ${done && rows.some((r) => r.tied) && !compact ? `<p class="notice small"><b>=</b> These teams finished level. ${hasFinal ? 'The Sports Committee decides who goes through; the admin can set the Final teams by editing the Final.' : 'If the top two are level, a play-off decides the champion: the admin adds it as a Final.'}</p>` : ''}`;
+    ${compact ? '' : `<p class="muted small">Win ${half(pts.win)} pt${pts.win === 1 ? '' : 's'} · Draw ${half(pts.draw)} · Loss 0. ${showPd ? 'Teams level on points are split by points difference (PD: points scored minus points conceded).' : 'Teams level on points play a tie-break game.'}${hasFinal ? ' The top two (highlighted) play the Final.' : ''}</p>`}
+    ${done && rows.some((r) => r.tied) && !compact ? `<p class="notice small"><b>=</b> These teams finished level, so a tie-break decides their places: ${TIE_BREAK[game] || 'a play-off match'}. The admin adds it as a match, then sets the Final and 3rd-place teams by editing those matches.</p>` : ''}`;
 }
 
+// What the rules say when teams finish the league level.
+const TIE_BREAK = {
+  Chess: 'one player from each team plays a tie-break game (5 minutes each); with 3 teams level, each plays the other two',
+  Carrom: 'a tie-break match between the level teams (with 3 teams level, a mini-league between them)',
+  Badminton: 'a 21-point qualifying match',
+};
 function podium(o) {
   const step = (id, medal, label) => {
     const t = id && teamById(id);
@@ -2291,6 +2297,7 @@ const finishBar = (m, sm, text) => `<div class="sc-finish card"><b>${text}</b><d
 const finishEarly = (m) => `<button class="btn ghost sm" data-act="sc-finish-early" data-id="${m.id}">⏱ Finish now (time up / retired)</button>`;
 
 // ── Chess clock (on the scorer's phone; kept through reloads) ──
+let babyNext = false; // cricket scorer: the next over picked is a baby over
 const chessClock = (() => {
   let m = null, st = null, timer = null, el = null;
   const key = (id) => `sd-cc-${id}`;
@@ -2482,16 +2489,18 @@ function cricketPad(m) {
       ${!yet.length ? `<p class="muted">Nobody left to bat. <button class="btn sm" data-act="sc-cr" data-id="${m.id}" data-e='{"t":"end"}'>End the innings</button></p>` : ''}</div>`;
   } else if (c.need === 'bowler') {
     const max = st.maxPerBowler || 0;
+    const half = !!inn.babyWait;
     const list = (st[inn.side === 'a' ? 'b' : 'a'] || []).map((id) => {
       const rec = inn.bowl.find((b) => b.id === id);
-      const ov = Math.floor((rec?.balls || 0) / 6);
-      const full = max && ov >= max;
-      const no = full || id === inn.lastBowler;
-      const why = full ? (max === 1 ? 'bowled his over' : `${max} overs done`) : no ? 'bowled last over' : '';
-      return `<button class="pchip btn ${no ? 'off' : ''}" data-act="sc-bowl" data-id="${m.id}" data-p="${id}" ${no ? 'disabled' : ''}>${esc(pname(id))}${fem(id)}<small>${why || (rec ? `${oversText(rec.balls)}-${rec.r}-${rec.w}` : '')}</small></button>`;
+      const full = max && (rec?.spells || 0) >= max;
+      const no = full || (half ? id === inn.baby?.first : id === inn.lastBowler);
+      const why = full ? (max === 1 ? 'has bowled' : `${max} overs done`) : no ? (half ? 'bowled the first 3' : 'bowled last over') : '';
+      return `<button class="pchip btn ${no ? 'off' : ''}" data-act="sc-bowl" data-id="${m.id}" data-p="${id}"${!half && babyNext ? ' data-baby="1"' : ''} ${no ? 'disabled' : ''}>${esc(pname(id))}${fem(id)}<small>${why || (rec ? `${oversText(rec.balls)}-${rec.r}-${rec.w}` : '')}</small></button>`;
     }).join('');
-    pad = `<div class="card panel"><h2>Over ${Math.floor(inn.balls / 6) + 1}: who bowls? <span class="muted small">Team ${esc(bowlT?.name)}</span></h2><div class="pick-grid">${list}</div>
-      ${max ? `<p class="muted small">Each bowler can bowl ${max === 1 ? 'only one over' : `${max} overs`}${max > 1 ? ', and nobody bowls two in a row' : ''}.</p>` : ''}</div>`;
+    pad = `<div class="card panel"><h2>${half ? `🍼 Baby over ${Math.floor(inn.balls / 6) + 1}: who bowls the last 3 balls?` : `Over ${Math.floor(inn.balls / 6) + 1}: who bowls?`} <span class="muted small">Team ${esc(bowlT?.name)}</span></h2>
+      ${half ? '' : `<button type="button" class="btn sm ${babyNext ? 'gold' : 'ghost'} baby-toggle" data-act="sc-baby" data-id="${m.id}" aria-pressed="${babyNext}">🍼 Baby over (3 + 3 balls by 2 bowlers): ${babyNext ? 'ON' : 'off'}</button>`}
+      <div class="pick-grid">${list}</div>
+      ${max ? `<p class="muted small">${max === 1 ? 'Each player bowls only once in a match: a full over or half of a baby over.' : `Each bowler can bowl ${max} overs, and nobody bowls two in a row.`}${half ? '' : babyNext ? ' Baby over: the bowler you tap bowls 3 balls, then you pick a second bowler.' : ''}</p>` : ''}</div>`;
   } else {
     const run = (r, label = r, cls = '') => `<button class="cr-btn ${cls}" data-act="sc-run" data-id="${m.id}" data-r="${r}">${label}</button>`;
     const x = (k, label) => `<button class="cr-btn x" data-act="sc-extra" data-id="${m.id}" data-x="${k}">${label}</button>`;
@@ -3883,7 +3892,8 @@ const handlers = {
   'sc-run': (el) => tap(matchById(el.dataset.id), { t: 'ball', r: Number(el.dataset.r) }),
   'sc-run5': (el) => tap(matchById(el.dataset.id), { t: 'ball', r: 5 }),
   'sc-bat': (el) => tap(matchById(el.dataset.id), { t: 'bat', id: el.dataset.p }),
-  'sc-bowl': (el) => tap(matchById(el.dataset.id), { t: 'bowl', id: el.dataset.p }),
+  'sc-bowl': (el) => { const baby = !!el.dataset.baby; babyNext = false; return tap(matchById(el.dataset.id), { t: 'bowl', id: el.dataset.p, ...(baby ? { baby: true } : {}) }); },
+  'sc-baby': () => { babyNext = !babyNext; render(); },
   'sc-cr': (el) => tap(matchById(el.dataset.id), JSON.parse(el.dataset.e)),
   'sc-extra': (el) => extraModal(matchById(el.dataset.id), el.dataset.x),
   'sc-wicket': (el) => wicketModal(matchById(el.dataset.id)),

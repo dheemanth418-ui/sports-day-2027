@@ -13,7 +13,8 @@
 //              anything else (or { t: 'qback' }) sends it back to the centre with no points
 //   Badminton  ev: { t: 'pt', w: 'a' | 'b' }                       (rally scoring)
 //   Cricket    ev: { t: 'bat', id, end: 's' | 'n' }  a new batter (striker / non-striker end)
-//                  { t: 'bowl', id }                 the bowler for the over
+//                  { t: 'bowl', id, baby }           the bowler for the over; baby: a baby over, 3 balls each
+//                                                    by 2 bowlers (after 3 legal balls a second { t: 'bowl' } comes)
 //                  { t: 'ball', r, x, xr, w, out, f } r runs off the bat; x '' | 'wd' | 'nb' | 'b' | 'lb';
 //                                                    xr extra runs run (byes, wides run); w how out; f fielder
 //                  { t: 'swap' } change strike · { t: 'end' } close the innings · { t: 'retire', id }
@@ -29,7 +30,7 @@ export const DEFAULT_SCORE_RULES = {
 };
 
 // Players on each side: [fewest, most].
-export const SIDE_SIZE = { Chess: [1, 1], Carrom: [2, 2], Badminton: [1, 2], Cricket: [2, 15] };
+export const SIDE_SIZE = { Chess: [1, 1], Carrom: [2, 2], Badminton: [1, 2], Cricket: [2, 11] }; // cricket: at most 11 may field (10 wickets)
 
 export const HOW_OUT = {
   bowled: 'Bowled', caught: 'Caught', lbw: 'LBW', stumped: 'Stumped', runout: 'Run out', hitwicket: 'Hit wicket',
@@ -153,7 +154,7 @@ export function cleanSetup(s, m, data = {}, admin = false) {
   }
   if (m.game === 'Cricket') {
     out.overs = int(data.overs ?? base.overs, 1, 50, 6);
-    out.players = int(data.players ?? base.players, 2, 15, 11);
+    out.players = int(data.players ?? base.players, 2, 11, 11);
     out.maxPerBowler = int(data.maxPerBowler ?? base.maxPerBowler, 0, 50, 0);
     out.wideRuns = int(data.wideRuns ?? base.wideRuns, 0, 5, 1);
     out.nbRuns = int(data.nbRuns ?? base.nbRuns, 0, 5, 1);
@@ -193,7 +194,7 @@ const batter = (inn, id) => {
 };
 const bowlerRec = (inn, id) => {
   let b = inn.bowl.find((x) => x.id === id);
-  if (!b) { b = { id, balls: 0, r: 0, w: 0, m: 0, wd: 0, nb: 0 }; inn.bowl.push(b); }
+  if (!b) { b = { id, balls: 0, r: 0, w: 0, m: 0, wd: 0, nb: 0, spells: 0 }; inn.bowl.push(b); }
   return b;
 };
 
@@ -207,6 +208,7 @@ function playBall(inn, e, setup) {
   const strikerId = inn.s;
   let outId = null;
   const bw = bowlerRec(inn, inn.bowler);
+  if (!inn.spellCounted) { bw.spells++; inn.spellCounted = true; } // each time a player comes on to bowl
   const st = batter(inn, inn.s);
   let total = 0;
   let charged = 0; // runs against the bowler
@@ -269,9 +271,12 @@ function playBall(inn, e, setup) {
 
   // A no-ball makes the next delivery a free hit (a wide keeps it).
   if (x === 'nb') inn.freeHit = true; else if (legal) inn.freeHit = false;
+  // Baby over: after 3 legal balls the first bowler stops and a second bowler finishes the over.
+  if (legal && inn.baby && !inn.baby.second && inn.balls % 6 === 3) { inn.bowler = null; inn.babyWait = true; }
   if (legal && inn.balls % 6 === 0) {
-    if (inn.overConceded === 0 && inn.over.length === 6) bw.m++;
-    inn.overs.push({ bowler: inn.bowler, balls: inn.over, runs: inn.overConceded });
+    if (inn.overConceded === 0 && inn.over.length === 6 && !inn.baby) bw.m++;
+    inn.overs.push({ bowler: inn.bowler, balls: inn.over, runs: inn.overConceded, ...(inn.baby ? { baby: [inn.baby.first, inn.baby.second] } : {}) });
+    inn.baby = null;
     inn.over = [];
     inn.overConceded = 0;
     inn.lastBowler = inn.bowler;
@@ -310,8 +315,11 @@ export function cricket(m) {
         if (!inn[end]) inn[end] = e.id;
         else if (!inn[alt]) inn[alt] = e.id;
       } else if (e.t === 'bowl') {
-        inn.log.push({ t: 'bowl', id: e.id, o: Math.floor(inn.balls / 6) });
+        inn.log.push({ t: 'bowl', id: e.id, o: Math.floor(inn.balls / 6), ...(e.baby || inn.babyWait ? { baby: true } : {}) });
+        if (inn.babyWait) { inn.baby.second = e.id; inn.babyWait = false; }
+        else inn.baby = e.baby ? { first: e.id, second: null } : null;
         inn.bowler = e.id;
+        inn.spellCounted = false;
         bowlerRec(inn, e.id);
       } else if (e.t === 'swap') [inn.s, inn.n] = [inn.n, inn.s];
       else if (e.t === 'retire') {
@@ -579,13 +587,15 @@ export function checkEvent(m, raw, s = null) {
   }
   if (e.t === 'bowl') {
     if (!bowling.includes(e.id)) throw new Error('Pick a bowler from the fielding team');
-    if (inn.over.length) throw new Error('The over has started: finish it first');
-    if (e.id === inn.lastBowler) throw new Error('A bowler cannot bowl two overs in a row');
+    const half = !!inn.babyWait; // the second half of a baby over
+    if (inn.over.length && !half) throw new Error('The over has started: finish it first');
+    if (half && e.id === inn.baby?.first) throw new Error('Pick a different bowler for the last 3 balls of the baby over');
+    if (!half && e.id === inn.lastBowler) throw new Error('A bowler cannot bowl two overs in a row');
     const max = st.maxPerBowler || 0;
-    const done = Math.floor((inn.bowl.find((x) => x.id === e.id)?.balls || 0) / 6);
-    if (max && done >= max) throw new Error(`Each bowler can bowl at most ${max} over${max === 1 ? '' : 's'}`);
-    if (s && womanOverNeeded(s, st, inn) && !isWoman(s, e.id)) throw new Error('Rule: at least 1 over must be bowled by a woman. This is the last over, so pick a woman bowler.');
-    return { t: 'bowl', id: e.id };
+    const done = inn.bowl.find((x) => x.id === e.id)?.spells || 0; // times this player has come on to bowl
+    if (max && done >= max) throw new Error(max === 1 ? 'Each player bowls only once in a match (a full over or half a baby over)' : `Each bowler can bowl at most ${max} overs`);
+    if (!half && s && womanOverNeeded(s, st, inn) && !isWoman(s, e.id)) throw new Error('Rule: at least 1 over must be bowled by a woman. This is the last over, so pick a woman bowler.');
+    return half ? { t: 'bowl', id: e.id } : { t: 'bowl', id: e.id, ...(e.baby ? { baby: true } : {}) };
   }
   if (e.t === 'swap') { if (!inn.s && !inn.n) throw new Error('No batters in'); return { t: 'swap' }; }
   if (e.t === 'end') return { t: 'end' };
@@ -908,7 +918,7 @@ export const scoringActions = {
         finalTo: n(data.bad_finalTo, 1, 99, r.Badminton.finalTo), finalCap: n(data.bad_finalCap, 1, 99, r.Badminton.finalCap), finalGames: [1, 3, 5].includes(Number(data.bad_finalGames)) ? Number(data.bad_finalGames) : r.Badminton.finalGames,
       },
       Cricket: {
-        overs: n(data.cr_overs, 1, 50, r.Cricket.overs), players: n(data.cr_players, 2, 15, r.Cricket.players),
+        overs: n(data.cr_overs, 1, 50, r.Cricket.overs), players: n(data.cr_players, 2, 11, r.Cricket.players),
         maxPerBowler: n(data.cr_maxPerBowler, 0, 50, r.Cricket.maxPerBowler), wideRuns: n(data.cr_wideRuns, 0, 5, r.Cricket.wideRuns), nbRuns: n(data.cr_nbRuns, 0, 5, r.Cricket.nbRuns),
       },
     };

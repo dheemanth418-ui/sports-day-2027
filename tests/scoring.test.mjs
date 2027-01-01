@@ -505,6 +505,36 @@ const ev = (s, m, e) => op(s, { matchId: m.id, op: 'ev', n: m.sheet?.ev?.length 
   ev(s, m, { t: 'bowl', id: `${m.b}0` });
 }
 
+{
+  // Cricket: a baby over (3 balls each by 2 bowlers); each player bowls only once; at most 11 a side
+  const s = setupState();
+  F.generate(s, 'Cricket', 'knockout', {});
+  const m = matchesFor(s, 'Cricket')[0];
+  op(s, { matchId: m.id, op: 'start' });
+  const xi = (t, n) => Array.from({ length: n }, (_, i) => `${t}${i}`);
+  assert.throws(() => op(s, { matchId: m.id, op: 'setup', setup: { a: xi(m.a, 12), b: xi(m.b, 11), toss: 'a', bat: 'a', overs: 3 } }), /2 to 11|at most 11/);
+  op(s, { matchId: m.id, op: 'setup', setup: { a: xi(m.a, 11), b: xi(m.b, 11), toss: 'a', bat: 'a', overs: 3 } });
+  ev(s, m, { t: 'bat', id: `${m.a}4` }); ev(s, m, { t: 'bat', id: `${m.a}5` });
+  ev(s, m, { t: 'bowl', id: `${m.b}4`, baby: true });
+  ev(s, m, { t: 'ball', r: 1 }); ev(s, m, { t: 'ball', x: 'wd' }); ev(s, m, { t: 'ball', r: 0 }); ev(s, m, { t: 'ball', r: 2 });
+  let c = cricket(m);
+  assert.equal(c.need, 'bowler'); // 3 legal balls: the second bowler takes over
+  assert.throws(() => ev(s, m, { t: 'ball', r: 1 }), /bowler/);
+  assert.throws(() => ev(s, m, { t: 'bowl', id: `${m.b}4` }), /different bowler/);
+  ev(s, m, { t: 'bowl', id: `${m.b}5` });
+  for (let i = 0; i < 3; i++) ev(s, m, { t: 'ball', r: 1 });
+  c = cricket(m);
+  const inn = c.inns[0];
+  assert.equal(inn.balls, 6);
+  assert.deepEqual(inn.overs[0].baby, [`${m.b}4`, `${m.b}5`]);
+  assert.equal(inn.bowl.find((b) => b.id === `${m.b}4`).balls, 3);
+  assert.equal(inn.bowl.find((b) => b.id === `${m.b}5`).balls, 3);
+  assert.equal(c.need, 'bowler');
+  assert.throws(() => ev(s, m, { t: 'bowl', id: `${m.b}4` }), /only once/); // a baby-over bowler has had his turn
+  ev(s, m, { t: 'bowl', id: `${m.b}6` });
+  assert.equal(cricket(m).need, 'ball');
+}
+
 // ── Carrom coin by coin ──
 {
   const s = setupState();
