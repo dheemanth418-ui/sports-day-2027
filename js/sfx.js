@@ -799,27 +799,32 @@ function voiceBuffer(id) {
 let vGen = 0, vQueue = [], vNow = null, vTimers = [], vGain = null;
 function stopVoice() {
   vGen++; vQueue = []; vTimers.forEach(clearTimeout); vTimers = [];
-  if (vNow) { try { vNow.stop(); } catch { /* already ended */ } vNow = null; }
+  if (vNow) { try { vNow.stop?.(); } catch { /* already ended */ } vNow = null; }
   duck(false);
 }
+// Lines play strictly one after another, in the order they were called: the ball's own call
+// first, then the milestone / over summary / chase update, each after the previous one ends.
 function speakClip(text, lang, { delay = 0 } = {}) {
   const id = voiceIdx?.[lang]?.[text];
   if (!id || !audio()) return;
-  const gen = vGen;
-  const go = () => { if (gen !== vGen) return; vQueue.push({ gen, buf: voiceBuffer(id) }); playVoice(); };
-  if (delay > 0) vTimers.push(setTimeout(go, delay)); else go();
+  vQueue.push({ gen: vGen, buf: voiceBuffer(id), at: Date.now() + delay });
+  playVoice();
 }
+const wait = (ms) => new Promise((r) => { vTimers.push(setTimeout(r, ms)); });
 async function playVoice() {
   if (vNow || !vQueue.length) return;
   const job = vQueue.shift();
-  vNow = 'loading';
+  const token = {}; // this job owns the voice until it ends or is cut off
+  vNow = token;
   const buf = await job.buf;
+  if (job.at > Date.now()) await wait(job.at - Date.now()); // let the sound effect land first
+  if (vNow !== token) return; // cut off while loading: a newer line has the voice now
   if (job.gen !== vGen || !buf || !ctx) { vNow = null; playVoice(); return; }
   if (!vGain) { vGain = ctx.createGain(); vGain.connect(ctx.destination); }
   vGain.gain.value = Math.min(1.4, 0.55 + prefs.volume * 0.7);
   const src = ctx.createBufferSource();
   src.buffer = buf; src.connect(vGain);
-  src.onended = () => { if (vNow === src) { vNow = null; if (!vQueue.length) duck(false); playVoice(); } };
+  src.onended = () => { if (vNow === src) { vNow = null; if (!vQueue.length) duck(false); vTimers.push(setTimeout(playVoice, 250)); } }; // a short breath between lines
   vNow = src; duck(true); src.start();
 }
 loadVoiceIndex();
@@ -898,15 +903,12 @@ export const sfx = {
   call(en, kn, { delay = 0, interrupt = false, force = false, big = false } = {}) {
     if (!force && (!prefs.on || prefs.cr === 'off')) return;
     let mode = force && prefs.cr === 'off' ? 'mix' : prefs.cr;
-    if (mode === 'mix') { // 50:50 English and Kannada (and now and then both)
-      const r = Math.random();
-      mode = big ? 'both' : r < 0.45 ? 'en' : r < 0.9 ? 'kn' : 'both';
-    }
-    const sayKn = (mode === 'kn' || mode === 'both') && kn;
-    const sayEn = en && (mode === 'en' || mode === 'both' || !sayKn);
+    // One language per call, never both: about 2 in 6 calls in Kannada.
+    if (mode !== 'en' && mode !== 'kn') mode = Math.random() < 1 / 3 ? 'kn' : 'en';
+    const text = mode === 'kn' ? kn || en : en || kn;
+    const lang = text === kn && kn ? 'kn' : 'en';
     if (interrupt) stopVoice();
-    if (sayEn) speakClip(en, 'en', { delay });
-    if (sayKn) speakClip(kn, 'kn', { delay });
+    if (text) speakClip(text, lang, { delay });
   },
   get crLang() { return prefs.cr; },
   hasClip: (text, lang) => !!(text && voiceIdx?.[lang]?.[text]),

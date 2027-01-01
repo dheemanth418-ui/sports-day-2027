@@ -1,24 +1,24 @@
-import { createStore } from './store.js?v=20261231c';
-import { sfx } from './sfx.js?v=20261231c';
-import { readPicture } from './picture.js?v=20261231c';
+import { createStore } from './store.js?v=20261231d';
+import { sfx } from './sfx.js?v=20261231d';
+import { readPicture } from './picture.js?v=20261231d';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261231c';
+} from './auction.js?v=20261231d';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
   leaguePointsFor,
-} from './fixtures.js?v=20261231c';
+} from './fixtures.js?v=20261231d';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261231c';
+} from './points.js?v=20261231d';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed,
   squadActions,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, oversText, runRate, extrasTotal, howOut, HOW_OUT,
   playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261231c';
+} from './scoring.js?v=20261231d';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -1699,7 +1699,7 @@ function adminData() {
       <p class="muted" style="margin-top:0">Stadium sounds: an IPL-style anthem riff for every six, a funny sound for every dot ball, a siren for no-balls, an "oops" for wides, and fanfare, dhol, chants or DJ horn for fours and wickets, and a voice calling them out with a different line each time, plus streaks, over summaries, the last-over equation, milestones, kick-offs, results and badminton game points. For <b>this screen only</b>; scorers' phones play the sounds but never the voice.</p>
       <div class="row" style="margin-bottom:10px">
         <label class="field" style="flex-direction:row;align-items:center;gap:10px">Commentary voice
-          <select class="input" id="cr-lang" style="width:auto">${[['mix', 'Mix: English & ಕನ್ನಡ 50:50'], ['both', 'English + ಕನ್ನಡ every time'], ['en', 'English only'], ['kn', 'ಕನ್ನಡ only'], ['off', 'Off (sounds only)']].map(([v, l]) => `<option value="${v}" ${sfx.crLang === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <select class="input" id="cr-lang" style="width:auto">${[['mix', 'Mix: mostly English, some ಕನ್ನಡ'], ['en', 'English only'], ['kn', 'ಕನ್ನಡ only'], ['off', 'Off (sounds only)']].map(([v, l]) => `<option value="${v}" ${sfx.crLang === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
         </label>
       </div>
       <p class="voice-ok">✓ Commentary is pre-recorded with natural voices (Prabhat in English, Gagan in ಕನ್ನಡ), the same on every phone and laptop.</p>
