@@ -1520,3 +1520,7 @@ body.cc-lock { overflow: hidden; }
 #scorer-tab:hover, #scorer-tab:focus-visible { opacity: 1; width: 34px; }
 body[data-area="score"] #scorer-tab, body[data-area="admin"] #scorer-tab, body.projector #scorer-tab { display: none; }
 .cc-btns [data-cc-act="reset"].arm { background: #c0392b; color: #fff; border-color: #c0392b; }
+
+/* Practice matches (mixed teams, not counted) */
+.practice-zone .match, .sc-list.practice .sc-row, .practice-admin .match { border-style: dashed; }
+.practice-admin { border: 2px dashed color-mix(in srgb, var(--teal, #0EA5A4) 55%, transparent); }

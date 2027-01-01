@@ -535,6 +535,28 @@ const ev = (s, m, e) => op(s, { matchId: m.id, op: 'ev', n: m.sheet?.ev?.length 
   assert.equal(cricket(m).need, 'ball');
 }
 
+{
+  // Practice matches: mixed sides, anyone can play, never counted
+  const s = setupState();
+  F.generate(s, 'Chess', 'chit_playoff', {});
+  const before = matchesFor(s, 'Chess').length;
+  const p = F.addPractice(s, 'Chess');
+  assert.equal(matchesFor(s, 'Chess').length, before);
+  op(s, { matchId: p.id, op: 'start' });
+  assert.throws(() => op(s, { matchId: p.id, op: 'setup', setup: { a: ['red0'], b: ['red0'] } }), /both sides/);
+  op(s, { matchId: p.id, op: 'setup', setup: { a: ['red0'], b: ['blue1'] } });
+  ev(s, p, { t: 'res', w: 'a' }); op(s, { matchId: p.id, op: 'finish' });
+  assert.equal(p.status === 'done' || p.status === 'live', true);
+  assert.equal(playerStats(s).players.get('red0').chess.p, 0);
+  // a real league match is still open to red0 (practice does not use up the one-match rule)
+  const real = matchesFor(s, 'Chess').find((m) => m.a === 'red' || m.b === 'red');
+  op(s, { matchId: real.id, op: 'start' });
+  const side = real.a === 'red' ? 'a' : 'b';
+  op(s, { matchId: real.id, op: 'setup', setup: { [side]: ['red0'], [side === 'a' ? 'b' : 'a']: [`${real[side === 'a' ? 'b' : 'a']}0`] } });
+  F.clearPractice(s);
+  assert.equal(s.matches.filter((m) => m.stage === 'practice').length, 0);
+}
+
 // ── Carrom coin by coin ──
 {
   const s = setupState();

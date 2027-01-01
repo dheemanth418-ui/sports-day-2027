@@ -1,24 +1,24 @@
-import { createStore } from './store.js?v=20261231o';
-import { sfx } from './sfx.js?v=20261231o';
-import { readPicture } from './picture.js?v=20261231o';
+import { createStore } from './store.js?v=20270101a';
+import { sfx } from './sfx.js?v=20270101a';
+import { readPicture } from './picture.js?v=20270101a';
 import {
   GAMES, GAME_ICON, SAMPLE_PLAYERS, actions, teamStats, sellCheck, systemRules,
   ROLE_LABEL, GENDER_LABEL, inAuction, raiseText, squadText, squadMin, set1Active,
-} from './auction.js?v=20261231o';
+} from './auction.js?v=20270101a';
 import {
   FORMATS, DEFAULT_FORMAT, STAGES, SCORE_HINT, MATCH_MINUTES, slug, gameFromSlug, matchesFor, byTime, sideTeam, sourceLabel,
   leagueMatches, leagueComplete, standings, gameOutcome, medalTable, fixtureActions,
-  leaguePointsFor,
-} from './fixtures.js?v=20261231o';
+  leaguePointsFor, practiceMatches, isPractice,
+} from './fixtures.js?v=20270101a';
 import {
   PLACES, PLACE_MEDAL, pointsSystem, overallStatus, pointsActions,
-} from './points.js?v=20261231o';
+} from './points.js?v=20270101a';
 import {
   ONE_MATCH_GAMES, blockedFor, repeatAllowed, womanStillNeeded,
   squadActions,
   scoreRules, squadOf, defaultSetup, summary, liveLine, cricket, rally, carrom, carromCoins, COIN_PTS, oversText, runRate, extrasTotal, howOut, HOW_OUT,
-  playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS,
-} from './scoring.js?v=20261231o';
+  playerStats, womenCheck, cricketImpact, scoringActions, MVP_POINTS, PRACTICE_SIDES,
+} from './scoring.js?v=20270101a';
 
 // ── Utilities ───────────────────────────────────────
 const view = document.getElementById('view');
@@ -114,7 +114,7 @@ const ui = {
   mTeam: '', // Matches pages: show one team's schedule and results
 };
 
-const teamById = (id) => S.teams.find((t) => t.id === id);
+const teamById = (id) => S.teams.find((t) => t.id === id) || PRACTICE_SIDES.find((t) => t.id === id);
 const playerById = (id) => S.players.find((p) => p.id === id);
 const matchById = (id) => (S.matches || []).find((m) => m.id === id);
 
@@ -754,6 +754,7 @@ function fixturesView(sub) {
     </div>
     ${all.length ? teamFilter() + teamRecord(list) : ''}
     ${list.length ? '' : `<div class="card empty">${all.length ? 'No matches for this team here.' : `${game ? `The ${game} fixtures` : 'Fixtures'} will be published soon.`}</div>`}
+    ${practiceMatches(S, game).length ? `<section class="practice-zone"><h2 class="section-title">🧪 Practice matches <span class="muted small">mixed teams · for testing, not counted</span></h2><div class="match-list">${practiceMatches(S, game).slice().sort((a, b) => (a.status === 'live' ? -1 : 0) - (b.status === 'live' ? -1 : 0)).map((m) => matchCard(m)).join('')}</div></section>` : ''}
     ${game && leagueMatches(S, game).length ? `<section class="panel card"><h2>📊 Points table</h2>${standingsTable(game, true)}<a class="small" href="#/results/${slug(game)}">How the table works →</a></section>` : ''}
     ${live.length ? `<section class="live-now"><h2 class="section-title"><span class="pulse"></span> Live now</h2><div class="match-list">${live.map((m) => matchCard(m)).join('')}</div></section>` : ''}
     ${upcoming.length ? `<section><h2 class="section-title">Upcoming</h2>${groupByDate(upcoming)}</section>` : ''}
@@ -1112,6 +1113,7 @@ function adminFixtures() {
       <p class="muted small" style="margin:4px 0 0">From the Sports Rules 2027 documents. Chit draw: <b>A Yellow · B Red · C Purple · D Blue</b>. Chess 6 Jan and Carrom 7 Jan from 6 pm (10 league matches, then 3rd place and Final); Badminton's 12 league matches and Cricket's semi-finals in the documents' order. Games already under way are left alone.</p></div>
       <button class="btn gold" data-act="fx-official">Apply official fixtures</button></div>
     </section>
+    ${practicePanel()}
     <div class="tabs sub" role="tablist">${tabs}</div>
     ${body}
     <form class="panel card" data-form="fx-points">
@@ -1123,6 +1125,25 @@ function adminFixtures() {
       </div>
       <p class="muted small" style="margin-bottom:0">Used only to rank teams in the league tables. The Overall Champions points system comes later.</p>
     </form>`;
+}
+
+// Practice matches: mixed sides (Mix A v Mix B) for trying the scoring. Never counted.
+function practicePanel() {
+  const all = (S.matches || []).filter(isPractice);
+  const on = !S.practiceOff;
+  return `<section class="panel card practice-admin">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <div><h2 style="margin:0">🧪 Practice matches</h2>
+      <p class="muted small" style="margin:4px 0 0">Mix A v Mix B: pick players from any team. Never counts in tables, stats, awards or the women rule. ${on ? 'Shown to scorers and viewers.' : '<b>Hidden</b> from scorers and viewers.'}</p></div>
+      <div class="row">
+        <select class="input" id="px-game" style="width:auto">${GAMES.map((g) => `<option value="${g}">${GAME_ICON[g]} ${g}</option>`).join('')}</select>
+        <button class="btn gold" data-act="px-add">+ Practice match</button>
+        <button class="btn teal" data-act="px-add-all" title="One practice match each for Chess, Carrom, Badminton and Cricket">+ One of each sport</button>
+        ${all.length ? `<button class="btn" data-act="px-toggle">${on ? '🙈 Hide practice' : '👁 Show practice'}</button><button class="btn danger" data-act="px-clear">Delete all practice</button>` : ''}
+      </div>
+    </div>
+    ${all.length ? `<div class="match-list" style="margin-top:12px">${all.map((m) => matchCard(m, true)).join('')}</div>` : ''}
+  </section>`;
 }
 
 function adminMatchButtons(m) {
@@ -2180,6 +2201,7 @@ function scoreView(sub) {
   const games = game === 'All' ? GAMES : [game];
   const g = games.includes(ui.scGame) ? ui.scGame : games[0];
   const list = matchesFor(S, g).slice().sort(byTime);
+  const practice = practiceMatches(S, g);
   const ready = (m) => sideTeam(S, m, 'a') && sideTeam(S, m, 'b');
   const row = (m) => {
     const A = sideTeamOf(m, 'a'), B = sideTeamOf(m, 'b');
@@ -2195,6 +2217,7 @@ function scoreView(sub) {
   const live = list.filter((m) => m.status === 'live'), next = list.filter((m) => m.status === 'scheduled'), done = list.filter((m) => m.status === 'done').reverse();
   return `${head}
     ${games.length > 1 ? `<div class="tabs sub" role="tablist">${games.map((x) => `<button role="tab" data-ui="scGame:${x}" class="${x === g ? 'active' : ''}">${GAME_ICON[x]} ${x}${matchesFor(S, x).some((m) => m.status === 'live') ? ' <span class="pulse"></span>' : ''}</button>`).join('')}</div>` : ''}
+    ${practice.length ? `<h2 class="section-title">🧪 Practice <span class="muted small">mixed teams · not counted</span></h2><ul class="sc-list practice">${practice.map(row).join('')}</ul>` : ''}
     ${womenPanel(g)}
     ${!list.length ? `<div class="card empty">The ${esc(g)} fixtures have not been created yet.</div>` : ''}
     ${live.length ? `<h2 class="section-title"><span class="pulse"></span> Live</h2><ul class="sc-list">${live.map(row).join('')}</ul>` : ''}
@@ -3981,6 +4004,14 @@ const handlers = {
   },
   'fx-redo': () => confirmModal(`Redo the ${ui.fxGame} draw?`, `The current ${ui.fxGame} fixtures are deleted so you can create them again.`, 'Delete & redo',
     () => run((s) => fixtureActions.clearGame(s, ui.fxGame))),
+  'px-add': () => {
+    const game = document.getElementById('px-game')?.value || 'Cricket';
+    return run((s) => { fixtureActions.addPractice(s, game); }, `${game} practice match added: start it from Scoring`);
+  },
+  'px-add-all': () => run((s) => { GAMES.forEach((g) => fixtureActions.addPractice(s, g)); }, 'Practice matches added for all 4 sports: start them from Scoring'),
+  'px-toggle': () => run((s) => fixtureActions.setPractice(s, !!s.practiceOff), S.practiceOff ? 'Practice matches shown' : 'Practice matches hidden'),
+  'px-clear': () => confirmModal('Delete all practice matches?', 'Every practice match and its scores are deleted. Real fixtures are not touched.', 'Delete practice',
+    () => run((s) => fixtureActions.clearPractice(s), 'Practice matches deleted')),
   'fx-delete-game': () => confirmModal(`Delete all ${ui.fxGame} fixtures?`, `Every ${ui.fxGame} match and result is deleted. This cannot be undone.`, 'Delete all',
     () => run((s) => fixtureActions.clearGame(s, ui.fxGame), `${ui.fxGame} fixtures deleted`)),
 };
@@ -4565,7 +4596,7 @@ try { if (sessionStorage.getItem('sd2027_updated')) { sessionStorage.removeItem(
 // ── Phones: a Live-now bar on every page, and the screen kept awake while watching ──
 function liveBar(r, sub) {
   let bar = document.getElementById('live-bar');
-  const live = (S.matches || []).filter((m) => m.status === 'live').sort(byTime);
+  const live = (S.matches || []).filter((m) => m.status === 'live' && !(isPractice(m) && S.practiceOff)).sort(byTime);
   const show = live.filter((m) => !(r === 'match' && sub === m.id));
   if (!show.length || ['score', 'admin'].includes(r) || document.body.classList.contains('projector')) { bar?.remove(); return; }
   if (!bar) {

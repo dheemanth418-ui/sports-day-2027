@@ -6,7 +6,7 @@
 // filled in once it is known:  W:<matchId> winner of a match,
 // L:<matchId> loser of a match,  R:<n> team ranked n in the league table.
 
-import { GAMES, uid } from './auction.js?v=20261231o';
+import { GAMES, uid } from './auction.js?v=20270101a';
 
 export const FORMATS = {
   chit_playoff: { label: 'Chit draw + 3rd place & Final', help: 'Each team plays a set number of games (5 by default) against opponents drawn by chit. Then 3rd place (3rd vs 4th in the table) and the Final (1st vs 2nd).' },
@@ -19,14 +19,17 @@ export const FORMATS = {
 };
 // The format each game starts with in Admin (Sports Day 2027 plan).
 export const DEFAULT_FORMAT = { Chess: 'chit_playoff', Carrom: 'chit_playoff', Badminton: 'double_playoff', Cricket: 'knockout' };
-export const STAGES = { league: 'League', semi: 'Semi-final', third: '3rd place', final: 'Final' };
+export const STAGES = { league: 'League', semi: 'Semi-final', third: '3rd place', final: 'Final', practice: 'Practice' };
 export const SCORE_HINT = { Chess: 'e.g. 2½', Carrom: 'e.g. 25', Badminton: 'e.g. 21-17, 21-15', Cricket: 'e.g. 86/4 (8 ov)' };
 export const MATCH_MINUTES = { Chess: 25, Carrom: 25, Badminton: 15, Cricket: 45 };
 
 export const slug = (g) => String(g).toLowerCase();
 export const gameFromSlug = (v) => GAMES.find((g) => slug(g) === String(v || '').toLowerCase()) || null;
 
-export const matchesFor = (s, game) => (s.matches || []).filter((m) => !game || m.game === game);
+// Practice matches (stage 'practice', mixed sides) never count: they are kept out of every list here.
+export const isPractice = (m) => m?.stage === 'practice';
+export const matchesFor = (s, game) => (s.matches || []).filter((m) => !isPractice(m) && (!game || m.game === game));
+export const practiceMatches = (s, game) => (s.practiceOff ? [] : (s.matches || []).filter((m) => isPractice(m) && (!game || m.game === game)));
 const findMatch = (s, id) => (s.matches || []).find((m) => m.id === id);
 
 // Chronological: date, time, game, then match number. Undated matches go last.
@@ -274,7 +277,7 @@ export const fixtureActions = {
       const fin = newMatch(game, list.length + 2, 'Final', 'final', null, null, 'R:1', 'R:2');
       [third, fin].forEach((m) => Object.assign(m, { date: o.date, time: fromMin(at), venue: o.venue }));
       list.push(third, fin);
-      s.matches = [...(s.matches || []).filter((m) => m.game !== game), ...list];
+      s.matches = [...(s.matches || []).filter((m) => m.game !== game || isPractice(m)), ...list];
       s.formats = { ...(s.formats || {}), [game]: 'league_playoff' };
       done.push(game);
     }
@@ -289,7 +292,7 @@ export const fixtureActions = {
         const list = o.pairs.map((p, i) => Object.assign(newMatch('Badminton', i + 1, `Match ${i + 1}`, 'league', L[p[0]], L[p[1]]), { date: o.date, venue: o.venue }));
         list.push(Object.assign(newMatch('Badminton', 13, '3rd place', 'third', null, null, 'R:3', 'R:4'), { date: o.date, venue: o.venue }));
         list.push(Object.assign(newMatch('Badminton', 14, 'Final', 'final', null, null, 'R:1', 'R:2'), { date: o.date, venue: o.venue }));
-        s.matches = [...(s.matches || []).filter((m) => m.game !== 'Badminton'), ...list];
+        s.matches = [...(s.matches || []).filter((m) => m.game !== 'Badminton' || isPractice(m)), ...list];
         s.formats = { ...(s.formats || {}), Badminton: 'double_playoff' };
       }
       done.push('Badminton');
@@ -356,7 +359,7 @@ export const fixtureActions = {
       m.time = fromMin(at);
     });
 
-    s.matches = [...(s.matches || []).filter((m) => m.game !== game), ...list];
+    s.matches = [...(s.matches || []).filter((m) => m.game !== game || isPractice(m)), ...list];
     s.formats = { ...(s.formats || {}), [game]: format };
     return list.length;
   },
@@ -445,6 +448,21 @@ export const fixtureActions = {
     if (m.bFrom) m.b = null;
   },
 
+  // Practice: two mixed sides (Mix A, Mix B) that may pick anyone. Never counts anywhere.
+  addPractice(s, game) {
+    if (!GAMES.includes(game)) throw new Error('Pick a game');
+    const no = (s.matches || []).filter((m) => isPractice(m)).length + 1;
+    const m = newMatch(game, no, `Practice ${no}`, 'practice', 'mixa', 'mixb');
+    m.date = new Date().toISOString().slice(0, 10);
+    s.matches = [...(s.matches || []), m];
+    s.practiceOff = false;
+    return m;
+  },
+  clearPractice(s) {
+    s.matches = (s.matches || []).filter((m) => !isPractice(m));
+  },
+  setPractice(s, on) { s.practiceOff = !on; },
+
   deleteMatch(s, id) {
     const m = getMatch(s, id);
     guardDependents(s, m);
@@ -456,7 +474,7 @@ export const fixtureActions = {
   },
 
   clearGame(s, game) {
-    s.matches = (s.matches || []).filter((m) => m.game !== game);
+    s.matches = (s.matches || []).filter((m) => m.game !== game || isPractice(m));
     const formats = { ...(s.formats || {}) };
     delete formats[game];
     s.formats = formats;

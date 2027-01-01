@@ -51,7 +51,10 @@ export function scoreRules(s) {
 }
 
 // The players of a team who can be picked to play.
-export const squadOf = (s, teamId) => (s.players || []).filter((p) => p.team === teamId && ['sold', 'assigned'].includes(p.status));
+// Practice matches: two mixed sides that may pick anyone from any team.
+export const PRACTICE_SIDES = [{ id: 'mixa', name: 'Mix A', color: '#0EA5A4' }, { id: 'mixb', name: 'Mix B', color: '#F97316' }];
+const isMix = (id) => PRACTICE_SIDES.some((t) => t.id === id);
+export const squadOf = (s, teamId) => (s.players || []).filter((p) => (isMix(teamId) ? !!p.team : p.team === teamId) && ['sold', 'assigned'].includes(p.status));
 
 const findMatch = (s, id) => (s.matches || []).find((m) => m.id === id);
 const sheetOf = (m) => m.sheet || { setup: null, ev: [] };
@@ -133,7 +136,7 @@ export function cleanSetup(s, m, data = {}, admin = false) {
     if (ids.length < lo || ids.length > hi) {
       throw new Error(lo === hi ? `Pick ${lo} player${lo > 1 ? 's' : ''} for each team` : `Pick ${lo} to ${hi} players for each team`);
     }
-    const tname = `Team ${(s.teams || []).find((t) => t.id === team)?.name || ''}`;
+    const tname = `Team ${[...(s.teams || []), ...PRACTICE_SIDES].find((t) => t.id === team)?.name || ''}`;
     if (womanStillNeeded(s, m, side) && !ids.some((id) => isWoman(s, id))) {
       throw new Error(`Rule 17: ${tname} has not fielded a woman in ${m.game} yet, and this is its last league match. Pick a woman.`);
     }
@@ -141,6 +144,10 @@ export function cleanSetup(s, m, data = {}, admin = false) {
       throw new Error(`Rule 17: ${tname} must include at least one woman in the team`);
     }
     out[side] = ids;
+  }
+  if (m.stage === 'practice') {
+    const both = out.a.find((id) => out.b.includes(id));
+    if (both) throw new Error(`${(s.players || []).find((p) => p.id === both)?.name || 'A player'} is picked for both sides`);
   }
   if (m.game === 'Badminton' && out.a.length !== out.b.length) throw new Error('Both sides need the same number of players (singles or doubles)');
   if (m.game === 'Carrom') out.to = int(data.to ?? base.to, 0, 200, 0);
@@ -820,7 +827,7 @@ export function playerStats(s) {
   const pairs = { Carrom: new Map(), Badminton: new Map() };
   for (const m of s.matches || []) {
     const st = m.sheet?.setup;
-    if (!st || m.status === 'scheduled') continue;
+    if (!st || m.status === 'scheduled' || m.stage === 'practice') continue; // practice never counts
     const done = m.status === 'done';
     const res = (side) => (!done ? null : m.winner === 'draw' ? 'd' : m.winner === side ? 'w' : 'l');
     for (const side of ['a', 'b']) (st[side] || []).forEach((id) => get(id)?.played.add(m.game));
@@ -889,7 +896,7 @@ export function womenCheck(s, game) {
   const female = new Set((s.players || []).filter((p) => p.gender === 'F').map((p) => p.id));
   const out = Object.fromEntries((s.teams || []).map((t) => [t.id, new Set()]));
   for (const m of s.matches || []) {
-    if (m.game !== game || !m.sheet?.setup || m.status === 'scheduled') continue;
+    if (m.game !== game || !m.sheet?.setup || m.status === 'scheduled' || m.stage === 'practice') continue;
     for (const side of ['a', 'b']) (m.sheet.setup[side] || []).forEach((id) => { if (female.has(id) && out[m[side]]) out[m[side]].add(id); });
   }
   return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, [...v]]));
